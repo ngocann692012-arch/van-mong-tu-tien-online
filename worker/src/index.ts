@@ -298,6 +298,21 @@ export class GameWorldDO extends DurableObject<Env> {
       return Response.json({ hasAdmin: c > 0 });
     }
 
+    if (url.pathname === '/api/auth/session') {
+      const token = url.searchParams.get('token') || '';
+      const rows = token
+        ? sql.exec<{ account_id: string }>('SELECT account_id FROM sessions WHERE token = ?', token).toArray()
+        : [];
+      if (rows.length === 0) return Response.json({ valid: false }, { status: 401 });
+      return Response.json({ valid: true, accountId: rows[0].account_id });
+    }
+
+    if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as any;
+      if (body.token) sql.exec('DELETE FROM sessions WHERE token = ?', String(body.token));
+      return Response.json({ ok: true });
+    }
+
     if (url.pathname === '/api/auth/register' && request.method === 'POST') {
       const body = (await request.json().catch(() => ({}))) as any;
       const uname = String(body.username || '').trim().toLowerCase();

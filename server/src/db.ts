@@ -21,6 +21,12 @@ db.exec(`
     last_seen_at INTEGER NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS characters (
     account_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

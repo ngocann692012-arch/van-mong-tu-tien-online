@@ -22,8 +22,19 @@ import { GameModals } from './components/GameModals';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
 import { sfx } from './utils/sfx';
 
+const SESSION_STORAGE_KEY = 'vmtt_session_token';
+
+function loadSavedToken(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(SESSION_STORAGE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
-  const [token, setToken] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(loadSavedToken);
+  const [reconnectNonce, setReconnectNonce] = useState(0);
   const [self, setSelf] = useState<PlayerPrivateState | null>(null);
   const [players, setPlayers] = useState<PlayerPublicState[]>([]);
   const [entities, setEntities] = useState<WorldEntityState[]>([]);
@@ -52,6 +63,29 @@ export function App() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const tokenRef = useRef<string | null>(token);
+  tokenRef.current = token;
+
+  const clearSession = useCallback((notifyServer = false) => {
+    const oldToken = tokenRef.current;
+    try {
+      window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    if (notifyServer && oldToken) {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: oldToken }),
+      }).catch(() => {});
+    }
+    wsRef.current?.close();
+    wsRef.current = null;
+    setToken(null);
+    setSelf(null);
+    setActiveModal(null);
+  }, []);
 
   const showToast = useCallback((text: string, tone: 'info' | 'gold' | 'error' = 'info') => {
     setToast({ text, tone });
@@ -67,6 +101,9 @@ export function App() {
 
   useEffect(() => {
     if (!token) return;
+    let disposed = false;
+    let receivedInit = false;
+    let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`);
     wsRef.current = ws;
@@ -76,6 +113,7 @@ export function App() {
         const msg = JSON.parse(ev.data) as ServerMessage;
         switch (msg.type) {
           case 'init':
+            receivedInit = true;
             setSelf(msg.self);
             setPlayers(msg.players);
             setEntities(msg.entities);
@@ -130,12 +168,33 @@ export function App() {
 
     ws.onclose = () => {
       wsRef.current = null;
+      if (disposed || tokenRef.current !== token) return;
+      if (!receivedInit) {
+        fetch(`/api/auth/session?token=${encodeURIComponent(token)}`)
+          .then((r) => {
+            if (disposed) return;
+            if (r.status === 401) {
+              clearSession(false);
+            } else {
+              reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), 1400);
+            }
+          })
+          .catch(() => {
+            if (!disposed) {
+              reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), 1800);
+            }
+          });
+      } else {
+        reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), 1500);
+      }
     };
 
     return () => {
+      disposed = true;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
       ws.close();
     };
-  }, [token, showToast]);
+  }, [token, reconnectNonce, showToast, clearSession]);
 
   // Global combat & action hotkeys
   useEffect(() => {
@@ -226,8 +285,51 @@ export function App() {
     }
   }, [self, sendMsg, showToast]);
 
-  if (!token || !self) {
-    return <AuthGate onAuthenticated={(res) => setToken(res.token)} />;
+  if (!token) {
+    return (
+      <AuthGate
+        onAuthenticated={(res) => {
+          try {
+            window.localStorage.setItem(SESSION_STORAGE_KEY, res.token);
+          } catch {
+            // ignore
+          }
+          setToken(res.token);
+        }}
+      />
+    );
+  }
+
+  if (!self) {
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: '#080c17',
+          color: '#eef3ff',
+        }}
+      >
+        <div className="px-box px-box-gold" style={{ padding: '18px 22px', textAlign: 'center', width: 'min(360px, 90vw)' }}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#f5c451', marginBottom: 6 }}>
+            VÂN MỘNG TU TIÊN ONLINE
+          </div>
+          <div style={{ fontSize: 13, color: '#72ffe0', marginBottom: 14 }}>
+            Đang tự động đăng nhập & kết nối Sơn Môn...
+          </div>
+          <button
+            className="px-btn px-btn-crimson"
+            style={{ fontSize: 12 }}
+            onClick={() => clearSession(true)}
+          >
+            Đổi Tài Khoản Khác
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -343,12 +445,7 @@ export function App() {
         }}
         onToggleOtherPlayers={() => setShowOtherPlayers((v) => !v)}
         onToggleJoystick={() => setShowJoystick((v) => !v)}
-        onLogout={() => {
-          wsRef.current?.close();
-          setToken(null);
-          setSelf(null);
-          setActiveModal(null);
-        }}
+        onLogout={() => clearSession(true)}
         onClose={() => setActiveModal(null)}
         onSend={sendMsg}
         onNavigateToZone={handleNavigateToZone}

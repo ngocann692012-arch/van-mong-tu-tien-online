@@ -14,11 +14,34 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// In-memory session token -> accountId map (also works across refreshes via token stored in localStorage? Persist tokens in memory + optional auto-relogin endpoint)
-const sessions = new Map<string, string>();
+function saveSession(token: string, accountId: string) {
+  db.prepare('INSERT OR REPLACE INTO sessions (token, account_id, created_at) VALUES (?, ?, ?)').run(token, accountId, Date.now());
+}
+
+function getSessionAccountId(token: string): string | null {
+  if (!token) return null;
+  const row = db.prepare('SELECT account_id FROM sessions WHERE token = ?').get(token) as { account_id: string } | undefined;
+  return row ? row.account_id : null;
+}
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, onlinePlayers: world.players.size });
+});
+
+app.get('/api/auth/session', (req, res) => {
+  const token = String(req.query.token || '');
+  const accountId = getSessionAccountId(token);
+  if (!accountId) {
+    res.status(401).json({ valid: false });
+    return;
+  }
+  res.json({ valid: true, accountId });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const token = String((req.body as any)?.token || '');
+  if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  res.json({ ok: true });
 });
 
 app.get('/api/auth/status', (_req, res) => {
@@ -63,7 +86,7 @@ app.post('/api/auth/register', (req, res) => {
   createStarterCharacter(id, dname, false, validSkin, validWeapon);
 
   const token = crypto.randomUUID();
-  sessions.set(token, id);
+  saveSession(token, id);
   res.json({ token, accountId: id, displayName: dname, role });
 });
 
@@ -79,8 +102,8 @@ app.post('/api/auth/login', (req, res) => {
   }
 
   const token = crypto.randomUUID();
-  sessions.set(token, row.id);
-  res.json({ token, accountId: row.id, displayName: row.display_name });
+  saveSession(token, row.id);
+  res.json({ token, accountId: row.id, displayName: row.display_name, role: row.role });
 });
 
 app.post('/api/auth/guest', (req, res) => {
@@ -105,7 +128,7 @@ app.post('/api/auth/guest', (req, res) => {
   createStarterCharacter(id, dname, preset === 'lampham', validSkin, validWeapon);
 
   const token = crypto.randomUUID();
-  sessions.set(token, id);
+  saveSession(token, id);
   res.json({ token, accountId: id, displayName: dname, guestUsername: uname });
 });
 
@@ -123,7 +146,7 @@ world.start();
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
   const token = url.searchParams.get('token') || '';
-  const accountId = sessions.get(token);
+  const accountId = getSessionAccountId(token);
 
   if (!accountId) {
     ws.close(4001, 'Unauthorized');
