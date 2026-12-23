@@ -1,0 +1,987 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { PVP_ZONES, QUESTS, REALMS, SKILLS, SKINS, WORLD_HEIGHT, WORLD_WIDTH, ZONES, getZoneAtPoint } from '../../../shared/gameData';
+import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState } from '../../../shared/protocol';
+import { PixelIcon } from './PixelIcons';
+import { VirtualJoystick } from './VirtualJoystick';
+import { sfx } from '../utils/sfx';
+
+export type ModalId =
+  | 'tuluyen'
+  | 'congphap'
+  | 'luyendan'
+  | 'linhthu'
+  | 'tongmon'
+  | 'nhiemvu'
+  | 'hanhtrang'
+  | 'leaderboard'
+  | 'admin'
+  | 'map'
+  | 'settings'
+  | null;
+
+interface Props {
+  self: PlayerPrivateState;
+  players: PlayerPublicState[];
+  chats: ChatMessage[];
+  activeModal: ModalId;
+  showJoystick: boolean;
+  sfxEnabled: boolean;
+  onToggleSfxQuick: () => void;
+  onJoystickMove: (dx: number, dy: number) => void;
+  onOpenModal: (m: ModalId) => void;
+  onBasicAttack: () => void;
+  onCastSkill: (skillId: 'hothe' | 'loiphap' | 'danhoi' | 'vankiem') => void;
+  onToggleFly: () => void;
+  onToggleAuto: () => void;
+  onToggleMeditate: () => void;
+  onBreakthrough: () => void;
+  onActivateTuLinh: () => void;
+  onSendChat: (channel: ChatChannel, text: string) => void;
+  onNavigateToZone: (zoneId: string) => void;
+  onUseQuickPill: () => void;
+  onAdminQuickToggleGod?: () => void;
+  onAdminQuickHealAll?: () => void;
+}
+
+export const HudOverlay: React.FC<Props> = ({
+  self,
+  players,
+  chats,
+  activeModal,
+  showJoystick,
+  sfxEnabled,
+  onToggleSfxQuick,
+  onJoystickMove,
+  onOpenModal,
+  onBasicAttack,
+  onCastSkill,
+  onToggleFly,
+  onToggleAuto,
+  onToggleMeditate,
+  onBreakthrough,
+  onActivateTuLinh,
+  onSendChat,
+  onNavigateToZone,
+  onUseQuickPill,
+  onAdminQuickToggleGod,
+  onAdminQuickHealAll,
+}) => {
+  const [chatExpanded, setChatExpanded] = useState(false);
+  const [chatTab, setChatTab] = useState<ChatChannel>('world');
+  const [chatInput, setChatInput] = useState('');
+  const [unread, setUnread] = useState(0);
+  const [nowTick, setNowTick] = useState(Date.now());
+  const [vp, setVp] = useState({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 800,
+  });
+
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const prevChatLen = useRef(chats.length);
+  const holdAttackRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (holdAttackRef.current) window.clearInterval(holdAttackRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 80);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (chats.length > prevChatLen.current && !chatExpanded) {
+      setUnread((u) => Math.min(99, u + (chats.length - prevChatLen.current)));
+    }
+    prevChatLen.current = chats.length;
+    if (chatExpanded && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [chats, chatExpanded]);
+
+  const isMobile = vp.w <= 860 || vp.h <= 500;
+  const isCompactPortrait = vp.w <= 640;
+  const isShortLandscape = vp.h <= 500 && vp.w > 540;
+
+  const realm = REALMS[Math.min(REALMS.length - 1, self.realmId)];
+  const currentZone = getZoneAtPoint(self.x, self.y, self.worldId);
+  const minimapZones = self.worldId === 'pvp' ? PVP_ZONES : ZONES;
+  const activeQuest = QUESTS.find((q) => q.id === self.activeQuestId) || QUESTS[0];
+  const questDone = self.questProgress >= activeQuest.targetCount;
+
+  const tuViPct = Math.min(100, Math.round((self.tuVi / Math.max(1, self.maxTuVi)) * 100));
+  const hpPct = Math.min(100, Math.round((self.hp / Math.max(1, self.maxHp)) * 100));
+  const mpPct = Math.min(100, Math.round((self.mp / Math.max(1, self.maxMp)) * 100));
+
+  const formatPower = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
+  const latestWorldChat = chats[chats.length - 1];
+  const filteredChats = chats.filter((c) => (chatTab === 'world' ? c.channel === 'world' || c.channel === 'system' : c.channel === chatTab));
+
+  const skinRow = Math.max(0, SKINS.findIndex((s) => s.id === self.skinId));
+  const doublePillLeft = Math.max(0, Math.ceil((self.doublePillUntil - nowTick) / 1000));
+  const tuLinhLeft = Math.max(0, Math.ceil((self.tuLinhBuffUntil - nowTick) / 1000));
+
+  const submitChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chatInput.trim()) return;
+    sfx.click();
+    onSendChat(chatTab, chatInput.trim());
+    setChatInput('');
+  };
+
+  const leftMenus: { id: ModalId; label: string; icon: string }[] = [
+    { id: 'tuluyen', label: 'Tu Luyện', icon: 'tuluyen' },
+    { id: 'congphap', label: 'Công Pháp', icon: 'congphap' },
+    { id: 'luyendan', label: 'Luyện Đan', icon: 'luyendan' },
+    { id: 'linhthu', label: 'Linh Thú', icon: 'linhthu' },
+  ];
+
+  const rightMenus: { id: ModalId; label: string; icon: string }[] = [
+    { id: 'tongmon', label: 'Tông Môn', icon: 'tongmon' },
+    { id: 'nhiemvu', label: 'Nhiệm Vụ', icon: 'nhiemvu' },
+    { id: 'hanhtrang', label: 'Hành Trang', icon: 'hanhtrang' },
+  ];
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        pointerEvents: 'none',
+        zIndex: 10,
+      }}
+    >
+      {/* TOP-LEFT CHARACTER CARD */}
+      <div
+        className="px-box px-box-gold"
+        style={{
+          position: 'absolute',
+          top: isMobile ? 8 : 12,
+          left: isMobile ? 8 : 12,
+          width: isCompactPortrait ? 'min(162px, 42vw)' : isShortLandscape ? 255 : isMobile ? 260 : 342,
+          padding: isCompactPortrait ? '5px 6px' : isMobile ? '6px 8px' : '10px 12px',
+          pointerEvents: 'auto',
+          display: 'flex',
+          gap: isCompactPortrait ? 5 : isMobile ? 7 : 10,
+          alignItems: 'center',
+        }}
+      >
+        {/* Pixel Portrait */}
+        <div
+          onClick={() => {
+            sfx.click();
+            onOpenModal('tuluyen');
+          }}
+          title="Xem cảnh giới & chỉ số"
+          style={{
+            position: 'relative',
+            width: isCompactPortrait ? 40 : isMobile ? 48 : 68,
+            height: isCompactPortrait ? 40 : isMobile ? 48 : 68,
+            flexShrink: 0,
+            background: '#172038',
+            border: '2px solid #f5c451',
+            cursor: 'pointer',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              transform: isCompactPortrait ? 'scale(0.85)' : isMobile ? 'scale(1.0)' : 'scale(1.38)',
+              transformOrigin: 'top center',
+              marginLeft: isCompactPortrait ? -8 : isMobile ? -4 : 6,
+              marginTop: 0,
+              backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)',
+              backgroundRepeat: 'no-repeat',
+              backgroundPosition: `0px -${skinRow * 56}px`,
+              imageRendering: 'pixelated',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              right: 0,
+              bottom: 0,
+              background: '#f5c451',
+              color: '#1a1204',
+              fontSize: 10,
+              fontWeight: 700,
+              padding: '0 3px',
+              lineHeight: '13px',
+            }}
+          >
+            {realm.roman}
+          </div>
+        </div>
+
+        {/* Name + Bars */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: isMobile ? 3 : 6, flexWrap: 'nowrap' }}>
+            <span
+              style={{
+                fontSize: isCompactPortrait ? 12 : isMobile ? 13 : 16,
+                fontWeight: 700,
+                color: '#fff',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {self.name}
+            </span>
+            {!isCompactPortrait && (
+              <span className="px-tag" style={{ color: realm.badgeColor, borderColor: realm.badgeColor, fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                {realm.name}
+              </span>
+            )}
+            <span
+              style={{
+                marginLeft: 'auto',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 2,
+                color: '#f5c451',
+                fontSize: isMobile ? 11 : 14,
+                fontWeight: 700,
+                flexShrink: 0,
+              }}
+            >
+              <PixelIcon name="sword" size={isMobile ? 11 : 14} />
+              {formatPower(self.combatPower)}
+            </span>
+          </div>
+
+          {/* KH Bar */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 3 }}>
+            <span style={{ width: 18, fontSize: 10, color: '#9aa8c7', fontWeight: 700 }}>KH</span>
+            <div className="px-bar-track" style={{ flex: 1, height: isMobile ? 9 : 12 }}>
+              <div className="px-bar-fill" style={{ width: `${hpPct}%`, background: 'linear-gradient(180deg, #ff6b7a 0%, #c93244 100%)' }} />
+            </div>
+            {!isCompactPortrait && (
+              <span style={{ width: 42, textAlign: 'right', fontSize: 11, color: '#eef3ff' }}>{self.hp.toLocaleString('en-US')}</span>
+            )}
+          </div>
+
+          {/* LL Bar */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 3 }}>
+            <span style={{ width: 18, fontSize: 10, color: '#9aa8c7', fontWeight: 700 }}>LL</span>
+            <div className="px-bar-track" style={{ flex: 1, height: isMobile ? 9 : 12 }}>
+              <div className="px-bar-fill" style={{ width: `${mpPct}%`, background: 'linear-gradient(180deg, #62c4ff 0%, #2b7eb8 100%)' }} />
+            </div>
+            {!isCompactPortrait && (
+              <span style={{ width: 42, textAlign: 'right', fontSize: 11, color: '#eef3ff' }}>{self.mp.toLocaleString('en-US')}</span>
+            )}
+          </div>
+
+          {/* TV Bar + Đột Phá Button */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ width: 18, fontSize: 10, color: '#9aa8c7', fontWeight: 700 }}>TV</span>
+            <div className="px-bar-track" style={{ flex: 1, height: isMobile ? 9 : 12 }}>
+              <div className="px-bar-fill" style={{ width: `${tuViPct}%`, background: 'linear-gradient(180deg, #52e8b8 0%, #248a68 100%)' }} />
+            </div>
+            <span style={{ fontSize: 10, color: '#96ffe0', width: 26, textAlign: 'right' }}>{tuViPct}%</span>
+            <button
+              className={`px-btn px-btn-gold ${tuViPct >= 100 ? 'anim-gold-ready' : ''}`}
+              style={{ padding: isMobile ? '1px 5px' : '2px 8px', fontSize: isMobile ? 10 : 12 }}
+              onClick={() => {
+                sfx.click();
+                onBreakthrough();
+              }}
+              title="Đột Phá cảnh giới khi Tu Vi đạt 100%"
+            >
+              Đột Phá
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* EXCLUSIVE ADMIN HUD BAR (Only visible to first-account Admin!) */}
+      {self.role === 'admin' && (
+        <div
+          className="px-box"
+          style={{
+            position: 'absolute',
+            top: isCompactPortrait ? 124 : isShortLandscape ? 136 : 96,
+            left: isMobile ? 8 : 12,
+            padding: isMobile ? '4px 6px' : '5px 8px',
+            borderColor: '#ff5c7a',
+            background: 'rgba(38, 10, 24, 0.92)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            pointerEvents: 'auto',
+            zIndex: 16,
+          }}
+        >
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#ffd56b' }}>👑 ADMIN</span>
+          <button
+            className={`px-btn ${activeModal === 'admin' ? 'px-btn-gold' : 'px-btn-crimson'}`}
+            style={{ padding: '2px 7px', fontSize: 11 }}
+            onClick={() => {
+              sfx.click();
+              onOpenModal(activeModal === 'admin' ? null : 'admin');
+            }}
+          >
+            Quyền Năng
+          </button>
+          <button
+            className={`px-btn ${self.godMode ? 'px-btn-jade' : ''}`}
+            style={{ padding: '2px 7px', fontSize: 11 }}
+            onClick={() => {
+              sfx.skill('hothe');
+              onAdminQuickToggleGod?.();
+            }}
+            title="Bật/Tắt Bất Tử & Không Hồi Chiêu"
+          >
+            {self.godMode ? 'Bất Tử: ON' : 'Bất Tử'}
+          </button>
+          <button
+            className="px-btn px-btn-gold"
+            style={{ padding: '2px 7px', fontSize: 11 }}
+            onClick={() => {
+              sfx.skill('danhoi');
+              onAdminQuickHealAll?.();
+            }}
+            title="Hồi Phục Toàn Server"
+          >
+            Hồi All
+          </button>
+        </div>
+      )}
+
+      {/* TOP-CENTER ZONE & QUEST BANNER */}
+      <div
+        className="px-box px-box-indigo"
+        onClick={() => {
+          sfx.click();
+          if (questDone) {
+            onOpenModal('nhiemvu');
+          } else {
+            onNavigateToZone(activeQuest.targetZoneId);
+          }
+        }}
+        title={questDone ? 'Bấm để nhận thưởng nhiệm vụ!' : 'Bấm để Ngự Kiếm tới khu vực nhiệm vụ'}
+        style={{
+          position: 'absolute',
+          top: isCompactPortrait ? 78 : isShortLandscape ? 8 : isMobile ? 76 : 12,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          padding: isMobile ? '4px 10px' : '8px 20px',
+          textAlign: 'center',
+          pointerEvents: 'auto',
+          cursor: 'pointer',
+          minWidth: isCompactPortrait ? 185 : isShortLandscape ? 195 : 255,
+          maxWidth: isShortLandscape ? 'calc(100vw - 520px)' : '90vw',
+        }}
+      >
+        <div style={{ fontSize: isMobile ? 11 : 14, fontWeight: 700, color: '#f5c451', letterSpacing: 0.4, whiteSpace: 'nowrap' }}>
+          {currentZone.name} · {currentZone.subtitle.split('·')[0].trim()}
+        </div>
+        <div style={{ fontSize: isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap' }}>
+          NV: {activeQuest.title} ({self.questProgress}/{activeQuest.targetCount}) {questDone ? '✓ Nhận!' : ''}
+        </div>
+      </div>
+
+      {/* TOP-RIGHT CURRENCIES, QUICK BUTTONS & PIXEL MINIMAP */}
+      <div
+        style={{
+          position: 'absolute',
+          top: isMobile ? 8 : 12,
+          right: isMobile ? 8 : 12,
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: isMobile ? 5 : 10,
+          pointerEvents: 'auto',
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: isMobile ? 4 : 6 }}>
+          {/* Currencies Row */}
+          <div style={{ display: 'flex', gap: isMobile ? 4 : 8 }}>
+            <div className="px-box px-box-indigo" style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 8, padding: isMobile ? '3px 6px' : '6px 10px' }}>
+              <PixelIcon name="linhthach" size={isMobile ? 14 : 18} />
+              <span style={{ fontSize: isMobile ? 11 : 15, fontWeight: 700 }}>
+                {isCompactPortrait && self.spiritStones >= 1000
+                  ? `${(self.spiritStones / 1000).toFixed(1)}K`
+                  : self.spiritStones.toLocaleString('en-US')}
+              </span>
+            </div>
+
+            <div className="px-box px-box-indigo" style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 8, padding: isMobile ? '3px 6px' : '6px 10px' }}>
+              <PixelIcon name="tienngoc" size={isMobile ? 14 : 18} />
+              <span style={{ fontSize: isMobile ? 11 : 15, fontWeight: 700 }}>{self.immortalJade.toLocaleString('en-US')}</span>
+            </div>
+          </div>
+
+          {/* 3 Compact Action Pills + BXH */}
+          <div style={{ display: 'flex', gap: isCompactPortrait ? 2 : isMobile ? 3 : 6 }}>
+            <button
+              className={`px-btn ${activeModal === 'leaderboard' ? 'px-btn-gold' : ''}`}
+              style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 9px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#f5c451', color: '#ffe28a', whiteSpace: 'nowrap' }}
+              onClick={() => {
+                sfx.click();
+                onOpenModal(activeModal === 'leaderboard' ? null : 'leaderboard');
+              }}
+              title="Bảng Phong Thần (BXH)"
+            >
+              BXH
+            </button>
+            <button
+              className={`px-btn ${doublePillLeft > 0 ? 'px-btn-purple' : ''}`}
+              style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 10px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#b876ff', whiteSpace: 'nowrap' }}
+              onClick={() => {
+                sfx.click();
+                onUseQuickPill();
+              }}
+              title="Uống Tụ Khí Đan (Đan x2)"
+            >
+              {doublePillLeft > 0 ? `x2(${doublePillLeft}s)` : 'Đan x2'}
+            </button>
+            <button
+              className={`px-btn ${tuLinhLeft > 0 ? 'px-btn-jade' : ''}`}
+              style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 10px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#3ec79a', color: '#8cf5cf', whiteSpace: 'nowrap' }}
+              onClick={() => {
+                sfx.click();
+                onActivateTuLinh();
+              }}
+              title="Tiêu 10 Tiên Ngọc mở Tụ Linh x1.3 (3 phút)"
+            >
+              {tuLinhLeft > 0 ? `TL(${tuLinhLeft}s)` : 'Tụ Linh'}
+            </button>
+            <button
+              className="px-btn"
+              style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 10px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#5d6b8f', whiteSpace: 'nowrap' }}
+              onClick={() => {
+                sfx.click();
+                onOpenModal(activeModal === 'settings' ? null : 'settings');
+              }}
+            >
+              Cài đặt
+            </button>
+          </div>
+        </div>
+
+        {/* PIXEL MINIMAP */}
+        <div
+          className="px-box px-box-gold"
+          onClick={() => {
+            sfx.click();
+            onOpenModal(activeModal === 'map' ? null : 'map');
+          }}
+          title="Bấm mở Bản Đồ Toàn Cảnh Vân Mộng Sơn"
+          style={{
+            width: isCompactPortrait ? 64 : isMobile ? 76 : 112,
+            height: isCompactPortrait ? 48 : isMobile ? 56 : 82,
+            background: '#0d1424',
+            cursor: 'pointer',
+            position: 'relative',
+            overflow: 'hidden',
+          }}
+        >
+          {minimapZones.map((z) => {
+            const mw = isCompactPortrait ? 58 : isMobile ? 70 : 106;
+            const mh = isCompactPortrait ? 42 : isMobile ? 50 : 74;
+            const mx = (z.centerX / WORLD_WIDTH) * mw;
+            const my = (z.centerY / WORLD_HEIGHT) * mh;
+            return (
+              <div
+                key={z.id}
+                style={{
+                  position: 'absolute',
+                  left: Math.round(mx - 4),
+                  top: Math.round(my - 3),
+                  width: isMobile ? 8 : 12,
+                  height: isMobile ? 5 : 8,
+                  background: z.id === currentZone.id ? 'rgba(245, 196, 81, 0.5)' : 'rgba(62, 108, 168, 0.45)',
+                  border: '1px solid rgba(150, 200, 255, 0.35)',
+                }}
+              />
+            );
+          })}
+          {players.map((p) => {
+            const mw = isCompactPortrait ? 58 : isMobile ? 70 : 106;
+            const mh = isCompactPortrait ? 42 : isMobile ? 50 : 74;
+            return (
+              <div
+                key={p.id}
+                style={{
+                  position: 'absolute',
+                  left: Math.round((p.x / WORLD_WIDTH) * mw) - 2,
+                  top: Math.round((p.y / WORLD_HEIGHT) * mh) - 2,
+                  width: p.id === self.id ? 5 : 4,
+                  height: p.id === self.id ? 5 : 4,
+                  background: p.id === self.id ? '#52e8b8' : '#ff6b7a',
+                }}
+              />
+            );
+          })}
+          <div
+            style={{
+              position: 'absolute',
+              left: 3,
+              bottom: 1,
+              fontSize: isMobile ? 8 : 10,
+              fontWeight: 700,
+              color: '#f5c451',
+              textShadow: '0 1px 2px #000',
+            }}
+          >
+            Bản đồ ({players.length})
+          </div>
+        </div>
+      </div>
+
+      {/* LEFT MENU DOCK (horizontal row under top card on short landscape mobile so it never hits joystick!) */}
+      <div
+        style={{
+          position: 'absolute',
+          left: isMobile ? 8 : 12,
+          top: isShortLandscape ? 88 : isMobile ? '42%' : '50%',
+          transform: isShortLandscape ? 'none' : 'translateY(-50%)',
+          display: 'flex',
+          flexDirection: isShortLandscape ? 'row' : 'column',
+          gap: isMobile ? 5 : 10,
+          pointerEvents: 'auto',
+        }}
+      >
+        {leftMenus.map((m) => (
+          <button
+            key={m.id}
+            className={`px-btn hud-dock-btn ${activeModal === m.id ? 'px-btn-gold' : ''}`}
+            onClick={() => {
+              sfx.click();
+              onOpenModal(activeModal === m.id ? null : m.id);
+            }}
+            style={{
+              width: isShortLandscape ? 48 : 76,
+              height: isShortLandscape ? 44 : 68,
+              flexDirection: 'column',
+              padding: 4,
+              gap: 2,
+            }}
+          >
+            <PixelIcon name={m.icon} size={isMobile ? 16 : 24} />
+            <span style={{ fontSize: isShortLandscape ? 9 : 12 }}>{m.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* RIGHT MENU DOCK */}
+      <div
+        style={{
+          position: 'absolute',
+          right: isMobile ? 8 : 12,
+          top: isShortLandscape ? 78 : isMobile ? '40%' : '44%',
+          transform: isShortLandscape ? 'none' : 'translateY(-50%)',
+          display: 'flex',
+          flexDirection: isShortLandscape ? 'row' : 'column',
+          gap: isMobile ? 5 : 10,
+          pointerEvents: 'auto',
+        }}
+      >
+        {rightMenus.map((m) => (
+          <button
+            key={m.id}
+            className={`px-btn hud-dock-btn ${activeModal === m.id ? 'px-btn-gold' : ''}`}
+            onClick={() => {
+              sfx.click();
+              onOpenModal(activeModal === m.id ? null : m.id);
+            }}
+            style={{
+              width: isShortLandscape ? 48 : 76,
+              height: isShortLandscape ? 44 : 68,
+              flexDirection: 'column',
+              padding: 4,
+              gap: 2,
+            }}
+          >
+            <PixelIcon name={m.icon} size={isMobile ? 16 : 24} />
+            <span style={{ fontSize: isShortLandscape ? 9 : 12 }}>{m.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* MOBILE VIRTUAL JOYSTICK */}
+      {showJoystick && (
+        <div
+          style={{
+            position: 'absolute',
+            left: isMobile ? 8 : 16,
+            bottom: isShortLandscape ? 48 : isMobile ? 92 : 64,
+            pointerEvents: 'auto',
+          }}
+        >
+          <VirtualJoystick onMoveVector={onJoystickMove} />
+        </div>
+      )}
+
+      {/* BOTTOM-LEFT TỤ KHÍ STATUS PILL + QUICK SOUND TOGGLE */}
+      <div
+        style={{
+          position: 'absolute',
+          left: isMobile ? 8 : 12,
+          bottom: isShortLandscape ? 8 : isMobile ? 50 : 14,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          pointerEvents: 'auto',
+        }}
+      >
+        <button
+          className="px-box px-box-jade"
+          onClick={() => {
+            sfx.click();
+            onToggleMeditate();
+          }}
+          title="Bấm để bật/tắt Ngồi Thiền Tụ Khí"
+          style={{
+            padding: isMobile ? '5px 8px' : '8px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: isMobile ? 4 : 8,
+            cursor: 'pointer',
+            color: '#eef3ff',
+          }}
+        >
+          <span
+            className={self.meditating || self.autoCultivate ? 'anim-pulse-dot' : ''}
+            style={{
+              width: 8,
+              height: 8,
+              background: self.meditating || self.autoCultivate ? '#3ec79a' : '#64748b',
+              display: 'inline-block',
+            }}
+          />
+          <span style={{ fontSize: isMobile ? 11 : 14, fontWeight: 700, color: '#96ffe0' }}>
+            Tụ Khí: +{Math.round(self.qiPerSec * self.qiMultiplier)}/s
+          </span>
+          <span style={{ fontSize: isMobile ? 11 : 14, fontWeight: 700, color: '#f5c451' }}>x{self.qiMultiplier}</span>
+        </button>
+
+        <button
+          className="px-btn"
+          style={{ padding: isMobile ? '5px 7px' : '8px 10px', borderColor: sfxEnabled ? '#3ec79a' : '#5d6b8f' }}
+          onClick={onToggleSfxQuick}
+          title="Bật/Tắt Âm Thanh & Nhạc Nền"
+        >
+          <PixelIcon name={sfxEnabled ? 'sound_on' : 'sound_off'} size={isMobile ? 13 : 16} />
+        </button>
+      </div>
+
+      {/* BOTTOM-CENTER CHAT (DEAD-CENTERED VIA LEFT/RIGHT MARGIN AUTO — NEVER SHIFTS!) */}
+      {!chatExpanded ? (
+        <div
+          className="px-box px-box-gold"
+          onClick={() => {
+            sfx.click();
+            setChatExpanded(true);
+            setUnread(0);
+          }}
+          style={{
+            position: 'absolute',
+            bottom: isMobile ? 8 : 14,
+            left: 0,
+            right: 0,
+            margin: '0 auto',
+            width: isCompactPortrait
+              ? 'calc(100vw - 16px)'
+              : isShortLandscape
+                ? 'min(360px, calc(100vw - 410px))'
+                : 'min(480px, calc(100vw - 520px))',
+            maxWidth: 480,
+            padding: isMobile ? '6px 10px' : '8px 12px',
+            pointerEvents: 'auto',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 7,
+            zIndex: 18,
+          }}
+        >
+          <PixelIcon name="chat" size={16} />
+          <span className="px-tag" style={{ color: '#62c4ff', borderColor: '#3a78ad', flexShrink: 0 }}>
+            Thế Giới
+          </span>
+          <span
+            style={{
+              flex: 1,
+              fontSize: isMobile ? 12 : 13,
+              color: '#dde5f7',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {latestWorldChat ? `${latestWorldChat.senderName}: ${latestWorldChat.text}` : 'Chưa có lời nhắn...'}
+          </span>
+          {unread > 0 && (
+            <span style={{ background: '#de4c5e', color: '#fff', fontSize: 11, fontWeight: 700, padding: '1px 6px' }}>
+              {unread}
+            </span>
+          )}
+          <span style={{ color: '#9aa8c7', fontSize: 13 }}>^</span>
+        </div>
+      ) : (
+        <div
+          className="px-box px-box-gold anim-slide-up"
+          style={{
+            position: 'absolute',
+            bottom: isMobile ? 8 : 18,
+            left: 0,
+            right: 0,
+            margin: '0 auto',
+            width: 'min(520px, calc(100vw - 16px))',
+            padding: isMobile ? 10 : 12,
+            pointerEvents: 'auto',
+            zIndex: 45,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 8, flexWrap: 'wrap' }}>
+            {(
+              [
+                ['world', 'Thế Giới'],
+                ['sect', 'Tông Môn'],
+                ['party', 'Đội'],
+                ['system', 'Hệ Thống'],
+              ] as [ChatChannel, string][]
+            ).map(([ch, label]) => (
+              <button
+                key={ch}
+                className={`px-btn ${chatTab === ch ? 'px-btn-gold' : ''}`}
+                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 11 : 12 }}
+                onClick={() => {
+                  sfx.click();
+                  setChatTab(ch);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              className="px-btn"
+              style={{ marginLeft: 'auto', padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 11 : 12 }}
+              onClick={() => {
+                sfx.click();
+                setChatExpanded(false);
+              }}
+            >
+              Thu gọn v
+            </button>
+          </div>
+
+          <div
+            ref={chatScrollRef}
+            style={{
+              height: isMobile ? 155 : 190,
+              overflowY: 'auto',
+              background: 'rgba(8, 11, 20, 0.78)',
+              border: '2px solid #26314f',
+              padding: '8px 10px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            {filteredChats.map((msg) => (
+              <div key={msg.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: isMobile ? 12 : 13 }}>
+                <span className="px-tag" style={{ color: msg.realmColor, borderColor: msg.realmColor, flexShrink: 0, fontSize: 10 }}>
+                  {msg.realmTag}
+                </span>
+                <div style={{ flex: 1, lineHeight: 1.35, color: msg.channel === 'system' ? '#f5c451' : '#eef3ff', minWidth: 0, wordBreak: 'break-word' }}>
+                  {msg.channel !== 'system' && <strong style={{ color: '#fff' }}>{msg.senderName}: </strong>}
+                  <span>{msg.text}</span>
+                </div>
+                <span style={{ fontSize: 10, color: '#6b7a9e', flexShrink: 0 }}>{msg.timestamp}</span>
+              </div>
+            ))}
+          </div>
+
+          <form onSubmit={submitChat} style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder="Nhập lời nhắn cho đạo hữu..."
+              maxLength={160}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                background: '#0a0e1a',
+                border: '2px solid #354166',
+                color: '#fff',
+                padding: '7px 9px',
+                fontSize: 13,
+                outline: 'none',
+              }}
+            />
+            <button type="submit" className="px-btn px-btn-gold" style={{ padding: '6px 14px', fontSize: 13, flexShrink: 0 }}>
+              Gửi
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* BOTTOM-RIGHT ERGONOMIC THUMB-ARC SKILL CLUSTER (Mobile Spam-Friendly!) */}
+      {(() => {
+        const atkSize = isMobile ? 74 : 88;
+        const skSize = isMobile ? 52 : 62;
+        const radius = isMobile ? 96 : 114;
+        // Fan 4 skills UPWARD and LEFT around the bottom-right Attack button!
+        const arcLayout: { id: 'loiphap' | 'vankiem' | 'hothe' | 'danhoi'; angleDeg: number }[] = [
+          { id: 'loiphap', angleDeg: 174 }, // Left of KIẾM KHÍ
+          { id: 'vankiem', angleDeg: 145 }, // Upper-left
+          { id: 'hothe', angleDeg: 116 },   // Upper-mid
+          { id: 'danhoi', angleDeg: 86 },   // Directly above KIẾM KHÍ
+        ];
+        const clusterW = radius + skSize + 24;
+        const clusterH = Math.round(atkSize / 2 + radius + skSize / 2 + 34);
+
+        return (
+          <div
+            style={{
+              position: 'absolute',
+              right: isMobile ? 8 : 14,
+              bottom: isCompactPortrait ? 50 : isShortLandscape ? 8 : 14,
+              width: clusterW,
+              height: clusterH,
+              pointerEvents: 'none',
+            }}
+          >
+            {/* Compact NGỰ KIẾM & TỰ TU toggles neatly tucked above-left of the arc */}
+            <div
+              style={{
+                position: 'absolute',
+                top: 0,
+                right: 0,
+                display: 'flex',
+                gap: 6,
+                pointerEvents: 'auto',
+              }}
+            >
+              <button
+                className={`px-btn ${self.autoCultivate ? 'px-btn-jade' : ''}`}
+                onClick={() => {
+                  sfx.click();
+                  onToggleAuto();
+                }}
+                title="Tự Động Tu Luyện & Đánh Quái (C)"
+                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 10 : 11 }}
+              >
+                {self.autoCultivate ? 'TỰ TU: BẬT' : 'TỰ TU: TẮT'}
+              </button>
+
+              <button
+                className={`px-btn ${self.flying ? 'px-btn-jade' : 'px-btn-gold'}`}
+                onClick={() => {
+                  sfx.ngukiem();
+                  onToggleFly();
+                }}
+                title="Ngự Kiếm Phi Hành (Space)"
+                style={{ padding: isMobile ? '3px 8px' : '4px 10px', fontSize: isMobile ? 10 : 11, gap: 4 }}
+              >
+                <PixelIcon name="ngukiem" size={14} />
+                <span>{self.flying ? 'ĐANG BAY' : 'NGỰ KIẾM'}</span>
+              </button>
+            </div>
+
+            {/* 4 Fanned Skill Buttons with live cooldown sweep */}
+            {arcLayout.map(({ id, angleDeg }) => {
+              const sk = SKILLS.find((s) => s.id === id)!;
+              const readyAt = self.cooldowns[sk.id] || 0;
+              const leftMs = Math.max(0, readyAt - nowTick);
+              const cdSec = Math.ceil(leftMs / 1000);
+              const cdRatio = Math.min(1, leftMs / sk.cooldownMs);
+              const rad = (angleDeg * Math.PI) / 180;
+              // right increases LEFTWARD, bottom increases UPWARD (+ sin!)
+              const cx = atkSize / 2 - Math.cos(rad) * radius;
+              const cy = atkSize / 2 + Math.sin(rad) * radius;
+
+              return (
+                <button
+                  key={sk.id}
+                  className="px-btn skill-arc-btn"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onCastSkill(sk.id);
+                  }}
+                  title={`${sk.name} (${sk.hotkey}) - ${sk.mpCost} LL`}
+                  style={{
+                    position: 'absolute',
+                    right: Math.round(cx - skSize / 2),
+                    bottom: Math.round(cy - skSize / 2),
+                    width: skSize,
+                    height: skSize,
+                    flexDirection: 'column',
+                    padding: 3,
+                    gap: 2,
+                    borderColor: leftMs > 0 ? '#3a466e' : sk.color,
+                    pointerEvents: 'auto',
+                  }}
+                >
+                  <PixelIcon name={sk.id} size={isMobile ? 20 : 24} />
+                  <span style={{ fontSize: isMobile ? 9 : 11 }}>{sk.name}</span>
+                  {!isMobile && (
+                    <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#9aa8c7' }}>{sk.hotkey}</span>
+                  )}
+                  {leftMs > 0 && (
+                    <>
+                      <div className="skill-cd-bar" style={{ height: `${Math.round((1 - cdRatio) * 100)}%` }} />
+                      <div className="skill-cd-overlay">{cdSec}s</div>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+
+            {/* Big Primary Spam Attack Button (Tap OR Hold to spam Kiếm Khí!) */}
+            <button
+              className="px-btn px-btn-gold skill-arc-btn"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                onBasicAttack();
+                if (holdAttackRef.current) window.clearInterval(holdAttackRef.current);
+                holdAttackRef.current = window.setInterval(() => {
+                  onBasicAttack();
+                }, 340);
+              }}
+              onPointerUp={() => {
+                if (holdAttackRef.current) {
+                  window.clearInterval(holdAttackRef.current);
+                  holdAttackRef.current = null;
+                }
+              }}
+              onPointerCancel={() => {
+                if (holdAttackRef.current) {
+                  window.clearInterval(holdAttackRef.current);
+                  holdAttackRef.current = null;
+                }
+              }}
+              title="Bấm hoặc giữ để spam Kiếm Khí liên tục (Phím J / F)"
+              style={{
+                position: 'absolute',
+                right: 0,
+                bottom: 0,
+                width: atkSize,
+                height: atkSize,
+                flexDirection: 'column',
+                gap: 3,
+                borderColor: '#72ffe0',
+                borderWidth: 3,
+                pointerEvents: 'auto',
+              }}
+            >
+              <PixelIcon name="kiemkhi" size={isMobile ? 28 : 34} />
+              <span style={{ fontSize: isMobile ? 11 : 13, fontWeight: 700, color: '#1a1204' }}>KIẾM KHÍ</span>
+            </button>
+          </div>
+        );
+      })()}
+    </div>
+  );
+};

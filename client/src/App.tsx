@@ -1,0 +1,341 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PVP_ZONES, ZONES } from '../../shared/gameData';
+import type {
+  AdminPlayerSummary,
+  ChatChannel,
+  ChatMessage,
+  ClientMessage,
+  FloatingTextEvent,
+  LeaderboardEntry,
+  MarketListing,
+  PlayerPrivateState,
+  PlayerPublicState,
+  SectInfo,
+  ServerMessage,
+  VfxEvent,
+  WorldEntityState,
+} from '../../shared/protocol';
+import { AuthGate } from './components/AuthGate';
+import { GameCanvas } from './components/GameCanvas';
+import { GameModals } from './components/GameModals';
+import { HudOverlay, type ModalId } from './components/HudOverlay';
+import { sfx } from './utils/sfx';
+
+export function App() {
+  const [token, setToken] = useState<string | null>(null);
+  const [self, setSelf] = useState<PlayerPrivateState | null>(null);
+  const [players, setPlayers] = useState<PlayerPublicState[]>([]);
+  const [entities, setEntities] = useState<WorldEntityState[]>([]);
+  const [chats, setChats] = useState<ChatMessage[]>([]);
+  const [sects, setSects] = useState<SectInfo[]>([]);
+  const [market, setMarket] = useState<MarketListing[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [adminAccounts, setAdminAccounts] = useState<AdminPlayerSummary[]>([]);
+  const [vfxEvents, setVfxEvents] = useState<VfxEvent[]>([]);
+  const [floatingTexts, setFloatingTexts] = useState<FloatingTextEvent[]>([]);
+  const [toast, setToast] = useState<{ text: string; tone: string } | null>(null);
+  const [activeModal, setActiveModal] = useState<ModalId>(null);
+  const [autoTarget, setAutoTarget] = useState<{ x: number; y: number } | null>(null);
+
+  const [pixelateMap, setPixelateMap] = useState(false);
+  const [sfxEnabled, setSfxEnabled] = useState(true);
+  const [bgmEnabled, setBgmEnabled] = useState(true);
+  const [showOtherPlayers, setShowOtherPlayers] = useState(true);
+  const [showJoystick, setShowJoystick] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 900 || navigator.maxTouchPoints > 0 : false
+  );
+  const [joystickVector, setJoystickVector] = useState({ dx: 0, dy: 0 });
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = useCallback((text: string, tone: 'info' | 'gold' | 'error' = 'info') => {
+    setToast({ text, tone });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const sendMsg = useCallback((msg: ClientMessage) => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(msg));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`);
+    wsRef.current = ws;
+
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data) as ServerMessage;
+        switch (msg.type) {
+          case 'init':
+            setSelf(msg.self);
+            setPlayers(msg.players);
+            setEntities(msg.entities);
+            setChats(msg.chats);
+            setSects(msg.sects);
+            setMarket(msg.market);
+            setLeaderboard(msg.leaderboard || []);
+            if (msg.self.role === 'admin') {
+              ws.send(JSON.stringify({ type: 'admin_get_accounts' }));
+            }
+            if (msg.offlineReport) {
+              showToast(
+                `Tu luyện ngoại tuyến ${Math.floor(msg.offlineReport.seconds / 60)} phút: +${msg.offlineReport.tuViGained} Tu Vi!`,
+                'gold'
+              );
+            }
+            break;
+          case 'tick':
+            setSelf(msg.self);
+            setPlayers(msg.players);
+            setEntities(msg.entities);
+            if (msg.vfx && msg.vfx.length) setVfxEvents(msg.vfx);
+            if (msg.floatingTexts && msg.floatingTexts.length) setFloatingTexts(msg.floatingTexts);
+            break;
+          case 'chat_msg':
+            setChats((prev) => [...prev.slice(-60), msg.message]);
+            break;
+          case 'sects_update':
+            setSects(msg.sects);
+            break;
+          case 'market_update':
+            setMarket(msg.market);
+            break;
+          case 'leaderboard_update':
+            setLeaderboard(msg.leaderboard);
+            break;
+          case 'admin_accounts':
+            setAdminAccounts(msg.accounts);
+            break;
+          case 'toast':
+            showToast(msg.text, msg.tone || 'info');
+            break;
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    ws.onclose = () => {
+      wsRef.current = null;
+    };
+
+    return () => {
+      ws.close();
+    };
+  }, [token, showToast]);
+
+  // Global combat & action hotkeys
+  useEffect(() => {
+    if (!self) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === '1') {
+        sfx.skill('hothe');
+        sendMsg({ type: 'cast_skill', skillId: 'hothe' });
+      } else if (e.key === '2') {
+        sfx.skill('loiphap');
+        sendMsg({ type: 'cast_skill', skillId: 'loiphap' });
+      } else if (e.key === '3') {
+        sfx.skill('danhoi');
+        sendMsg({ type: 'cast_skill', skillId: 'danhoi' });
+      } else if (e.key === '4') {
+        sfx.skill('vankiem');
+        sendMsg({ type: 'cast_skill', skillId: 'vankiem' });
+      } else if (e.key.toLowerCase() === 'j' || e.key.toLowerCase() === 'f') {
+        sfx.basicSlash();
+        sendMsg({ type: 'basic_attack' });
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        sfx.ngukiem();
+        sendMsg({ type: 'toggle_fly' });
+      } else if (e.key.toLowerCase() === 'c') {
+        sfx.click();
+        sendMsg({ type: 'toggle_auto' });
+      } else if (e.key === 'Escape') {
+        setActiveModal(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [self, sendMsg]);
+
+  const handleNavigateToZone = useCallback(
+    (zoneId: string) => {
+      if (!self) return;
+      const list = self.worldId === 'pvp' ? PVP_ZONES : ZONES;
+      const z = list.find((zz) => zz.id === zoneId);
+      if (!z) return;
+      if (!self.flying) {
+        sendMsg({ type: 'toggle_fly' });
+      }
+      setAutoTarget({ x: z.centerX, y: z.centerY });
+      showToast(`Đang Ngự Kiếm tới ${z.name}...`, 'info');
+    },
+    [self, sendMsg, showToast]
+  );
+
+  const handleInteractEntity = useCallback(
+    (ent: WorldEntityState) => {
+      if (ent.kind === 'elder') {
+        sfx.click();
+        setActiveModal('congphap');
+      } else if (ent.kind === 'alchemist') {
+        sfx.click();
+        setActiveModal('luyendan');
+      } else if (ent.kind === 'merchant') {
+        sfx.click();
+        setActiveModal('hanhtrang');
+      } else if (ent.kind === 'pvp_stele') {
+        sfx.click();
+        sendMsg({ type: 'get_leaderboard' });
+        setActiveModal('leaderboard');
+      } else {
+        sfx.skill();
+        sendMsg({ type: 'interact', entityId: ent.id });
+      }
+    },
+    [sendMsg]
+  );
+
+  const handleUseQuickPill = useCallback(() => {
+    if (!self) return;
+    if ((self.inventory['tu_khi_dan'] || 0) > 0) {
+      sendMsg({ type: 'use_item', itemId: 'tu_khi_dan' });
+    } else if ((self.inventory['kim_dan_bao_lo'] || 0) > 0) {
+      sendMsg({ type: 'use_item', itemId: 'kim_dan_bao_lo' });
+    } else {
+      showToast('Hết Tụ Khí Đan! Hãy sang Luyện Đan Các để luyện thêm.', 'error');
+      setActiveModal('luyendan');
+    }
+  }, [self, sendMsg, showToast]);
+
+  if (!token || !self) {
+    return <AuthGate onAuthenticated={(res) => setToken(res.token)} />;
+  }
+
+  return (
+    <div style={{ width: '100vw', height: '100vh', position: 'relative', overflow: 'hidden' }}>
+      <GameCanvas
+        self={self}
+        players={players}
+        entities={entities}
+        incomingVfx={vfxEvents}
+        incomingTexts={floatingTexts}
+        autoTarget={autoTarget}
+        joystickVector={joystickVector}
+        pixelateMap={pixelateMap}
+        showOtherPlayers={showOtherPlayers}
+        onClearAutoTarget={() => setAutoTarget(null)}
+        onMoveSync={(x, y, vx, vy, facing) => sendMsg({ type: 'move', x, y, vx, vy, facing })}
+        onInteractEntity={handleInteractEntity}
+      />
+
+      <HudOverlay
+        self={self}
+        players={players}
+        chats={chats}
+        activeModal={activeModal}
+        showJoystick={showJoystick}
+        sfxEnabled={sfxEnabled}
+        onToggleSfxQuick={() => {
+          const next = !sfxEnabled;
+          sfx.enabled = next;
+          sfx.setBgmEnabled(next && bgmEnabled);
+          setSfxEnabled(next);
+        }}
+        onJoystickMove={(dx, dy) => setJoystickVector({ dx, dy })}
+        onOpenModal={(m) => {
+          if (m === 'leaderboard') sendMsg({ type: 'get_leaderboard' });
+          if (m === 'admin') sendMsg({ type: 'admin_get_accounts' });
+          setActiveModal(m);
+        }}
+        onAdminQuickToggleGod={() => sendMsg({ type: 'admin_toggle_godmode' })}
+        onAdminQuickHealAll={() => sendMsg({ type: 'admin_heal_all' })}
+        onBasicAttack={() => {
+          sfx.basicSlash();
+          sendMsg({ type: 'basic_attack' });
+        }}
+        onCastSkill={(skillId) => {
+          sfx.skill(skillId);
+          sendMsg({ type: 'cast_skill', skillId });
+        }}
+        onToggleFly={() => sendMsg({ type: 'toggle_fly' })}
+        onToggleAuto={() => sendMsg({ type: 'toggle_auto' })}
+        onToggleMeditate={() => sendMsg({ type: 'toggle_meditate' })}
+        onBreakthrough={() => sendMsg({ type: 'breakthrough' })}
+        onActivateTuLinh={() => sendMsg({ type: 'activate_tulinh_buff' })}
+        onSendChat={(channel: ChatChannel, text: string) => sendMsg({ type: 'chat', channel, text })}
+        onNavigateToZone={handleNavigateToZone}
+        onUseQuickPill={handleUseQuickPill}
+      />
+
+      <GameModals
+        modal={activeModal}
+        self={self}
+        players={players}
+        sects={sects}
+        market={market}
+        leaderboard={leaderboard}
+        adminAccounts={adminAccounts}
+        pixelateMap={pixelateMap}
+        sfxEnabled={sfxEnabled}
+        bgmEnabled={bgmEnabled}
+        showOtherPlayers={showOtherPlayers}
+        showJoystick={showJoystick}
+        onTogglePixelateMap={() => setPixelateMap((v) => !v)}
+        onToggleSfx={() => {
+          const next = !sfxEnabled;
+          sfx.enabled = next;
+          sfx.setBgmEnabled(next && bgmEnabled);
+          setSfxEnabled(next);
+        }}
+        onToggleBgm={() => {
+          const next = !bgmEnabled;
+          sfx.setBgmEnabled(next && sfxEnabled);
+          setBgmEnabled(next);
+        }}
+        onToggleOtherPlayers={() => setShowOtherPlayers((v) => !v)}
+        onToggleJoystick={() => setShowJoystick((v) => !v)}
+        onLogout={() => {
+          wsRef.current?.close();
+          setToken(null);
+          setSelf(null);
+          setActiveModal(null);
+        }}
+        onClose={() => setActiveModal(null)}
+        onSend={sendMsg}
+        onNavigateToZone={handleNavigateToZone}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`px-box ${toast.tone === 'gold' ? 'px-box-gold' : toast.tone === 'error' ? '' : 'px-box-jade'} anim-slide-up`}
+          style={{
+            position: 'fixed',
+            top: 88,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '8px 18px',
+            fontSize: 13,
+            fontWeight: 700,
+            zIndex: 50,
+            borderColor: toast.tone === 'error' ? '#de4c5e' : undefined,
+            color: toast.tone === 'gold' ? '#f5c451' : toast.tone === 'error' ? '#ff9ca8' : '#96ffe0',
+            pointerEvents: 'none',
+          }}
+        >
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

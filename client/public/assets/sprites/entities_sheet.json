@@ -1,0 +1,38 @@
+{
+  "frameWidth": 48,
+  "frameHeight": 48,
+  "entities": {
+    "elder": {
+      "row": 0,
+      "frames": 4
+    },
+    "alchemist": {
+      "row": 1,
+      "frames": 4
+    },
+    "merchant": {
+      "row": 2,
+      "frames": 4
+    },
+    "dummy": {
+      "row": 3,
+      "frames": 4
+    },
+    "demon_beast": {
+      "row": 4,
+      "frames": 4
+    },
+    "crane": {
+      "row": 5,
+      "frames": 4
+    },
+    "fox": {
+      "row": 6,
+      "frames": 4
+    },
+    "herb": {
+      "row": 7,
+      "frames": 4
+    }
+  }
+}

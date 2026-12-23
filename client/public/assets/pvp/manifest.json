@@ -1,0 +1,98 @@
+{
+  "worldWidth": 3840,
+  "worldHeight": 2160,
+  "skyBackdrop": "/assets/pvp/pvp-arena-main.webp",
+  "clouds": [
+    {
+      "id": "cloud-3",
+      "file": "/assets/map/cloud-3.webp",
+      "w": 650,
+      "h": 340
+    },
+    {
+      "id": "cloud-4",
+      "file": "/assets/map/cloud-4.webp",
+      "w": 640,
+      "h": 510
+    }
+  ],
+  "islands": [
+    {
+      "id": "pvp-arena-main",
+      "name": "Đấu Trường PvP · Vân Mộng",
+      "file": "/assets/pvp/pvp-arena-main.webp",
+      "x": 0,
+      "y": 0,
+      "w": 3840,
+      "h": 2160,
+      "z": 10,
+      "layer": "main_island",
+      "bobAmp": 0,
+      "bobSpeed": 0
+    },
+    {
+      "id": "pvp-corner-nw",
+      "file": "/assets/pvp/pvp-corner-nw.webp",
+      "x": 260,
+      "y": 180,
+      "w": 640,
+      "h": 560,
+      "bobAmp": 3.5,
+      "bobSpeed": 0.85,
+      "name": "pvp-corner-nw",
+      "z": 15,
+      "layer": "corner"
+    },
+    {
+      "id": "pvp-corner-ne",
+      "file": "/assets/pvp/pvp-corner-ne.webp",
+      "x": 2940,
+      "y": 180,
+      "w": 640,
+      "h": 560,
+      "bobAmp": 3.5,
+      "bobSpeed": 0.85,
+      "name": "pvp-corner-ne",
+      "z": 15,
+      "layer": "corner"
+    },
+    {
+      "id": "pvp-corner-sw",
+      "file": "/assets/pvp/pvp-corner-sw.webp",
+      "x": 260,
+      "y": 1480,
+      "w": 660,
+      "h": 580,
+      "bobAmp": 3.5,
+      "bobSpeed": 0.85,
+      "name": "pvp-corner-sw",
+      "z": 15,
+      "layer": "corner"
+    },
+    {
+      "id": "pvp-corner-se",
+      "file": "/assets/pvp/pvp-corner-se.webp",
+      "x": 2920,
+      "y": 1480,
+      "w": 660,
+      "h": 580,
+      "bobAmp": 3.5,
+      "bobSpeed": 0.85,
+      "name": "pvp-corner-se",
+      "z": 15,
+      "layer": "corner"
+    }
+  ],
+  "occluders": [
+    {
+      "id": "occ-pvp-south-gate",
+      "islandId": "pvp-arena-main",
+      "file": "/assets/pvp/occ-pvp-south-gate.webp",
+      "x": 1755,
+      "y": 1848,
+      "w": 330,
+      "h": 174,
+      "sortY": 2005
+    }
+  ]
+}

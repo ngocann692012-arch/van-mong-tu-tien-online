@@ -1,0 +1,208 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+export const db = new DatabaseSync(path.join(DATA_DIR, 'vanmong.db'));
+db.exec('PRAGMA journal_mode = WAL;');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'player',
+    is_guest INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS characters (
+    account_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    realm_id INTEGER NOT NULL DEFAULT 6,
+    tu_vi REAL NOT NULL DEFAULT 1968,
+    hp REAL NOT NULL DEFAULT 2480,
+    mp REAL NOT NULL DEFAULT 1180,
+    spirit_stones INTEGER NOT NULL DEFAULT 18480,
+    immortal_jade INTEGER NOT NULL DEFAULT 340,
+    x REAL NOT NULL DEFAULT 1920,
+    y REAL NOT NULL DEFAULT 1270,
+    inventory_json TEXT NOT NULL DEFAULT '{"linh_thao":12,"tu_khi_dan":2,"hoi_linh_dan":3}',
+    gongfa_json TEXT NOT NULL DEFAULT '{"thanh_van_quyet":2,"ngu_loi_kiem_phap":1,"bat_diet_kim_than":1}',
+    owned_pets_json TEXT NOT NULL DEFAULT '["crane"]',
+    pet_id TEXT DEFAULT 'crane',
+    active_quest_id TEXT NOT NULL DEFAULT 'q_collect_herb',
+    quest_progress INTEGER NOT NULL DEFAULT 8,
+    sect_id TEXT DEFAULT 'sect_van_mong',
+    double_pill_until INTEGER NOT NULL DEFAULT 0,
+    tu_linh_buff_until INTEGER NOT NULL DEFAULT 0,
+    skin_id TEXT NOT NULL DEFAULT 'male_thanhvan',
+    world_id TEXT NOT NULL DEFAULT 'sect',
+    pvp_kills INTEGER NOT NULL DEFAULT 0,
+    combat_power INTEGER NOT NULL DEFAULT 0,
+    god_mode INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS sects (
+    id TEXT PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    leader_name TEXT NOT NULL,
+    level INTEGER NOT NULL DEFAULT 3,
+    notice TEXT NOT NULL DEFAULT 'Tối nay 21h tập trung giữ Trận Pháp Tông Môn.',
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS market_listings (
+    id TEXT PRIMARY KEY,
+    seller_id TEXT NOT NULL,
+    seller_name TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    qty INTEGER NOT NULL,
+    price_per_unit INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS chat_history (
+    id TEXT PRIMARY KEY,
+    channel TEXT NOT NULL,
+    sender_id TEXT NOT NULL,
+    sender_name TEXT NOT NULL,
+    realm_tag TEXT NOT NULL,
+    realm_color TEXT NOT NULL,
+    text TEXT NOT NULL,
+    timestamp TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+`);
+
+// Safe migrations for existing DBs
+for (const sql of [
+  `ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'player';`,
+  `ALTER TABLE accounts ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN skin_id TEXT NOT NULL DEFAULT 'male_thanhvan';`,
+  `ALTER TABLE characters ADD COLUMN world_id TEXT NOT NULL DEFAULT 'sect';`,
+  `ALTER TABLE characters ADD COLUMN pvp_kills INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN combat_power INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN god_mode INTEGER NOT NULL DEFAULT 0;`,
+]) {
+  try {
+    db.exec(sql);
+  } catch {
+    // column already exists
+  }
+}
+
+// Seed default sect, sample market listings & initial atmospheric world chat if empty
+const sectCount = (db.prepare('SELECT COUNT(*) as c FROM sects').get() as { c: number }).c;
+if (sectCount === 0) {
+  db.prepare(`INSERT INTO sects (id, name, leader_name, level, notice, created_at) VALUES (?, ?, ?, ?, ?, ?)`).run(
+    'sect_van_mong',
+    'Vân Mộng Tông',
+    'Huyền Cơ Chân Nhân',
+    5,
+    'Chào mừng đệ tử mới gia nhập Vân Mộng Sơn! Đứng tại Bát Quái Trận Đại Điện để nhận Tụ Khí x1.8.',
+    Date.now()
+  );
+  db.prepare(`INSERT INTO sects (id, name, leader_name, level, notice, created_at) VALUES (?, ?, ?, ?, ?, ?)`).run(
+    'sect_thanh_van',
+    'Thanh Vân Kiếm Các',
+    'Kiếm Tôn',
+    4,
+    'Tuyển đạo hữu đi Bí Cảnh Huyền Thiên mỗi tối.',
+    Date.now()
+  );
+}
+
+const marketCount = (db.prepare('SELECT COUNT(*) as c FROM market_listings').get() as { c: number }).c;
+if (marketCount === 0) {
+  const now = Date.now();
+  const ins = db.prepare(
+    `INSERT INTO market_listings (id, seller_id, seller_name, item_id, qty, price_per_unit, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+  ins.run('mkt_1', 'npc_macvu', 'Mặc Vũ', 'linh_thao', 25, 18, now);
+  ins.run('mkt_2', 'npc_bachlien', 'Bạch Liên', 'hoi_linh_dan', 5, 55, now);
+  ins.run('mkt_3', 'npc_kiemton', 'Kiếm Tôn', 'truc_co_dan', 2, 320, now);
+}
+
+const chatCount = (db.prepare('SELECT COUNT(*) as c FROM chat_history').get() as { c: number }).c;
+if (chatCount === 0) {
+  const now = Date.now();
+  const ins = db.prepare(
+    `INSERT INTO chat_history (id, channel, sender_id, sender_name, realm_tag, realm_color, text, timestamp, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  ins.run('c_1', 'world', 'npc_1', 'Kiếm Tôn', 'Nguyên Anh', '#b876ff', 'Có ai đi bí cảnh Huyền Thiên không? Thiếu 1 DPS.', '20:18', now - 180000);
+  ins.run('c_2', 'world', 'npc_2', 'Bạch Liên', 'Kim Đan', '#4da8da', 'Cho mình xin 1 slot nhé, vừa luyện xong Đan Hồi.', '20:19', now - 120000);
+  ins.run('c_3', 'sect', 'npc_3', 'Huyền Cơ', 'Tông Môn', '#3ec79a', 'Tối nay 21h tập trung giữ Trận Pháp Tông Môn.', '20:20', now - 90000);
+  ins.run('c_4', 'system', 'sys', 'Hệ Thống', 'Hệ Thống', '#f5c451', 'Chào mừng đạo hữu bước vào Vân Mộng Sơn Online!', '20:21', now - 60000);
+  ins.run('c_5', 'world', 'npc_4', 'Mặc Vũ', 'Trúc Cơ', '#8aa0b8', 'Bán Linh Thảo giá hữu nghị tại Phường Thị Chợ Đen.', '20:21', now - 30000);
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  const [salt, hash] = stored.split(':');
+  if (!salt || !hash) return false;
+  const check = crypto.scryptSync(password, salt, 64).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(check, 'hex'));
+}
+
+export function createStarterCharacter(accountId: string, name: string, startAsDemoElder = false, skinId = 'male_thanhvan') {
+  const now = Date.now();
+  const realmId = startAsDemoElder ? 6 : 0;
+  const tuVi = startAsDemoElder ? 1968 : 20;
+  const hp = startAsDemoElder ? 2480 : 600;
+  const mp = startAsDemoElder ? 1180 : 300;
+  const stones = startAsDemoElder ? 18480 : 600;
+  const jade = startAsDemoElder ? 340 : 60;
+  const x = 1920;
+  const y = startAsDemoElder ? 1270 : 1915;
+  const inv = startAsDemoElder
+    ? '{"linh_thao":12,"huyen_hoa_thao":2,"tu_khi_dan":3,"hoi_linh_dan":3}'
+    : '{"linh_thao":4,"hoi_linh_dan":2,"tu_khi_dan":1}';
+  const gongfa = startAsDemoElder
+    ? '{"thanh_van_quyet":2,"ngu_loi_kiem_phap":1,"bat_diet_kim_than":1}'
+    : '{"thanh_van_quyet":1,"ngu_loi_kiem_phap":0,"bat_diet_kim_than":0}';
+  const pets = startAsDemoElder ? '["crane"]' : '[]';
+  const petId = startAsDemoElder ? 'crane' : null;
+  const qProg = startAsDemoElder ? 8 : 0;
+
+  db.prepare(`
+    INSERT INTO characters (
+      account_id, name, realm_id, tu_vi, hp, mp, spirit_stones, immortal_jade,
+      x, y, inventory_json, gongfa_json, owned_pets_json, pet_id,
+      active_quest_id, quest_progress, sect_id, double_pill_until, tu_linh_buff_until, skin_id, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    accountId,
+    name,
+    realmId,
+    tuVi,
+    hp,
+    mp,
+    stones,
+    jade,
+    x,
+    y,
+    inv,
+    gongfa,
+    pets,
+    petId,
+    'q_collect_herb',
+    qProg,
+    'sect_van_mong',
+    0,
+    0,
+    skinId,
+    now
+  );
+}

@@ -1,0 +1,224 @@
+{
+  "worldWidth": 3840,
+  "worldHeight": 2160,
+  "skyBackdrop": "/assets/map/sky-backdrop.webp",
+  "clouds": [
+    {
+      "id": "cloud-1",
+      "file": "/assets/map/cloud-1.webp",
+      "w": 550,
+      "h": 350
+    },
+    {
+      "id": "cloud-2",
+      "file": "/assets/map/cloud-2.webp",
+      "w": 690,
+      "h": 420
+    },
+    {
+      "id": "cloud-3",
+      "file": "/assets/map/cloud-3.webp",
+      "w": 650,
+      "h": 340
+    },
+    {
+      "id": "cloud-4",
+      "file": "/assets/map/cloud-4.webp",
+      "w": 640,
+      "h": 510
+    },
+    {
+      "id": "cloud-5",
+      "file": "/assets/map/cloud-5.webp",
+      "w": 350,
+      "h": 340
+    }
+  ],
+  "islands": [
+    {
+      "id": "vong-tien-dinh-1",
+      "name": "Vọng Tiên Đình · Tây",
+      "file": "/assets/map/vong-tien-dinh-1.webp",
+      "x": 2178,
+      "y": 29,
+      "w": 406,
+      "h": 309,
+      "z": 10,
+      "layer": "far_island",
+      "bobAmp": 7.0,
+      "bobSpeed": 0.9
+    },
+    {
+      "id": "vong-tien-dinh-3",
+      "name": "Vọng Tiên Đình · Đông",
+      "file": "/assets/map/vong-tien-dinh-3.webp",
+      "x": 2862,
+      "y": 64,
+      "w": 259,
+      "h": 240,
+      "z": 10,
+      "layer": "far_island",
+      "bobAmp": 8.0,
+      "bobSpeed": 1.05
+    },
+    {
+      "id": "vong-tien-dinh-2",
+      "name": "Vọng Tiên Đình",
+      "file": "/assets/map/vong-tien-dinh-2.webp",
+      "x": 2193,
+      "y": 42,
+      "w": 878,
+      "h": 646,
+      "z": 12,
+      "layer": "far_island",
+      "bobAmp": 6.0,
+      "bobSpeed": 0.8
+    },
+    {
+      "id": "tang-kinh-cac",
+      "name": "Tàng Kinh Các",
+      "file": "/assets/map/tang-kinh-cac.webp",
+      "x": 1318,
+      "y": 42,
+      "w": 1012,
+      "h": 722,
+      "z": 20,
+      "layer": "mid_island",
+      "bobAmp": 3.5,
+      "bobSpeed": 0.65
+    },
+    {
+      "id": "linh-mach-dong",
+      "name": "Linh Mạch Động Phủ",
+      "file": "/assets/map/linh-mach-dong.webp",
+      "x": 0,
+      "y": 57,
+      "w": 1470,
+      "h": 1016,
+      "z": 22,
+      "layer": "mid_island",
+      "bobAmp": 2.5,
+      "bobSpeed": 0.55
+    },
+    {
+      "id": "linh-thu-vien",
+      "name": "Linh Thú Viên",
+      "file": "/assets/map/linh-thu-vien.webp",
+      "x": 2447,
+      "y": 219,
+      "w": 1393,
+      "h": 810,
+      "z": 24,
+      "layer": "mid_island",
+      "bobAmp": 2.8,
+      "bobSpeed": 0.6
+    },
+    {
+      "id": "dai-dien",
+      "name": "Đại Điện · Sơn Môn",
+      "file": "/assets/map/dai-dien.webp",
+      "x": 1026,
+      "y": 694,
+      "w": 1796,
+      "h": 912,
+      "z": 35,
+      "layer": "main_island",
+      "bobAmp": 1.5,
+      "bobSpeed": 0.5
+    },
+    {
+      "id": "dien-vo-truong",
+      "name": "Diễn Võ Trường",
+      "file": "/assets/map/dien-vo-truong.webp",
+      "x": 2708,
+      "y": 884,
+      "w": 1093,
+      "h": 809,
+      "z": 38,
+      "layer": "main_island",
+      "bobAmp": 1.8,
+      "bobSpeed": 0.55
+    },
+    {
+      "id": "luyen-dan-duoc-vien",
+      "name": "Luyện Đan Các & Dược Viên",
+      "file": "/assets/map/luyen-dan-duoc-vien.webp",
+      "x": 0,
+      "y": 900,
+      "w": 1382,
+      "h": 1246,
+      "z": 40,
+      "layer": "main_island",
+      "bobAmp": 1.5,
+      "bobSpeed": 0.5
+    },
+    {
+      "id": "phuong-thi",
+      "name": "Phường Thị · Chợ Đen",
+      "file": "/assets/map/phuong-thi.webp",
+      "x": 2401,
+      "y": 1504,
+      "w": 1362,
+      "h": 621,
+      "z": 42,
+      "layer": "main_island",
+      "bobAmp": 1.6,
+      "bobSpeed": 0.52
+    },
+    {
+      "id": "son-mon",
+      "name": "Cổng Sơn Môn",
+      "file": "/assets/map/son-mon.webp",
+      "x": 1306,
+      "y": 1558,
+      "w": 1228,
+      "h": 602,
+      "z": 45,
+      "layer": "front_island",
+      "bobAmp": 1.2,
+      "bobSpeed": 0.48
+    }
+  ],
+  "occluders": [
+    {
+      "id": "occ-son-mon-gate",
+      "islandId": "son-mon",
+      "file": "/assets/map/occ-son-mon-gate.webp",
+      "x": 1704,
+      "y": 1635,
+      "w": 438,
+      "h": 239,
+      "sortY": 1872
+    },
+    {
+      "id": "occ-luyen-dan-gate",
+      "islandId": "luyen-dan-duoc-vien",
+      "file": "/assets/map/occ-luyen-dan-gate.webp",
+      "x": 568,
+      "y": 1404,
+      "w": 224,
+      "h": 154,
+      "sortY": 1554
+    },
+    {
+      "id": "occ-dien-vo-south-gate",
+      "islandId": "dien-vo-truong",
+      "file": "/assets/map/occ-dien-vo-south-gate.webp",
+      "x": 3112,
+      "y": 1386,
+      "w": 226,
+      "h": 152,
+      "sortY": 1534
+    },
+    {
+      "id": "occ-dien-vo-north-gate",
+      "islandId": "dien-vo-truong",
+      "file": "/assets/map/occ-dien-vo-north-gate.webp",
+      "x": 3112,
+      "y": 896,
+      "w": 226,
+      "h": 146,
+      "sortY": 1038
+    }
+  ]
+}

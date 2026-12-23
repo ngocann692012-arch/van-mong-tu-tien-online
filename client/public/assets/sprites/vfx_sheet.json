@@ -1,0 +1,36 @@
+{
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "effects": {
+    "hothe": {
+      "row": 0,
+      "frames": 10,
+      "fps": 15
+    },
+    "loiphap": {
+      "row": 1,
+      "frames": 10,
+      "fps": 15
+    },
+    "danhoi": {
+      "row": 2,
+      "frames": 10,
+      "fps": 15
+    },
+    "vankiem": {
+      "row": 3,
+      "frames": 10,
+      "fps": 15
+    },
+    "dotpha": {
+      "row": 4,
+      "frames": 10,
+      "fps": 15
+    },
+    "kiemkhi": {
+      "row": 5,
+      "frames": 8,
+      "fps": 18
+    }
+  }
+}

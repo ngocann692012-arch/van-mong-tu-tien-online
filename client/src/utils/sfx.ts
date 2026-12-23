@@ -1,0 +1,179 @@
+// Rich Multi-Voice WebAudio SFX + Chinese Pentatonic Cultivation Ambient BGM
+class CultivationAudio {
+  enabled = true;
+  bgmEnabled = true;
+  private ctx: AudioContext | null = null;
+  private bgmTimer: number | null = null;
+  private noiseBuf: AudioBuffer | null = null;
+  private bgmStep = 0;
+
+  private ensureCtx(): AudioContext | null {
+    if (!this.enabled) return null;
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.ctx && !this.noiseBuf) {
+      const len = Math.floor(this.ctx.sampleRate * 0.45);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
+    }
+    return this.ctx;
+  }
+
+  unlockAndStartBgm() {
+    const ctx = this.ensureCtx();
+    if (!ctx || !this.bgmEnabled || this.bgmTimer !== null) return;
+    // Peaceful Chinese Pentatonic (C4 D4 E4 G4 A4 C5 D5 E5) guqin-like plucked notes
+    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25];
+    const motif = [2, 3, 5, 4, 3, 2, 1, 3, 5, 7, 5, 4, 2, 1, 0, 2];
+
+    this.bgmTimer = window.setInterval(() => {
+      if (!this.enabled || !this.bgmEnabled || !this.ctx || this.ctx.state !== 'running') return;
+      const note = scale[motif[this.bgmStep % motif.length]];
+      this.bgmStep++;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.022, t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.85);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.88);
+    }, 680);
+  }
+
+  setBgmEnabled(on: boolean) {
+    this.bgmEnabled = on;
+    if (!on && this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    } else if (on) {
+      this.unlockAndStartBgm();
+    }
+  }
+
+  private tone(freq: number, endFreq: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(25, endFreq), t + dur);
+    }
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  private noise(dur: number, filterFreq: number, q: number, vol: number, delay = 0) {
+    const ctx = this.ensureCtx();
+    if (!ctx || !this.noiseBuf) return;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(filterFreq, t);
+    filter.Q.setValueAtTime(q, t);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(t);
+    src.stop(t + dur + 0.02);
+  }
+
+  click() {
+    this.unlockAndStartBgm();
+    this.tone(720, 540, 0.045, 'square', 0.035);
+  }
+
+  basicSlash() {
+    this.unlockAndStartBgm();
+    this.noise(0.11, 2400, 1.4, 0.09, 0);
+    this.tone(920, 320, 0.1, 'sawtooth', 0.055, 0);
+  }
+
+  loiphap() {
+    this.unlockAndStartBgm();
+    // Thunder crack + electric snap
+    this.noise(0.36, 950, 0.6, 0.16, 0);
+    this.tone(1320, 140, 0.24, 'sawtooth', 0.08, 0);
+    this.tone(980, 110, 0.26, 'square', 0.06, 0.04);
+  }
+
+  vankiem() {
+    this.unlockAndStartBgm();
+    // Rapid crystalline sword rain volley
+    for (let i = 0; i < 4; i++) {
+      this.tone(1100 + i * 180, 520, 0.11, 'triangle', 0.065, i * 0.055);
+      this.noise(0.09, 3200, 2.0, 0.06, i * 0.055);
+    }
+  }
+
+  hothe() {
+    this.unlockAndStartBgm();
+    // Deep jade barrier gong + shimmer
+    this.tone(240, 220, 0.38, 'sine', 0.11, 0);
+    this.tone(480, 960, 0.28, 'triangle', 0.06, 0.02);
+  }
+
+  danhoi() {
+    this.unlockAndStartBgm();
+    // Ascending pentatonic heal chime
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      this.tone(f, f, 0.22, 'triangle', 0.065, idx * 0.06);
+    });
+  }
+
+  ngukiem() {
+    this.unlockAndStartBgm();
+    // Sword unsheathe ring + wind whoosh
+    this.tone(1480, 2180, 0.18, 'triangle', 0.075, 0);
+    this.noise(0.22, 1600, 1.2, 0.07, 0.03);
+  }
+
+  skill(id?: 'hothe' | 'loiphap' | 'danhoi' | 'vankiem') {
+    if (id === 'loiphap') return this.loiphap();
+    if (id === 'vankiem') return this.vankiem();
+    if (id === 'hothe') return this.hothe();
+    if (id === 'danhoi') return this.danhoi();
+    this.tone(480, 820, 0.12, 'square', 0.05);
+  }
+
+  pickup() {
+    this.unlockAndStartBgm();
+    this.tone(740, 740, 0.07, 'triangle', 0.055, 0);
+    this.tone(1046, 1046, 0.11, 'triangle', 0.06, 0.055);
+  }
+
+  breakthrough() {
+    this.unlockAndStartBgm();
+    this.noise(0.35, 700, 0.7, 0.14, 0);
+    [440, 554.37, 659.25, 880, 1108.73].forEach((f, idx) => {
+      this.tone(f, f, 0.26, 'triangle', 0.08, idx * 0.08);
+    });
+  }
+}
+
+export const sfx = new CultivationAudio();

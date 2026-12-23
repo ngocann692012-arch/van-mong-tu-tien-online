@@ -1,0 +1,98 @@
+{
+  "frameWidth": 56,
+  "frameHeight": 56,
+  "skins": [
+    {
+      "id": "male_thanhvan",
+      "label": "Nam · Thanh Vân",
+      "gender": "male"
+    },
+    {
+      "id": "male_kiemton",
+      "label": "Nam · Kiếm Tôn",
+      "gender": "male"
+    },
+    {
+      "id": "male_kimdan",
+      "label": "Nam · Kim Đan",
+      "gender": "male"
+    },
+    {
+      "id": "female_bachlien",
+      "label": "Nữ · Bạch Liên",
+      "gender": "female"
+    },
+    {
+      "id": "female_hoadao",
+      "label": "Nữ · Hoa Đào",
+      "gender": "female"
+    },
+    {
+      "id": "female_huyennu",
+      "label": "Nữ · Tử Hà",
+      "gender": "female"
+    }
+  ],
+  "animations": {
+    "idle_down": {
+      "startCol": 0,
+      "frames": 4,
+      "fps": 4
+    },
+    "idle_up": {
+      "startCol": 4,
+      "frames": 4,
+      "fps": 4
+    },
+    "idle_side": {
+      "startCol": 8,
+      "frames": 4,
+      "fps": 4
+    },
+    "walk_down": {
+      "startCol": 12,
+      "frames": 6,
+      "fps": 8
+    },
+    "walk_up": {
+      "startCol": 18,
+      "frames": 6,
+      "fps": 8
+    },
+    "walk_side": {
+      "startCol": 24,
+      "frames": 6,
+      "fps": 8
+    },
+    "meditate": {
+      "startCol": 30,
+      "frames": 4,
+      "fps": 4
+    },
+    "ngukiem_down": {
+      "startCol": 34,
+      "frames": 4,
+      "fps": 5
+    },
+    "ngukiem_up": {
+      "startCol": 38,
+      "frames": 4,
+      "fps": 5
+    },
+    "ngukiem_side": {
+      "startCol": 42,
+      "frames": 4,
+      "fps": 5
+    },
+    "cast": {
+      "startCol": 46,
+      "frames": 4,
+      "fps": 8
+    },
+    "breakthrough": {
+      "startCol": 50,
+      "frames": 4,
+      "fps": 6
+    }
+  }
+}

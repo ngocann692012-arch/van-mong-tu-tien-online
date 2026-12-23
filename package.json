@@ -1,0 +1,15 @@
+{
+  "name": "van-mong-tu-tien-online",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "concurrently -n SERVER,CLIENT -c cyan,yellow \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "start": "npm --prefix server run start"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "concurrently": "^9.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

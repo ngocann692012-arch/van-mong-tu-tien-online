@@ -1,0 +1,10 @@
+node_modules/
+dist/
+server/data/
+.wrangler/
+.env
+*.db
+*.db-wal
+*.db-shm
+map.jpg
+pvpmap.jpg

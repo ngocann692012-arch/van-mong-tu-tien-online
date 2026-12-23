@@ -1,0 +1,784 @@
+export const WORLD_WIDTH = 3840;
+export const WORLD_HEIGHT = 2160;
+
+export type SkinId =
+  | 'male_thanhvan'
+  | 'male_kiemton'
+  | 'male_kimdan'
+  | 'female_bachlien'
+  | 'female_hoadao'
+  | 'female_huyennu';
+
+export interface SkinDef {
+  id: SkinId;
+  label: string;
+  gender: 'male' | 'female';
+  row: number;
+  accent: string;
+}
+
+export const SKINS: SkinDef[] = [
+  { id: 'male_thanhvan', label: 'Nam · Thanh Vân', gender: 'male', row: 0, accent: '#52a8eb' },
+  { id: 'male_kiemton', label: 'Nam · Kiếm Tôn', gender: 'male', row: 1, accent: '#d4404e' },
+  { id: 'male_kimdan', label: 'Nam · Kim Đan', gender: 'male', row: 2, accent: '#f5c451' },
+  { id: 'female_bachlien', label: 'Nữ · Bạch Liên', gender: 'female', row: 3, accent: '#58e3c4' },
+  { id: 'female_hoadao', label: 'Nữ · Hoa Đào', gender: 'female', row: 4, accent: '#f282a8' },
+  { id: 'female_huyennu', label: 'Nữ · Tử Hà', gender: 'female', row: 5, accent: '#b876ff' },
+];
+
+export interface RealmDef {
+  id: number;
+  name: string;
+  shortTag: string;
+  tier: 'Luyện Khí' | 'Trúc Cơ' | 'Kim Đan' | 'Nguyên Anh' | 'Hóa Thần';
+  roman: string;
+  maxHp: number;
+  maxMp: number;
+  maxTuVi: number;
+  baseAtk: number;
+  qiPerSec: number;
+  variant: 'cyan' | 'jade' | 'gold' | 'violet';
+  badgeColor: string;
+  breakthroughRate: number;
+  isMajorBreakthrough?: boolean;
+}
+
+export const REALMS: RealmDef[] = [
+  { id: 0, name: 'Luyện Khí I', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'I', maxHp: 600, maxMp: 300, maxTuVi: 180, baseAtk: 45, qiPerSec: 8, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 1.0 },
+  { id: 1, name: 'Luyện Khí II', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'II', maxHp: 850, maxMp: 420, maxTuVi: 320, baseAtk: 68, qiPerSec: 12, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.96 },
+  { id: 2, name: 'Luyện Khí III', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'III', maxHp: 1150, maxMp: 560, maxTuVi: 520, baseAtk: 95, qiPerSec: 17, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.92 },
+  { id: 3, name: 'Luyện Khí IV', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'IV', maxHp: 1500, maxMp: 720, maxTuVi: 800, baseAtk: 130, qiPerSec: 23, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.88 },
+  { id: 4, name: 'Luyện Khí V', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'V', maxHp: 1900, maxMp: 900, maxTuVi: 1200, baseAtk: 175, qiPerSec: 30, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.85 },
+  { id: 5, name: 'Luyện Khí VI', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'VI', maxHp: 2200, maxMp: 1050, maxTuVi: 1700, baseAtk: 225, qiPerSec: 38, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.82 },
+  { id: 6, name: 'Luyện Khí VII', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'VII', maxHp: 2480, maxMp: 1180, maxTuVi: 2400, baseAtk: 290, qiPerSec: 48, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
+  { id: 7, name: 'Luyện Khí VIII', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'VIII', maxHp: 3100, maxMp: 1450, maxTuVi: 3300, baseAtk: 370, qiPerSec: 60, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.76 },
+  { id: 8, name: 'Luyện Khí IX', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'IX', maxHp: 3900, maxMp: 1800, maxTuVi: 4500, baseAtk: 460, qiPerSec: 75, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.72, isMajorBreakthrough: true },
+  { id: 9, name: 'Trúc Cơ I', shortTag: 'Trúc Cơ', tier: 'Trúc Cơ', roman: 'I', maxHp: 5600, maxMp: 2600, maxTuVi: 6800, baseAtk: 680, qiPerSec: 115, variant: 'jade', badgeColor: '#3ec79a', breakthroughRate: 0.70 },
+  { id: 10, name: 'Trúc Cơ II', shortTag: 'Trúc Cơ', tier: 'Trúc Cơ', roman: 'II', maxHp: 7400, maxMp: 3400, maxTuVi: 9600, baseAtk: 920, qiPerSec: 155, variant: 'jade', badgeColor: '#3ec79a', breakthroughRate: 0.65 },
+  { id: 11, name: 'Trúc Cơ III', shortTag: 'Trúc Cơ', tier: 'Trúc Cơ', roman: 'III', maxHp: 9800, maxMp: 4500, maxTuVi: 13500, baseAtk: 1240, qiPerSec: 210, variant: 'jade', badgeColor: '#3ec79a', breakthroughRate: 0.60, isMajorBreakthrough: true },
+  { id: 12, name: 'Kim Đan I', shortTag: 'Kim Đan', tier: 'Kim Đan', roman: 'I', maxHp: 14500, maxMp: 6800, maxTuVi: 20000, baseAtk: 1850, qiPerSec: 320, variant: 'gold', badgeColor: '#f0b840', breakthroughRate: 0.58 },
+  { id: 13, name: 'Kim Đan II', shortTag: 'Kim Đan', tier: 'Kim Đan', roman: 'II', maxHp: 19500, maxMp: 9000, maxTuVi: 29000, baseAtk: 2450, qiPerSec: 440, variant: 'gold', badgeColor: '#f0b840', breakthroughRate: 0.54 },
+  { id: 14, name: 'Kim Đan III', shortTag: 'Kim Đan', tier: 'Kim Đan', roman: 'III', maxHp: 26000, maxMp: 12000, maxTuVi: 42000, baseAtk: 3300, qiPerSec: 600, variant: 'gold', badgeColor: '#f0b840', breakthroughRate: 0.50, isMajorBreakthrough: true },
+  { id: 15, name: 'Nguyên Anh I', shortTag: 'Nguyên Anh', tier: 'Nguyên Anh', roman: 'I', maxHp: 38000, maxMp: 18000, maxTuVi: 65000, baseAtk: 4800, qiPerSec: 920, variant: 'violet', badgeColor: '#b876ff', breakthroughRate: 0.45 },
+  { id: 16, name: 'Nguyên Anh II', shortTag: 'Nguyên Anh', tier: 'Nguyên Anh', roman: 'II', maxHp: 52000, maxMp: 24000, maxTuVi: 95000, baseAtk: 6600, qiPerSec: 1300, variant: 'violet', badgeColor: '#b876ff', breakthroughRate: 0.40 },
+  { id: 17, name: 'Hóa Thần', shortTag: 'Hóa Thần', tier: 'Hóa Thần', roman: '★', maxHp: 80000, maxMp: 38000, maxTuVi: 999999, baseAtk: 9999, qiPerSec: 2000, variant: 'violet', badgeColor: '#ff70c8', breakthroughRate: 1.0 },
+];
+
+export type Poly = [number, number][];
+
+export interface ZoneDef {
+  id: string;
+  name: string;
+  subtitle: string;
+  centerX: number;
+  centerY: number;
+  qiMultiplier: number;
+  description: string;
+  color: string;
+  walkPolys: Poly[];
+  blockedPolys?: Poly[];
+  meditationSpot?: { x: number; y: number; radius: number };
+}
+
+export interface BridgeElevation {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  archLift: number; // positive = arch upward (-Y on screen), negative = suspension sag (+Y)
+  kind: 'arch' | 'suspension' | 'stairs';
+}
+
+export const BRIDGES: BridgeElevation[] = [
+  // Stone Arch Bridges (character rises smoothly along the stone arch!)
+  { x1: 1000, y1: 1180, x2: 1380, y2: 1310, archLift: 24, kind: 'arch' }, // Đại Điện <-> Luyện Đan
+  { x1: 2460, y1: 1180, x2: 2840, y2: 1310, archLift: 24, kind: 'arch' }, // Đại Điện <-> Diễn Võ
+  { x1: 1300, y1: 1750, x2: 1710, y2: 1890, archLift: 24, kind: 'arch' }, // Sơn Môn <-> Dược Viên
+  { x1: 2140, y1: 1750, x2: 2600, y2: 1890, archLift: 24, kind: 'arch' }, // Sơn Môn <-> Phường Thị
+  { x1: 1310, y1: 540, x2: 1620, y2: 660, archLift: 18, kind: 'arch' },   // Tàng Kinh <-> Linh Mạch Động
+  // Suspension Bridges (slight gentle sag)
+  { x1: 2430, y1: 800, x2: 2770, y2: 1060, archLift: -12, kind: 'suspension' }, // Đại Điện <-> Linh Thú Viên
+  { x1: 2210, y1: 330, x2: 2590, y2: 540, archLift: -10, kind: 'suspension' },  // Tàng Kinh <-> Vọng Tiên Đình
+  // Stone Stairs
+  { x1: 1840, y1: 1430, x2: 2010, y2: 1670, archLift: 6, kind: 'stairs' },
+  { x1: 1850, y1: 680, x2: 2000, y2: 1160, archLift: 5, kind: 'stairs' },
+  { x1: 3170, y1: 1450, x2: 3280, y2: 1700, archLift: 6, kind: 'stairs' },
+];
+
+export const ZONES: ZoneDef[] = [
+  {
+    id: 'son-mon',
+    name: 'CỔNG SƠN MÔN',
+    subtitle: 'Tầng 1 · Cửa Ngõ Tông Môn',
+    centerX: 1935,
+    centerY: 1915,
+    qiMultiplier: 1.0,
+    description: 'Cổng chính Vân Mộng Sơn, nơi các tân đệ tử bước chân vào con đường tu tiên.',
+    color: '#67d4c0',
+    walkPolys: [
+      // Center archway opening (strictly between the 2 red columns!)
+      [[1875, 1630], [1995, 1630], [1995, 1890], [1875, 1890]],
+      // Front plaza (overlaps cleanly with BOTH left & right bridges up to y=1790!)
+      [[1640, 1790], [2220, 1790], [2220, 1980], [2060, 2015], [1805, 2015], [1640, 1980]],
+      // Bottom stone stairway
+      [[1865, 1990], [2005, 1990], [2045, 2135], [1825, 2135]],
+      // Left bridge deck to Dược Viên (generous overlap at both ends!)
+      [[1290, 1775], [1725, 1775], [1725, 1905], [1290, 1905]],
+      // Right bridge deck to Phường Thị (generous overlap at both ends!)
+      [[2135, 1775], [2610, 1775], [2610, 1905], [2135, 1905]],
+    ],
+    blockedPolys: [
+      // Only the 2 inner gate column bases (keeps side paths to bridges 100% open!)
+      [[1850, 1835], [1875, 1835], [1875, 1872], [1850, 1872]],
+      [[1995, 1835], [2020, 1835], [2020, 1872], [1995, 1872]],
+    ],
+  },
+  {
+    id: 'dai-dien',
+    name: 'VÂN MỘNG ĐẠI ĐIỆN',
+    subtitle: 'Tầng 3 · Bát Quái Tụ Linh Trận',
+    centerX: 1920,
+    centerY: 1270,
+    qiMultiplier: 1.8,
+    description: 'Trung tâm Sơn Môn với Thái Cực Bát Quái Trận giúp tốc độ Tụ Khí đạt x1.8.',
+    color: '#f5c451',
+    walkPolys: [
+      // Main octagonal courtyard strictly inside balustrade & in front of Sảnh Chính steps
+      [[1330, 1130], [2510, 1130], [2555, 1210], [2555, 1300], [2435, 1405], [2330, 1445], [1510, 1445], [1405, 1405], [1295, 1300], [1295, 1210]],
+      // South stairs down to Cổng Sơn Môn
+      [[1855, 1430], [1995, 1430], [1995, 1670], [1855, 1670]],
+      // North passage through Sảnh Chính steps up to Tàng Kinh Các
+      [[1865, 670], [1985, 670], [1985, 1150], [1865, 1150]],
+      // Left stone bridge to Luyện Đan Các (generous overlap 1000..1380!)
+      [[1000, 1195], [1380, 1195], [1380, 1295], [1000, 1295]],
+      // Right stone bridge to Diễn Võ Trường (generous overlap 2460..2840!)
+      [[2460, 1195], [2840, 1195], [2840, 1295], [2460, 1295]],
+      // East courtyard connector + Suspension bridge to Linh Thú Viên
+      [[2450, 1020], [2550, 1020], [2550, 1230], [2450, 1230]],
+      [[2450, 990], [2710, 815], [2765, 875], [2510, 1050]],
+    ],
+    blockedPolys: [
+      // 4 Bronze Cauldrons (Lư hương)
+      [[1545, 1110], [1630, 1110], [1630, 1175], [1545, 1175]],
+      [[2215, 1110], [2300, 1110], [2300, 1175], [2215, 1175]],
+      [[1570, 1345], [1655, 1345], [1655, 1410], [1570, 1410]],
+      [[2190, 1345], [2275, 1345], [2275, 1410], [2190, 1410]],
+    ],
+    meditationSpot: { x: 1920, y: 1270, radius: 160 },
+  },
+  {
+    id: 'tang-kinh-cac',
+    name: 'TÀNG KINH CÁC',
+    subtitle: 'Tầng 4 · Bảo Tháp Công Pháp',
+    centerX: 1920,
+    centerY: 605,
+    qiMultiplier: 1.5,
+    description: 'Nơi lưu giữ cổ tịch, kiếm quyết và tâm pháp thượng thừa của tông môn.',
+    color: '#7ab8ff',
+    walkPolys: [
+      // Courtyard in front of Pagoda
+      [[1560, 520], [2280, 520], [2280, 690], [1560, 690]],
+      // Bridge left to Linh Mạch Động
+      [[1310, 550], [1610, 550], [1610, 650], [1310, 650]],
+      // Suspension bridge right to Vọng Tiên Đình
+      [[2220, 445], [2560, 330], [2600, 405], [2255, 535]],
+    ],
+  },
+  {
+    id: 'vong-tien-dinh',
+    name: 'VỌNG TIÊN ĐÌNH',
+    subtitle: 'Tầng 6 · Cửu Tiêu Ngộ Đạo',
+    centerX: 2690,
+    centerY: 265,
+    qiMultiplier: 2.2,
+    description: 'Ba đình tiên lơ lửng giữa tầng mây, linh khí đậm đặc bậc nhất (x2.2).',
+    color: '#c78cff',
+    walkPolys: [
+      [[2520, 195], [2885, 195], [2885, 390], [2520, 390]],
+      [[2295, 145], [2565, 195], [2565, 255], [2295, 200]],
+    ],
+    meditationSpot: { x: 2690, y: 260, radius: 105 },
+  },
+  {
+    id: 'linh-mach-dong',
+    name: 'LINH MẠCH ĐỘNG PHỦ',
+    subtitle: 'Tầng 5 · Thủy Tinh & Tiên Liên',
+    centerX: 675,
+    centerY: 660,
+    qiMultiplier: 2.0,
+    description: 'Động phủ tinh thể lam và Tụ Linh Trận cổ, thích hợp bế quan Đột Phá cảnh giới.',
+    color: '#52f2df',
+    walkPolys: [
+      // Crystal ritual circle + stone shore path to bridge
+      [[220, 600], [720, 575], [1365, 540], [1365, 755], [680, 790], [220, 790]],
+    ],
+    blockedPolys: [
+      // Deep lotus pond center (keeps player on the stone rim & bridges!)
+      [[820, 615], [1085, 615], [1085, 755], [820, 755]],
+    ],
+    meditationSpot: { x: 455, y: 705, radius: 130 },
+  },
+  {
+    id: 'luyen-dan-duoc-vien',
+    name: 'LUYỆN ĐAN & DƯỢC VIÊN',
+    subtitle: 'Tầng 2 · Lò Đan & Vườn Linh Thảo',
+    centerX: 670,
+    centerY: 1330,
+    qiMultiplier: 1.3,
+    description: 'Thu hoạch Linh Thảo mọc quanh suối linh và khai lò luyện đan dược.',
+    color: '#58e396',
+    walkPolys: [
+      // Upper Alchemy courtyard (overlaps cleanly with bridge at x=1000..1075!)
+      [[340, 1215], [1075, 1185], [1075, 1345], [910, 1465], [415, 1465], [275, 1355]],
+      // Gate passage strictly between pillars!
+      [[630, 1450], [715, 1450], [715, 1630], [630, 1630]],
+      // Lower Herb Garden terraces & wooden bridges (overlaps bridge at x=1290..1360!)
+      [[260, 1615], [1360, 1615], [1360, 1895], [940, 2020], [260, 2020]],
+    ],
+    blockedPolys: [
+      // Main Alchemy Cauldron (Lò Đan)
+      [[590, 1235], [710, 1235], [710, 1330], [590, 1330]],
+    ],
+  },
+  {
+    id: 'linh-thu-vien',
+    name: 'LINH THÚ VIÊN',
+    subtitle: 'Tầng 4 · Hồ Tiên Hạc',
+    centerX: 3320,
+    centerY: 560,
+    qiMultiplier: 1.4,
+    description: 'Nơi thuần dưỡng Tiên Hạc, Hỏa Hồ và các linh thú đồng hành.',
+    color: '#7ee6ff',
+    walkPolys: [
+      [[2680, 480], [3640, 480], [3640, 880], [2680, 880]],
+    ],
+    blockedPolys: [
+      // Deep crane pond center (keeps wooden dock at y<680 walkable!)
+      [[2980, 680], [3350, 680], [3350, 810], [2980, 810]],
+    ],
+  },
+  {
+    id: 'dien-vo-truong',
+    name: 'DIỄN VÕ TRƯỜNG',
+    subtitle: 'Tầng 3 · Tỷ Thí & Bí Cảnh',
+    centerX: 3225,
+    centerY: 1255,
+    qiMultiplier: 1.2,
+    description: 'Đấu trường bát giác để rèn luyện chiêu thức trên Mộc Nhân và khiêu chiến Yêu Thú.',
+    color: '#ff7d6b',
+    walkPolys: [
+      // Octagonal Arena strictly inside stone walls (extends to x=2785 to overlap right bridge!)
+      [[2785, 1185], [2845, 1085], [3085, 1030], [3370, 1030], [3610, 1085], [3660, 1220], [3660, 1345], [3545, 1460], [2915, 1460], [2785, 1345]],
+      // South Gate passage & stairs to Phường Thị
+      [[3182, 1450], [3268, 1450], [3268, 1705], [3182, 1705]],
+      // North Gate passage
+      [[3182, 975], [3268, 975], [3268, 1045], [3182, 1045]],
+    ],
+  },
+  {
+    id: 'phuong-thi',
+    name: 'PHƯỜNG THỊ · CHỢ ĐEN',
+    subtitle: 'Tầng 1 · Giao Dịch Đạo Hữu',
+    centerX: 3100,
+    centerY: 1815,
+    qiMultiplier: 1.0,
+    description: 'Phố giao thương sầm uất nơi tu sĩ toàn server mua bán Linh Thảo & Đan Dược.',
+    color: '#ffbe55',
+    walkPolys: [
+      [[2540, 1680], [3550, 1680], [3605, 1870], [3295, 1965], [2660, 1935], [2540, 1875]],
+    ],
+  },
+];
+
+export interface SkillDef {
+  id: 'hothe' | 'loiphap' | 'danhoi' | 'vankiem';
+  name: string;
+  hotkey: string;
+  mpCost: number;
+  cooldownMs: number;
+  damageMult: number;
+  description: string;
+  color: string;
+}
+
+export const SKILLS: SkillDef[] = [
+  {
+    id: 'hothe',
+    name: 'Hộ Thể',
+    hotkey: '1',
+    mpCost: 60,
+    cooldownMs: 8000,
+    damageMult: 0,
+    description: 'Tạo kết giới ngọc bích giảm 50% sát thương & tăng +25% Linh Khí trong 6s.',
+    color: '#3ec79a',
+  },
+  {
+    id: 'loiphap',
+    name: 'Lôi Pháp',
+    hotkey: '2',
+    mpCost: 90,
+    cooldownMs: 4000,
+    damageMult: 2.4,
+    description: 'Triệu hồi Thiên Lôi giáng xuống mục tiêu gần nhất, gây sát thương bạo kích.',
+    color: '#a875ff',
+  },
+  {
+    id: 'danhoi',
+    name: 'Đan Hồi',
+    hotkey: '3',
+    mpCost: 40,
+    cooldownMs: 6000,
+    damageMult: 0,
+    description: 'Vận chuyển linh dược hồi phục ngay 35% Khí Huyết và 25% Linh Lực.',
+    color: '#ff6b8b',
+  },
+  {
+    id: 'vankiem',
+    name: 'Vạn Kiếm',
+    hotkey: '4',
+    mpCost: 140,
+    cooldownMs: 7000,
+    damageMult: 3.6,
+    description: 'Phóng Vạn Kiếm Quy Tông tấn công mọi mục tiêu quanh nhân vật.',
+    color: '#52c8ff',
+  },
+];
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  type: 'herb' | 'pill' | 'talisman' | 'scroll';
+  rarity: 'phàm' | 'linh' | 'tiên' | 'thần';
+  description: string;
+  sellPrice: number;
+  effect?: {
+    hp?: number;
+    mp?: number;
+    tuVi?: number;
+    buffDoublePillSec?: number;
+    breakthroughBonus?: number;
+  };
+}
+
+export const ITEMS: Record<string, ItemDef> = {
+  linh_thao: {
+    id: 'linh_thao',
+    name: 'Linh Thảo',
+    type: 'herb',
+    rarity: 'phàm',
+    description: 'Thảo dược tụ linh sinh trưởng ở Dược Viên, nguyên liệu chính để luyện đan.',
+    sellPrice: 15,
+  },
+  huyen_hoa_thao: {
+    id: 'huyen_hoa_thao',
+    name: 'Huyền Hỏa Thảo',
+    type: 'herb',
+    rarity: 'linh',
+    description: 'Linh thảo hiếm hấp thụ tinh hoa mạch linh, dùng luyện Trúc Cơ Đan.',
+    sellPrice: 80,
+  },
+  tu_khi_dan: {
+    id: 'tu_khi_dan',
+    name: 'Tụ Khí Đan',
+    type: 'pill',
+    rarity: 'phàm',
+    description: 'Tăng ngay +180 Tu Vi và kích hoạt Đan x2 tốc độ tu luyện trong 60 giây.',
+    sellPrice: 60,
+    effect: { tuVi: 180, buffDoublePillSec: 60 },
+  },
+  hoi_linh_dan: {
+    id: 'hoi_linh_dan',
+    name: 'Hồi Linh Đan',
+    type: 'pill',
+    rarity: 'phàm',
+    description: 'Hồi phục 800 Khí Huyết và 500 Linh Lực ngay lập tức.',
+    sellPrice: 45,
+    effect: { hp: 800, mp: 500 },
+  },
+  truc_co_dan: {
+    id: 'truc_co_dan',
+    name: 'Trúc Cơ Đan',
+    type: 'pill',
+    rarity: 'linh',
+    description: 'Đan dược thượng phẩm tăng +950 Tu Vi và cộng 15% tỷ lệ Đột Phá.',
+    sellPrice: 280,
+    effect: { tuVi: 950, breakthroughBonus: 0.15 },
+  },
+  kim_dan_bao_lo: {
+    id: 'kim_dan_bao_lo',
+    name: 'Kim Đan Bảo Lộ',
+    type: 'pill',
+    rarity: 'tiên',
+    description: 'Tiên đan quý giá tăng +3,200 Tu Vi và Đan x2 trong 180 giây.',
+    sellPrice: 900,
+    effect: { tuVi: 3200, buffDoublePillSec: 180 },
+  },
+};
+
+export interface AlchemyRecipe {
+  id: string;
+  outputItemId: string;
+  outputQty: number;
+  ingredients: { itemId: string; qty: number }[];
+  spiritStoneCost: number;
+  minRealmId: number;
+}
+
+export const ALCHEMY_RECIPES: AlchemyRecipe[] = [
+  {
+    id: 'craft_hoi_linh',
+    outputItemId: 'hoi_linh_dan',
+    outputQty: 2,
+    ingredients: [{ itemId: 'linh_thao', qty: 3 }],
+    spiritStoneCost: 30,
+    minRealmId: 0,
+  },
+  {
+    id: 'craft_tu_khi',
+    outputItemId: 'tu_khi_dan',
+    outputQty: 1,
+    ingredients: [{ itemId: 'linh_thao', qty: 5 }],
+    spiritStoneCost: 60,
+    minRealmId: 0,
+  },
+  {
+    id: 'craft_truc_co',
+    outputItemId: 'truc_co_dan',
+    outputQty: 1,
+    ingredients: [
+      { itemId: 'linh_thao', qty: 10 },
+      { itemId: 'huyen_hoa_thao', qty: 2 },
+    ],
+    spiritStoneCost: 220,
+    minRealmId: 4,
+  },
+  {
+    id: 'craft_kim_dan_bao_lo',
+    outputItemId: 'kim_dan_bao_lo',
+    outputQty: 1,
+    ingredients: [
+      { itemId: 'linh_thao', qty: 20 },
+      { itemId: 'huyen_hoa_thao', qty: 5 },
+    ],
+    spiritStoneCost: 600,
+    minRealmId: 9,
+  },
+];
+
+export interface PetDef {
+  id: 'crane' | 'fox';
+  name: string;
+  title: string;
+  qiBonusPct: number;
+  atkBonusPct: number;
+  costSpiritStones: number;
+  description: string;
+}
+
+export const PETS: PetDef[] = [
+  {
+    id: 'crane',
+    name: 'Tiên Hạc',
+    title: 'Linh Thú · Thanh Phong',
+    qiBonusPct: 20,
+    atkBonusPct: 10,
+    costSpiritStones: 800,
+    description: 'Tiên Hạc của Linh Thú Viên, giúp tốc độ Tụ Khí tăng +20% và Công Kích +10%.',
+  },
+  {
+    id: 'fox',
+    name: 'Hỏa Hồ Tam Vĩ',
+    title: 'Linh Thú · Viêm Linh',
+    qiBonusPct: 15,
+    atkBonusPct: 28,
+    costSpiritStones: 2400,
+    description: 'Linh hồ ba đuôi tung hoành Diễn Võ Trường, tăng +28% Công Kích và +15% Tụ Khí.',
+  },
+];
+
+export interface GongFaDef {
+  id: string;
+  name: string;
+  maxLevel: number;
+  baseCost: number;
+  bonusPerLevel: string;
+  qiPctPerLevel: number;
+  atkPctPerLevel: number;
+  hpPctPerLevel: number;
+}
+
+export const GONGFA_LIST: GongFaDef[] = [
+  {
+    id: 'thanh_van_quyet',
+    name: 'Thanh Vân Tụ Linh Quyết',
+    maxLevel: 10,
+    baseCost: 150,
+    bonusPerLevel: '+12% tốc độ Tụ Khí mỗi tầng',
+    qiPctPerLevel: 12,
+    atkPctPerLevel: 2,
+    hpPctPerLevel: 3,
+  },
+  {
+    id: 'ngu_loi_kiem_phap',
+    name: 'Ngự Lôi Kiếm Pháp',
+    maxLevel: 10,
+    baseCost: 220,
+    bonusPerLevel: '+14% uy lực Lôi Pháp & Vạn Kiếm',
+    qiPctPerLevel: 2,
+    atkPctPerLevel: 14,
+    hpPctPerLevel: 2,
+  },
+  {
+    id: 'bat_diet_kim_than',
+    name: 'Bất Diệt Kim Thân',
+    maxLevel: 10,
+    baseCost: 180,
+    bonusPerLevel: '+15% Khí Huyết & độ bền Hộ Thể',
+    qiPctPerLevel: 3,
+    atkPctPerLevel: 4,
+    hpPctPerLevel: 15,
+  },
+];
+
+export interface QuestDef {
+  id: string;
+  title: string;
+  targetType: 'herb' | 'meditate' | 'kill_dummy' | 'kill_beast' | 'craft_pill';
+  targetCount: number;
+  targetZoneId: string;
+  rewardSpiritStones: number;
+  rewardJade: number;
+  rewardTuVi: number;
+}
+
+export const QUESTS: QuestDef[] = [
+  {
+    id: 'q_collect_herb',
+    title: 'Thu thập Linh Thảo',
+    targetType: 'herb',
+    targetCount: 10,
+    targetZoneId: 'luyen-dan-duoc-vien',
+    rewardSpiritStones: 450,
+    rewardJade: 25,
+    rewardTuVi: 240,
+  },
+  {
+    id: 'q_meditate_dai_dien',
+    title: 'Tụ Linh tại Đại Điện',
+    targetType: 'meditate',
+    targetCount: 20,
+    targetZoneId: 'dai-dien',
+    rewardSpiritStones: 350,
+    rewardJade: 20,
+    rewardTuVi: 360,
+  },
+  {
+    id: 'q_train_dummy',
+    title: 'Đánh Mộc Nhân Diễn Võ',
+    targetType: 'kill_dummy',
+    targetCount: 5,
+    targetZoneId: 'dien-vo-truong',
+    rewardSpiritStones: 600,
+    rewardJade: 35,
+    rewardTuVi: 520,
+  },
+  {
+    id: 'q_hunt_beast',
+    title: 'Trừ Yêu Thú Huyền Thiên',
+    targetType: 'kill_beast',
+    targetCount: 4,
+    targetZoneId: 'dien-vo-truong',
+    rewardSpiritStones: 1200,
+    rewardJade: 60,
+    rewardTuVi: 1100,
+  },
+];
+
+function pointInPoly(x: number, y: number, poly: Poly): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0];
+    const yi = poly[i][1];
+    const xj = poly[j][0];
+    const yj = poly[j][1];
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function closestPointOnSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): [number, number] {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return [ax, ay];
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  return [ax + t * dx, ay + t * dy];
+}
+
+export type WorldId = 'sect' | 'pvp';
+
+export const SECT_TO_PVP_PORTAL = { x: 1935, y: 2100, radius: 75 };
+export const PVP_TO_SECT_PORTAL = { x: 1920, y: 2095, radius: 75 };
+export const PVP_SPAWN = { x: 1920, y: 1945 };
+export const SECT_RETURN_SPAWN = { x: 1935, y: 1960 };
+
+export const PVP_ZONES: ZoneDef[] = [
+  {
+    id: 'pvp-gate',
+    name: 'CỔNG ĐẤU TRƯỜNG PVP',
+    subtitle: 'Lối Vào · Truyền Tống Sơn Môn',
+    centerX: 1920,
+    centerY: 1850,
+    qiMultiplier: 1.0,
+    description: 'Đi xuống cầu thang phía nam để quay về Cổng Sơn Môn.',
+    color: '#ff7d6b',
+    walkPolys: [
+      [[1850, 1890], [1990, 1890], [1990, 2145], [1850, 2145]],
+      [[1360, 1690], [2480, 1690], [2480, 1930], [1360, 1930]],
+      // Left & Right side stairs around the PvP Hall leading up to Thái Cực Đấu Trường
+      [[1400, 1420], [1640, 1420], [1640, 1720], [1400, 1720]],
+      [[2200, 1420], [2440, 1420], [2440, 1720], [2200, 1720]],
+    ],
+    blockedPolys: [
+      [[1640, 1500], [2200, 1500], [2200, 1690], [1640, 1690]],
+    ],
+  },
+  {
+    id: 'pvp-center',
+    name: 'THÁI CỰC ĐẤU TRƯỜNG',
+    subtitle: 'Khu Hỗn Chiến Tự Do (PvP)',
+    centerX: 1920,
+    centerY: 1030,
+    qiMultiplier: 1.5,
+    description: 'Khu vực tỷ thí tự do giữa các tu sĩ! Đánh bại đối thủ nhận Linh Thạch & Tu Vi.',
+    color: '#ff5268',
+    walkPolys: [
+      // Huge outer + inner circular arena ring & center Taiji floor
+      [[1050, 720], [1320, 500], [1760, 420], [2080, 420], [2520, 500], [2790, 720], [2860, 1050], [2760, 1380], [2460, 1560], [1380, 1560], [1080, 1380], [980, 1050]],
+      // Diagonal bridges to 4 corner arenas
+      [[700, 420], [1280, 620], [1200, 720], [640, 510]], // NW
+      [[2560, 620], [3140, 420], [3200, 510], [2640, 720]], // NE
+      [[640, 1540], [1200, 1340], [1280, 1440], [700, 1650]], // SW
+      [[2640, 1340], [3200, 1540], [3140, 1650], [2560, 1440]], // SE
+      // 4 Corner Arenas
+      [[420, 290], [840, 290], [840, 530], [420, 530]],
+      [[3000, 290], [3420, 290], [3420, 530], [3000, 530]],
+      [[420, 1520], [840, 1520], [840, 1810], [420, 1810]],
+      [[3000, 1520], [3420, 1520], [3420, 1810], [3000, 1810]],
+      // West Healing Lotus Bridge & Pavilion
+      [[220, 940], [1080, 940], [1080, 1140], [220, 1140]],
+      // East Practice Dummies & Chest Bridge
+      [[2760, 940], [3640, 940], [3640, 1210], [2760, 1210]],
+    ],
+  },
+  {
+    id: 'pvp-leaderboard',
+    name: 'BẢNG PHONG THẦN',
+    subtitle: 'Đài Vinh Danh Cường Giả',
+    centerX: 1920,
+    centerY: 340,
+    qiMultiplier: 1.2,
+    description: 'Nơi ghi danh top cao thủ toàn server (Admin ẩn danh không lên BXH).',
+    color: '#f5c451',
+    walkPolys: [
+      [[1680, 270], [2160, 270], [2160, 480], [1680, 480]],
+    ],
+  },
+];
+
+export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect'): boolean {
+  const list = worldId === 'pvp' ? PVP_ZONES : ZONES;
+  let inAnyZone = false;
+  for (const zone of list) {
+    for (const poly of zone.walkPolys) {
+      if (pointInPoly(x, y, poly)) {
+        inAnyZone = true;
+        break;
+      }
+    }
+    if (zone.blockedPolys) {
+      for (const bpoly of zone.blockedPolys) {
+        if (pointInPoly(x, y, bpoly)) {
+          return false;
+        }
+      }
+    }
+  }
+  return inAnyZone;
+}
+
+export function clampToNearestWalkable(x: number, y: number, worldId: WorldId = 'sect'): { x: number; y: number } {
+  if (isPointWalkable(x, y, worldId)) return { x, y };
+  const list = worldId === 'pvp' ? PVP_ZONES : ZONES;
+  let bestX = x;
+  let bestY = y;
+  let bestDist = Infinity;
+
+  for (const zone of list) {
+    for (const poly of zone.walkPolys) {
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        const [cx, cy] = closestPointOnSegment(x, y, a[0], a[1], b[0], b[1]);
+        const d = (cx - x) ** 2 + (cy - y) ** 2;
+        if (d < bestDist) {
+          const midX = poly.reduce((s, p) => s + p[0], 0) / poly.length;
+          const midY = poly.reduce((s, p) => s + p[1], 0) / poly.length;
+          const vx = midX - cx;
+          const vy = midY - cy;
+          const vlen = Math.hypot(vx, vy) || 1;
+          const nx = cx + (vx / vlen) * 2;
+          const ny = cy + (vy / vlen) * 2;
+          const blocked = zone.blockedPolys?.some((bp) => pointInPoly(nx, ny, bp));
+          if (!blocked) {
+            bestDist = d;
+            bestX = nx;
+            bestY = ny;
+          }
+        }
+      }
+    }
+  }
+  return { x: bestX, y: bestY };
+}
+
+export function getBridgeElevationAt(x: number, y: number, isFlying: boolean, worldId: WorldId = 'sect'): number {
+  if (isFlying || worldId === 'pvp') return 0;
+  for (const b of BRIDGES) {
+    if (x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2) {
+      if (b.kind === 'arch' || b.kind === 'suspension') {
+        const t = (x - b.x1) / Math.max(1, b.x2 - b.x1);
+        return -Math.sin(t * Math.PI) * b.archLift;
+      }
+      if (b.kind === 'stairs') {
+        const t = (y - b.y1) / Math.max(1, b.y2 - b.y1);
+        return -Math.abs(Math.sin(t * Math.PI * 6)) * b.archLift;
+      }
+    }
+  }
+  return 0;
+}
+
+export function getZoneAtPoint(x: number, y: number, worldId: WorldId = 'sect'): ZoneDef {
+  const list = worldId === 'pvp' ? PVP_ZONES : ZONES;
+  for (const zone of list) {
+    for (const poly of zone.walkPolys) {
+      if (pointInPoly(x, y, poly)) {
+        return zone;
+      }
+    }
+  }
+  let best = list[0];
+  let bestD = Infinity;
+  for (const zone of list) {
+    const dx = zone.centerX - x;
+    const dy = zone.centerY - y;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = zone;
+    }
+  }
+  return best;
+}
