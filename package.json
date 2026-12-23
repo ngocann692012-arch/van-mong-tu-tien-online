@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "concurrently -n SERVER,CLIENT -c cyan,yellow \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
-    "build": "npm --prefix server run build && npm --prefix client run build",
+    "build": "npm --prefix client install --no-audit --no-fund && npm --prefix client run build",
+    "build:all": "npm --prefix server run build && npm --prefix client run build",
+    "deploy": "wrangler deploy",
     "start": "npm --prefix server run start"
   },
   "devDependencies": {
