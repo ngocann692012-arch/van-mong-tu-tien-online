@@ -11,21 +11,31 @@ import {
   REALMS,
   SECT_RETURN_SPAWN,
   SECT_TO_PVP_PORTAL,
-  SKILLS,
   SKINS,
+  WEAPONS,
   WORLD_HEIGHT,
   WORLD_WIDTH,
+  type WeaponId,
   type WorldId,
   clampToNearestWalkable,
   getZoneAtPoint,
   isPointWalkable,
 } from '../../shared/gameData.js';
+import {
+  type CombatActor,
+  type CombatCallbacks,
+  type CombatTarget,
+  executeBasicAttack,
+  executeInkStrokeAttack,
+  executeWeaponSkill,
+} from '../../shared/combatLogic.js';
 import type {
   AdminPlayerSummary,
   ChatChannel,
   ChatMessage,
   ClientMessage,
   FloatingTextEvent,
+  InkStrokeEvent,
   LeaderboardEntry,
   MarketListing,
   PlayerPrivateState,
@@ -47,11 +57,13 @@ interface OnlinePlayer extends PlayerPrivateState {
   lastTeleportAt: number;
   castAnimUntil: number;
   breakthroughAnimUntil: number;
+  comboCount: number;
 }
 
 export class GameWorld {
   players = new Map<string, OnlinePlayer>();
   entities: WorldEntityState[] = [];
+  inkStrokes: InkStrokeEvent[] = [];
   private pendingVfx: VfxEvent[] = [];
   private pendingTexts: FloatingTextEvent[] = [];
   private tickInterval: NodeJS.Timeout | null = null;
@@ -223,6 +235,7 @@ export class GameWorld {
       name: row.name,
       role,
       skinId: SKINS.some((s) => s.id === row.skin_id) ? row.skin_id : 'male_thanhvan',
+      weaponId: WEAPONS.some((w) => w.id === row.weapon_id) ? row.weapon_id : 'kiem',
       worldId,
       realmId: row.realm_id,
       x: row.x,
@@ -266,6 +279,7 @@ export class GameWorld {
       lastTeleportAt: 0,
       castAnimUntil: 0,
       breakthroughAnimUntil: 0,
+      comboCount: 0,
     };
 
     this.computeStats(player, now);
@@ -280,6 +294,7 @@ export class GameWorld {
       sects: this.getSects(),
       market: this.getMarketListings(),
       leaderboard: this.getLeaderboard(),
+      inkStrokes: this.inkStrokes.filter((s) => s.worldId === player.worldId && s.expiresAt > now),
       offlineReport,
     };
     this.send(ws, initMsg);
@@ -296,7 +311,7 @@ export class GameWorld {
   private persistPlayer(p: OnlinePlayer) {
     db.prepare(`
       UPDATE characters SET
-        name = ?, skin_id = ?, world_id = ?, realm_id = ?, tu_vi = ?, hp = ?, mp = ?,
+        name = ?, skin_id = ?, weapon_id = ?, world_id = ?, realm_id = ?, tu_vi = ?, hp = ?, mp = ?,
         spirit_stones = ?, immortal_jade = ?, x = ?, y = ?,
         inventory_json = ?, gongfa_json = ?, owned_pets_json = ?, pet_id = ?,
         active_quest_id = ?, quest_progress = ?, sect_id = ?,
@@ -305,6 +320,7 @@ export class GameWorld {
     `).run(
       p.name,
       p.skinId,
+      p.weaponId,
       p.worldId,
       p.realmId,
       p.tuVi,
@@ -337,6 +353,7 @@ export class GameWorld {
       name: p.name,
       role: p.role,
       skinId: p.skinId,
+      weaponId: p.weaponId,
       worldId: p.worldId,
       realmId: p.realmId,
       x: p.x,
@@ -414,7 +431,7 @@ export class GameWorld {
   private getLeaderboard(): LeaderboardEntry[] {
     const rows = db
       .prepare(`
-        SELECT c.account_id as id, c.name, c.skin_id as skinId, c.realm_id as realmId,
+        SELECT c.account_id as id, c.name, c.skin_id as skinId, c.weapon_id as weaponId, c.realm_id as realmId,
                c.combat_power as combatPower, c.pvp_kills as pvpKills, s.name as sectName
         FROM characters c
         JOIN accounts a ON a.id = c.account_id
@@ -428,6 +445,7 @@ export class GameWorld {
       id: r.id,
       name: r.name,
       skinId: r.skinId,
+      weaponId: WEAPONS.some((w) => w.id === r.weaponId) ? r.weaponId : 'kiem',
       realmId: r.realmId,
       combatPower: r.combatPower || 0,
       pvpKills: r.pvpKills || 0,
@@ -572,6 +590,17 @@ export class GameWorld {
         break;
       }
 
+      case 'change_weapon': {
+        const foundW = WEAPONS.find((w) => w.id === msg.weaponId);
+        if (!foundW) return;
+        p.weaponId = foundW.id;
+        p.cooldowns = {};
+        p.comboCount = 0;
+        this.persistPlayer(p);
+        this.send(p.ws, { type: 'toast', text: `Đã chuyển tu ${foundW.sectName} (${foundW.weaponLabel})!`, tone: 'gold' });
+        break;
+      }
+
       case 'toggle_fly': {
         p.flying = !p.flying;
         if (!p.flying && !isPointWalkable(p.x, p.y, p.worldId)) {
@@ -607,35 +636,44 @@ export class GameWorld {
       }
 
       case 'basic_attack': {
-        if ((p.cooldowns['basic'] || 0) > now) return;
-        p.cooldowns['basic'] = now + 320;
-        p.castAnimUntil = now + 260;
         p.meditating = false;
-
-        // Prioritize enemy player in PvP arena if in range, otherwise entity
-        const pvpTarget = p.worldId === 'pvp' ? this.findNearestEnemyPlayer(p, 340) : null;
-        const entTarget = this.findNearestHostile(p.x, p.y, p.worldId, 340);
-        const dirDx = p.facing === 'right' ? 110 : p.facing === 'left' ? -110 : 0;
-        const dirDy = p.facing === 'down' ? 110 : p.facing === 'up' ? -110 : 0;
-
-        if (pvpTarget) {
-          this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'kiemkhi', x: p.x, y: p.y, tx: pvpTarget.x, ty: pvpTarget.y });
-          const isCrit = Math.random() < 0.25;
-          this.damagePlayer(p, pvpTarget, Math.round(this.getEffectiveAtk(p) * (isCrit ? 1.65 : 1.0)), isCrit, now);
-        } else {
-          const tx = entTarget ? entTarget.x : p.x + dirDx;
-          const ty = entTarget ? entTarget.y : p.y + dirDy;
-          this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'kiemkhi', x: p.x, y: p.y, tx, ty });
-          if (entTarget) {
-            const isCrit = Math.random() < 0.25;
-            this.damageEntity(p, entTarget, Math.round(this.getEffectiveAtk(p) * (isCrit ? 1.75 : 1.05)), isCrit, now);
-          }
-        }
+        this.runBasicAttack(p, msg.aimAngle, now);
         break;
       }
 
       case 'cast_skill': {
-        this.handleCastSkill(p, msg.skillId, msg.targetX, msg.targetY, now);
+        this.handleCastSkill(p, msg.skillId, msg.targetX, msg.targetY, msg.aimAngle, now);
+        break;
+      }
+
+      case 'draw_ink': {
+        if (p.weaponId !== 'hoa' || !Array.isArray(msg.points) || msg.points.length < 2) return;
+        const pts = msg.points.slice(0, 80).map((pt) => ({
+          x: Math.max(0, Math.min(WORLD_WIDTH, Number(pt.x) || 0)),
+          y: Math.max(0, Math.min(WORLD_HEIGHT, Number(pt.y) || 0)),
+        }));
+        const color = typeof msg.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(msg.color) ? msg.color : '#ffe28a';
+        const stroke: InkStrokeEvent = {
+          id: crypto.randomUUID(),
+          playerId: p.id,
+          playerName: p.name,
+          worldId: p.worldId,
+          points: pts,
+          color,
+          width: 6,
+          createdAt: now,
+          expiresAt: now + 14000,
+        };
+        this.inkStrokes = this.inkStrokes.filter((s) => s.expiresAt > now).slice(-55);
+        this.inkStrokes.push(stroke);
+        for (const op of this.players.values()) {
+          if (op.worldId === p.worldId) {
+            this.send(op.ws, { type: 'ink_stroke', stroke });
+          }
+        }
+        if (msg.attack !== false) {
+          this.runInkAttack(p, pts, color, now);
+        }
         break;
       }
 
@@ -1105,85 +1143,103 @@ export class GameWorld {
     }
   }
 
-  private handleCastSkill(p: OnlinePlayer, skillId: 'hothe' | 'loiphap' | 'danhoi' | 'vankiem', targetX?: number, targetY?: number, now = Date.now()) {
-    const skill = SKILLS.find((s) => s.id === skillId);
-    if (!skill) return;
-    if ((p.cooldowns[skillId] || 0) > now && !p.godMode) return;
-    if (p.mp < skill.mpCost && !p.godMode) {
-      this.send(p.ws, { type: 'toast', text: 'Linh Lực không đủ!', tone: 'error' });
-      return;
-    }
-
-    if (!p.godMode) p.mp -= skill.mpCost;
-    p.cooldowns[skillId] = p.godMode ? now + 600 : now + skill.cooldownMs;
-    p.castAnimUntil = now + 450;
-
-    if (skillId === 'hothe') {
-      p.shieldUntil = now + 6000;
-      this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'hothe', x: p.x, y: p.y });
-      this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 38, text: 'Hộ Thể Kết Giới!', color: '#3ec79a', kind: 'heal' });
-      return;
-    }
-
-    if (skillId === 'danhoi') {
-      const healHp = Math.round(p.maxHp * 0.35);
-      const healMp = Math.round(p.maxMp * 0.25);
-      p.hp = Math.min(p.maxHp, p.hp + healHp);
-      p.mp = Math.min(p.maxMp, p.mp + healMp);
-      this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'danhoi', x: p.x, y: p.y });
-      this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 38, text: `+${healHp} KH`, color: '#58e396', kind: 'heal' });
-      return;
-    }
-
-    const atk = this.getEffectiveAtk(p);
-    const dmgBase = Math.round(atk * skill.damageMult);
-
-    if (skillId === 'loiphap') {
-      const pvpTarget = p.worldId === 'pvp' ? this.findNearestEnemyPlayer(p, 420) : null;
-      const entTarget = this.findNearestHostile(targetX ?? p.x, targetY ?? p.y, p.worldId, 420);
-      const vx = pvpTarget ? pvpTarget.x : entTarget ? entTarget.x : (targetX ?? p.x + (p.facing === 'right' ? 105 : p.facing === 'left' ? -105 : 0));
-      const vy = pvpTarget ? pvpTarget.y : entTarget ? entTarget.y : (targetY ?? p.y + (p.facing === 'down' ? 105 : p.facing === 'up' ? -105 : 0));
-      this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'loiphap', x: vx, y: vy, tx: p.x, ty: p.y });
-      const isCrit = Math.random() < 0.4;
-      const finalDmg = isCrit ? Math.round(dmgBase * 1.65) : dmgBase;
-      if (pvpTarget) {
-        this.damagePlayer(p, pvpTarget, finalDmg, isCrit, now);
-      } else if (entTarget) {
-        this.damageEntity(p, entTarget, finalDmg, isCrit, now);
+  private buildCombatContext(p: OnlinePlayer, now: number): {
+    actor: CombatActor;
+    enemies: CombatTarget[];
+    entities: CombatTarget[];
+    allies: CombatTarget[];
+    cb: CombatCallbacks;
+  } {
+    const actor: CombatActor = {
+      id: p.id,
+      name: p.name,
+      weaponId: p.weaponId,
+      worldId: p.worldId,
+      x: p.x,
+      y: p.y,
+      facing: p.facing,
+      flying: p.flying,
+      godMode: p.godMode,
+      mp: p.mp,
+      maxMp: p.maxMp,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      atk: this.getEffectiveAtk(p),
+      sectId: p.sectId,
+      shieldUntil: p.shieldUntil,
+      cooldowns: p.cooldowns,
+      comboCount: p.comboCount,
+    };
+    const enemies: CombatTarget[] = [];
+    const allies: CombatTarget[] = [];
+    for (const op of this.players.values()) {
+      if (op.id !== p.id && op.worldId === p.worldId) {
+        const tgt = { id: op.id, worldId: op.worldId, x: op.x, y: op.y, godMode: op.godMode, sectId: op.sectId };
+        enemies.push(tgt);
+        allies.push(tgt);
       }
-      return;
     }
+    const entities: CombatTarget[] = this.entities
+      .filter((e) => e.worldId === p.worldId && (e.kind === 'dummy' || e.kind === 'demon_beast') && e.respawnAt <= now)
+      .map((e) => ({ id: e.id, worldId: e.worldId, x: e.x, y: e.y }));
 
-    if (skillId === 'vankiem') {
-      this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'vankiem', x: p.x, y: p.y });
-      const hits = this.entities.filter(
-        (e) => e.worldId === p.worldId && (e.kind === 'dummy' || e.kind === 'demon_beast') && e.respawnAt <= now && Math.hypot(e.x - p.x, e.y - p.y) <= 420
-      );
-      for (const h of hits) {
-        this.damageEntity(p, h, dmgBase, true, now);
-      }
-      if (p.worldId === 'pvp') {
-        for (const op of this.players.values()) {
-          if (op.id !== p.id && op.worldId === 'pvp' && Math.hypot(op.x - p.x, op.y - p.y) <= 420) {
-            this.damagePlayer(p, op, dmgBase, true, now);
-          }
+    const cb: CombatCallbacks = {
+      damagePlayer: (tid, amount, crit) => {
+        const victim = this.players.get(tid);
+        if (victim) this.damagePlayer(p, victim, amount, crit, now);
+      },
+      damageEntity: (eid, amount, crit) => {
+        const ent = this.entities.find((e) => e.id === eid);
+        if (ent) this.damageEntity(p, ent, amount, crit, now);
+      },
+      healSelf: (hpD, mpD) => {
+        p.hp = Math.min(p.maxHp, p.hp + hpD);
+        p.mp = Math.min(p.maxMp, p.mp + mpD);
+      },
+      healAlly: (tid, hpD) => {
+        const ally = this.players.get(tid);
+        if (!ally) return;
+        ally.hp = Math.min(ally.maxHp, ally.hp + hpD);
+        this.pendingTexts.push({ id: crypto.randomUUID(), x: ally.x, y: ally.y - 36, text: `+${hpD} KH`, color: '#9effd8', kind: 'heal' });
+      },
+      moveActor: (tid, nx, ny) => {
+        const tgt = tid === p.id ? p : this.players.get(tid);
+        if (tgt) {
+          tgt.x = nx;
+          tgt.y = ny;
         }
-      }
-    }
+      },
+      setShieldUntil: (u) => {
+        p.shieldUntil = u;
+      },
+      setCastAnimUntil: (u) => {
+        p.castAnimUntil = u;
+      },
+      spendMp: (amt) => {
+        p.mp = Math.max(0, p.mp - amt);
+      },
+      pushVfx: (v) => this.pendingVfx.push(v),
+      pushText: (t) => this.pendingTexts.push(t),
+      toast: (text, tone) => this.send(p.ws, { type: 'toast', text, tone }),
+    };
+
+    return { actor, enemies, entities, allies, cb };
   }
 
-  private findNearestEnemyPlayer(self: OnlinePlayer, maxRange: number): OnlinePlayer | null {
-    let best: OnlinePlayer | null = null;
-    let bestD = maxRange * maxRange;
-    for (const op of this.players.values()) {
-      if (op.id === self.id || op.worldId !== 'pvp' || op.godMode) continue;
-      const d = (op.x - self.x) ** 2 + (op.y - self.y) ** 2;
-      if (d < bestD) {
-        bestD = d;
-        best = op;
-      }
-    }
-    return best;
+  private runBasicAttack(p: OnlinePlayer, aimAngle?: number, now = Date.now()) {
+    const ctx = this.buildCombatContext(p, now);
+    executeBasicAttack(ctx.actor, ctx.enemies, ctx.entities, ctx.cb, aimAngle, now);
+    p.comboCount = ctx.actor.comboCount || 0;
+  }
+
+  private runInkAttack(p: OnlinePlayer, points: { x: number; y: number }[], color: string, now = Date.now()) {
+    const ctx = this.buildCombatContext(p, now);
+    executeInkStrokeAttack(ctx.actor, points, color, ctx.enemies, ctx.entities, ctx.cb, now);
+  }
+
+  private handleCastSkill(p: OnlinePlayer, skillId: string, targetX?: number, targetY?: number, aimAngle?: number, now = Date.now()) {
+    const ctx = this.buildCombatContext(p, now);
+    executeWeaponSkill(ctx.actor, skillId, ctx.enemies, ctx.entities, ctx.allies, ctx.cb, targetX, targetY, aimAngle, now);
   }
 
   private findNearestHostile(x: number, y: number, worldId: WorldId, maxRange: number): WorldEntityState | null {
@@ -1324,14 +1380,13 @@ export class GameWorld {
       }
 
       if (p.autoCultivate && !moving && now - p.lastAutoAttackAt >= 2600) {
-        const near = this.findNearestHostile(p.x, p.y, p.worldId, 260);
+        const near = this.findNearestHostile(p.x, p.y, p.worldId, 340);
         if (near) {
           p.lastAutoAttackAt = now;
-          if ((p.cooldowns['loiphap'] || 0) <= now && p.mp >= 90) {
-            this.handleCastSkill(p, 'loiphap', near.x, near.y, now);
+          if ((p.cooldowns['s2'] || 0) <= now && p.mp >= 90) {
+            this.handleCastSkill(p, 's2', near.x, near.y, undefined, now);
           } else {
-            p.castAnimUntil = now + 350;
-            this.damageEntity(p, near, this.getEffectiveAtk(p), false, now);
+            this.runBasicAttack(p, Math.atan2(near.y - p.y, near.x - p.x), now);
           }
         }
       }

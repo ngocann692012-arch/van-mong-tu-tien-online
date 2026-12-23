@@ -5,9 +5,12 @@ import {
   REALMS,
   SECT_TO_PVP_PORTAL,
   SKINS,
+  WEAPON_MAP,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   ZONES,
+  type VfxKind,
+  type WeaponId,
   clampToNearestWalkable,
   getBridgeElevationAt,
   isPointWalkable,
@@ -15,6 +18,7 @@ import {
 import type {
   FacingDir,
   FloatingTextEvent,
+  InkStrokeEvent,
   PlayerPrivateState,
   PlayerPublicState,
   VfxEvent,
@@ -72,12 +76,110 @@ interface VfxMeta {
 
 interface ActiveVfx {
   id: string;
-  kind: 'hothe' | 'loiphap' | 'danhoi' | 'vankiem' | 'dotpha' | 'kiemkhi';
+  kind: VfxKind;
   x: number;
   y: number;
   tx?: number;
   ty?: number;
+  color?: string;
+  radius?: number;
+  angle?: number;
   startedAt: number;
+}
+
+function drawHeldWeapon(
+  ctx: CanvasRenderingContext2D,
+  weaponId: WeaponId,
+  x: number,
+  y: number,
+  facing: FacingDir,
+  isCasting: boolean,
+  tSec: number
+) {
+  const dirSign = facing === 'left' ? -1 : 1;
+  const hx = x + dirSign * 26;
+  const hy = y - 28 + Math.sin(tSec * 4) * 2;
+  const swing = isCasting ? dirSign * 0.85 : dirSign * 0.25;
+
+  ctx.save();
+  ctx.translate(Math.round(hx), Math.round(hy));
+  ctx.rotate(swing);
+  ctx.imageSmoothingEnabled = false;
+
+  switch (weaponId) {
+    case 'kiem':
+      ctx.fillStyle = '#9c7221';
+      ctx.fillRect(-2, 4, 4, 8);
+      ctx.fillStyle = '#f5c451';
+      ctx.fillRect(-6, 2, 12, 3);
+      ctx.fillStyle = '#72ffe0';
+      ctx.fillRect(-2, -26, 4, 28);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-1, -24, 2, 22);
+      break;
+    case 'dao':
+      ctx.fillStyle = '#7d2a18';
+      ctx.fillRect(-2, 5, 4, 8);
+      ctx.fillStyle = '#f5c451';
+      ctx.fillRect(-5, 3, 10, 3);
+      ctx.fillStyle = '#ff6b4a';
+      ctx.fillRect(-3, -24, 7, 27);
+      ctx.fillStyle = '#ffe6b3';
+      ctx.fillRect(2, -24, 2, 24);
+      break;
+    case 'thuong':
+      ctx.fillStyle = '#9c6428';
+      ctx.fillRect(-2, -16, 4, 34);
+      ctx.fillStyle = '#ff4d6d';
+      ctx.fillRect(-5, -18, 10, 4);
+      ctx.fillStyle = '#ffd147';
+      ctx.fillRect(-3, -32, 6, 14);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-1, -30, 2, 10);
+      break;
+    case 'phap':
+      ctx.fillStyle = '#5e3aa8';
+      ctx.fillRect(-2, -14, 4, 30);
+      ctx.fillStyle = '#f5c451';
+      ctx.fillRect(-4, -18, 8, 4);
+      ctx.fillStyle = '#c37dff';
+      ctx.fillRect(-5, -28, 10, 10);
+      ctx.fillStyle = '#fff0fa';
+      ctx.fillRect(-2, -25, 4, 4);
+      break;
+    case 'hoa':
+      ctx.fillStyle = '#8f5018';
+      ctx.fillRect(-2, -10, 4, 24);
+      ctx.fillStyle = '#ffe28a';
+      ctx.fillRect(-3, -15, 6, 5);
+      ctx.fillStyle = '#182038';
+      ctx.fillRect(-4, -24, 8, 9);
+      ctx.fillStyle = '#4de8c2';
+      ctx.fillRect(-2, -25, 4, 3);
+      break;
+    case 'cung':
+      ctx.fillStyle = '#f5c451';
+      ctx.fillRect(0, -20, 4, 4);
+      ctx.fillRect(4, -16, 4, 24);
+      ctx.fillRect(0, 8, 4, 4);
+      ctx.fillStyle = '#d8e8ff';
+      ctx.fillRect(-2, -16, 2, 24);
+      ctx.fillStyle = '#6eff87';
+      ctx.fillRect(-4, -5, 16, 3);
+      break;
+    case 'quat':
+      ctx.fillStyle = '#f5c451';
+      ctx.fillRect(-3, 0, 6, 8);
+      ctx.fillStyle = '#35bdd1';
+      ctx.fillRect(-12, -14, 24, 14);
+      ctx.fillStyle = '#a8f9ff';
+      ctx.fillRect(-10, -16, 20, 4);
+      ctx.fillStyle = '#ffe28a';
+      ctx.fillRect(-5, -10, 3, 6);
+      ctx.fillRect(2, -10, 3, 6);
+      break;
+  }
+  ctx.restore();
 }
 
 interface BurstParticle {
@@ -115,15 +217,19 @@ interface Props {
   self: PlayerPrivateState;
   players: PlayerPublicState[];
   entities: WorldEntityState[];
+  inkStrokes: InkStrokeEvent[];
   incomingVfx: VfxEvent[];
   incomingTexts: FloatingTextEvent[];
   autoTarget: { x: number; y: number } | null;
   joystickVector: { dx: number; dy: number };
   pixelateMap: boolean;
   showOtherPlayers: boolean;
+  brushDrawActive: boolean;
+  inkColor: string;
   onClearAutoTarget: () => void;
   onMoveSync: (x: number, y: number, vx: number, vy: number, facing: FacingDir) => void;
   onInteractEntity: (entity: WorldEntityState) => void;
+  onCommitInkStroke: (points: { x: number; y: number }[], color: string) => void;
 }
 
 interface Motes {
@@ -140,15 +246,19 @@ export const GameCanvas: React.FC<Props> = ({
   self,
   players,
   entities,
+  inkStrokes,
   incomingVfx,
   incomingTexts,
   autoTarget,
   joystickVector,
   pixelateMap,
   showOtherPlayers,
+  brushDrawActive,
+  inkColor,
   onClearAutoTarget,
   onMoveSync,
   onInteractEntity,
+  onCommitInkStroke,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -156,15 +266,30 @@ export const GameCanvas: React.FC<Props> = ({
     self,
     players,
     entities,
+    inkStrokes,
     autoTarget,
     joystickVector,
     pixelateMap,
     showOtherPlayers,
+    brushDrawActive,
+    inkColor,
   });
-  stateRef.current = { self, players, entities, autoTarget, joystickVector, pixelateMap, showOtherPlayers };
+  stateRef.current = {
+    self,
+    players,
+    entities,
+    inkStrokes,
+    autoTarget,
+    joystickVector,
+    pixelateMap,
+    showOtherPlayers,
+    brushDrawActive,
+    inkColor,
+  };
 
-  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity });
-  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity };
+  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onCommitInkStroke });
+  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onCommitInkStroke };
+  const activeStrokeRef = useRef<{ x: number; y: number }[] | null>(null);
 
   const localPosRef = useRef({ x: self.x, y: self.y, facing: self.facing, init: false });
   if (!localPosRef.current.init) {
@@ -233,6 +358,37 @@ export const GameCanvas: React.FC<Props> = ({
           spawnBursts(v.x, v.y - 20, 14, ['#96ffe0', '#3ec79a', '#f5c451'], 140, -90);
         } else if (v.kind === 'danhoi') {
           spawnBursts(v.x, v.y - 16, 16, ['#8cf5cf', '#ff9eb5', '#ffffff'], 120, -110);
+        } else if (v.kind === 'dao_cleave' || v.kind === 'dao_whirl') {
+          shakeRef.current = { amp: v.kind === 'dao_whirl' ? 10 : 5, flashAlpha: v.kind === 'dao_whirl' ? 0.14 : 0, flashColor: '#ff7854' };
+          ringsRef.current.push({ x: v.x, y: v.y, maxRadius: v.kind === 'dao_whirl' ? 240 : 140, color: '#ff6b4a', life: 0, maxLife: 0.42 });
+          spawnBursts(v.x, v.y - 18, v.kind === 'dao_whirl' ? 28 : 14, ['#ff6b4a', '#ffe6b3', '#ff2e4c'], 250, 120);
+        } else if (v.kind === 'thuong_thrust' || v.kind === 'thuong_barrage') {
+          shakeRef.current.amp = Math.max(shakeRef.current.amp, 5);
+          const bx = v.tx ?? v.x;
+          const by = v.ty ?? v.y;
+          ringsRef.current.push({ x: bx, y: by, maxRadius: 90, color: '#ffd147', life: 0, maxLife: 0.35 });
+          spawnBursts(bx, by - 16, 18, ['#ffd147', '#ffffff', '#ff9640'], 240, 90);
+        } else if (v.kind === 'phap_orb' || v.kind === 'phap_meteor') {
+          const bx = v.x;
+          const by = v.y;
+          const px = v.kind === 'phap_orb' ? (v.tx ?? v.x) : bx;
+          const py = v.kind === 'phap_orb' ? (v.ty ?? v.y) : by;
+          shakeRef.current = { amp: v.kind === 'phap_meteor' ? 12 : 5, flashAlpha: v.kind === 'phap_meteor' ? 0.24 : 0.08, flashColor: '#e2a8ff' };
+          ringsRef.current.push({ x: px, y: py, maxRadius: v.radius || 120, color: '#c37dff', life: 0, maxLife: 0.5 });
+          spawnBursts(px, py - 18, v.kind === 'phap_meteor' ? 32 : 16, ['#ff70c8', '#c37dff', '#ffe875'], 260, 100);
+        } else if (v.kind === 'hoa_splash' || v.kind === 'hoa_dragon') {
+          const px = v.tx ?? v.x;
+          const py = v.ty ?? v.y;
+          ringsRef.current.push({ x: px, y: py, maxRadius: 95, color: v.color || '#4de8c2', life: 0, maxLife: 0.45 });
+          spawnBursts(px, py - 18, 18, ['#182038', v.color || '#4de8c2', '#ffe28a', '#ff9ec4'], 210, 60);
+        } else if (v.kind === 'cung_arrow' || v.kind === 'cung_rain') {
+          const px = v.kind === 'cung_rain' ? v.x : (v.tx ?? v.x);
+          const py = v.kind === 'cung_rain' ? v.y : (v.ty ?? v.y);
+          ringsRef.current.push({ x: px, y: py, maxRadius: v.kind === 'cung_rain' ? 210 : 52, color: '#6eff87', life: 0, maxLife: 0.4 });
+          spawnBursts(px, py - 20, v.kind === 'cung_rain' ? 26 : 10, ['#6eff87', '#ffe86b', '#ffffff'], 220, 140);
+        } else if (v.kind === 'quat_wind' || v.kind === 'quat_tornado') {
+          ringsRef.current.push({ x: v.x, y: v.y, maxRadius: v.kind === 'quat_tornado' ? 180 : 80, color: '#63f2ff', life: 0, maxLife: 0.48 });
+          spawnBursts(v.x, v.y - 20, 18, ['#63f2ff', '#a8f9ff', '#9effd8'], 200, -50);
         }
       }
     }
@@ -844,6 +1000,8 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.drawImage(cultImg, col * fw, skinIdx * fh, fw, fh, -dw / 2, -dh + 12, dw, dh);
             ctx.restore();
 
+            drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec);
+
             if (p.shieldUntil > Date.now()) {
               ctx.save();
               ctx.strokeStyle = 'rgba(96, 255, 208, 0.85)';
@@ -857,7 +1015,8 @@ export const GameCanvas: React.FC<Props> = ({
             }
 
             const tagY = visualY - dh + 10 + hoverY;
-            const plate = p.role === 'admin' ? `👑 [ADMIN] ${p.name}` : `${p.name} (${realm.name})`;
+            const wBadge = WEAPON_MAP[p.weaponId || 'kiem']?.name || 'Kiếm';
+            const plate = p.role === 'admin' ? `👑 [ADMIN] ${p.name}` : `${p.name} [${wBadge} · ${realm.shortTag} ${realm.roman}]`;
             ctx.font = 'bold 14px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
             const pw = ctx.measureText(plate).width + 14;
@@ -899,34 +1058,219 @@ export const GameCanvas: React.FC<Props> = ({
         return true;
       });
 
-      // Active 128x128 Pixel VFX Sprites
+      // Ink Brush Freehand Drawings (Hoạ Sect — visible to all players in same world!)
+      const nowEpoch = Date.now();
+      const renderInkStroke = (pts: { x: number; y: number }[], color: string, width: number, alpha: number, label?: string) => {
+        if (pts.length < 2) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        // Outer luminous gold aura
+        ctx.strokeStyle = 'rgba(255, 226, 138, 0.55)';
+        ctx.lineWidth = width + 5;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+        // Main calligraphic ink stroke
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.stroke();
+        if (label) {
+          const last = pts[pts.length - 1];
+          ctx.font = 'bold 11px "Pixelify Sans", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ffe28a';
+          ctx.fillText(`🖌 ${label}`, Math.round(last.x), Math.round(last.y - 10));
+        }
+        ctx.restore();
+      };
+
+      for (const st of stateRef.current.inkStrokes) {
+        if (st.worldId !== curSelf.worldId || st.expiresAt <= nowEpoch) continue;
+        const leftMs = st.expiresAt - nowEpoch;
+        const alpha = leftMs < 2500 ? Math.max(0.08, leftMs / 2500) : 0.92;
+        renderInkStroke(st.points, st.color, st.width, alpha, st.playerName);
+      }
+      if (activeStrokeRef.current && activeStrokeRef.current.length >= 2) {
+        renderInkStroke(activeStrokeRef.current, stateRef.current.inkColor, 7, 1);
+      }
+
+      // Active 128x128 Pixel VFX Sprites + Procedural 7-Weapon VFX
       ctx.imageSmoothingEnabled = false;
       const pNow = performance.now();
       vfxListRef.current = vfxListRef.current.filter((v) => {
-        if (!vfxImg || !vfxMeta) return false;
-        const info = vfxMeta.effects[v.kind];
-        if (!info) return false;
-        const fw = vfxMeta.frameWidth || 128;
-        const fh = vfxMeta.frameHeight || 128;
         const elapsed = (pNow - v.startedAt) / 1000;
-        const f = Math.floor(elapsed * info.fps);
-        if (f >= info.frames) return false;
-
-        if (v.kind === 'kiemkhi' && v.tx !== undefined && v.ty !== undefined) {
-          const prog = Math.min(1, elapsed * (info.fps / info.frames));
-          const sx = v.x + (v.tx - v.x) * prog;
-          const sy = v.y + (v.ty - v.y) * prog;
-          const ang = Math.atan2(v.ty - v.y, v.tx - v.x);
-          const size = 148;
-          ctx.save();
-          ctx.translate(Math.round(sx), Math.round(sy - 26));
-          ctx.rotate(ang);
-          ctx.drawImage(vfxImg, f * fw, info.row * fh, fw, fh, -size / 2, -size / 2, size, size);
-          ctx.restore();
-        } else {
-          const size = v.kind === 'vankiem' || v.kind === 'dotpha' ? 256 : 210;
-          ctx.drawImage(vfxImg, f * fw, info.row * fh, fw, fh, Math.round(v.x - size / 2), Math.round(v.y - size * 0.72), size, size);
+        const info = vfxMeta?.effects?.[v.kind];
+        if (vfxImg && info) {
+          const fw = vfxMeta!.frameWidth || 128;
+          const fh = vfxMeta!.frameHeight || 128;
+          const f = Math.floor(elapsed * info.fps);
+          if (f >= info.frames) return false;
+          if (v.kind === 'kiemkhi' && v.tx !== undefined && v.ty !== undefined) {
+            const prog = Math.min(1, elapsed * (info.fps / info.frames));
+            const sx = v.x + (v.tx - v.x) * prog;
+            const sy = v.y + (v.ty - v.y) * prog;
+            const ang = Math.atan2(v.ty - v.y, v.tx - v.x);
+            const size = 148;
+            ctx.save();
+            ctx.translate(Math.round(sx), Math.round(sy - 26));
+            ctx.rotate(ang);
+            ctx.drawImage(vfxImg, f * fw, info.row * fh, fw, fh, -size / 2, -size / 2, size, size);
+            ctx.restore();
+          } else {
+            const size = v.kind === 'vankiem' || v.kind === 'dotpha' ? 256 : 210;
+            ctx.drawImage(vfxImg, f * fw, info.row * fh, fw, fh, Math.round(v.x - size / 2), Math.round(v.y - size * 0.72), size, size);
+          }
+          return true;
         }
+
+        const dur = v.kind === 'phap_meteor' || v.kind === 'cung_rain' || v.kind === 'quat_tornado' || v.kind === 'dao_whirl' ? 0.68 : 0.42;
+        if (elapsed >= dur) return false;
+        const prog = elapsed / dur;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.1, 1 - prog * 0.85);
+
+        if (v.kind === 'dao_cleave') {
+          const ang = v.angle ?? 0;
+          const r = (v.radius || 210) * (0.45 + 0.55 * prog);
+          ctx.translate(v.x, v.y - 20);
+          ctx.strokeStyle = '#ff6b4a';
+          ctx.lineWidth = 18 * (1 - prog * 0.6);
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.72, ang - 1.25, ang + 1.25);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffe6b3';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.78, ang - 1.15, ang + 1.15);
+          ctx.stroke();
+        } else if (v.kind === 'dao_whirl') {
+          const r = (v.radius || 300) * (0.5 + 0.5 * prog);
+          ctx.translate(v.x, v.y - 20);
+          ctx.rotate(prog * Math.PI * 5);
+          for (let k = 0; k < 4; k++) {
+            ctx.rotate(Math.PI / 2);
+            ctx.strokeStyle = k % 2 === 0 ? '#ff6b4a' : '#ffe6b3';
+            ctx.lineWidth = 12;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.65, -0.5, 0.8);
+            ctx.stroke();
+          }
+        } else if (v.kind === 'thuong_thrust' || v.kind === 'thuong_barrage') {
+          const ang = v.angle ?? 0;
+          const tx = v.tx ?? v.x + Math.cos(ang) * 280;
+          const ty = v.ty ?? v.y + Math.sin(ang) * 280;
+          const count = v.kind === 'thuong_barrage' ? 5 : 1;
+          for (let i = 0; i < count; i++) {
+            const off = v.kind === 'thuong_barrage' ? (i - 2) * 0.16 : 0;
+            const len = Math.hypot(tx - v.x, ty - v.y) * Math.min(1, prog * 1.4);
+            const ex = v.x + Math.cos(ang + off) * len;
+            const ey = v.y - 20 + Math.sin(ang + off) * len;
+            ctx.strokeStyle = '#ffd147';
+            ctx.lineWidth = v.kind === 'thuong_barrage' ? 7 : 10;
+            ctx.beginPath();
+            ctx.moveTo(v.x, v.y - 20);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(Math.round(ex - 6), Math.round(ey - 6), 12, 12);
+          }
+        } else if (v.kind === 'phap_orb') {
+          const tx = v.tx ?? v.x + 140;
+          const ty = v.ty ?? v.y;
+          const fly = Math.min(1, prog * 1.6);
+          const ox = v.x + (tx - v.x) * fly;
+          const oy = v.y - 24 + (ty - v.y) * fly;
+          ctx.fillStyle = '#c37dff';
+          ctx.beginPath();
+          ctx.arc(ox, oy, fly < 0.9 ? 16 : (v.radius || 100) * (prog - 0.5) * 1.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff0fa';
+          ctx.fillRect(Math.round(ox - 5), Math.round(oy - 5), 10, 10);
+        } else if (v.kind === 'phap_meteor') {
+          const dropY = v.y - (1 - Math.min(1, prog * 1.8)) * 320;
+          if (prog < 0.58) {
+            ctx.fillStyle = '#ff69b4';
+            ctx.beginPath();
+            ctx.arc(v.x, dropY, 34, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffe28a';
+            ctx.beginPath();
+            ctx.arc(v.x, dropY, 18, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const rad = (v.radius || 240) * ((prog - 0.5) * 2);
+            ctx.strokeStyle = '#ff69b4';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.arc(v.x, v.y, rad, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (v.kind === 'hoa_splash' || v.kind === 'hoa_dragon') {
+          const tx = v.tx ?? v.x + 160;
+          const ty = v.ty ?? v.y;
+          const px = v.x + (tx - v.x) * prog;
+          const py = v.y - 22 + (ty - v.y) * prog;
+          ctx.strokeStyle = v.color || '#4de8c2';
+          ctx.lineWidth = v.kind === 'hoa_dragon' ? 14 : 9;
+          ctx.beginPath();
+          ctx.moveTo(v.x, v.y - 22);
+          ctx.quadraticCurveTo((v.x + px) / 2, (v.y + py) / 2 - 42 * Math.sin(prog * Math.PI * 2), px, py);
+          ctx.stroke();
+          ctx.fillStyle = '#ffe28a';
+          ctx.fillRect(Math.round(px - 8), Math.round(py - 8), 16, 16);
+        } else if (v.kind === 'cung_arrow') {
+          const tx = v.tx ?? v.x + 220;
+          const ty = v.ty ?? v.y;
+          const px = v.x + (tx - v.x) * Math.min(1, prog * 1.5);
+          const py = v.y - 24 + (ty - v.y) * Math.min(1, prog * 1.5);
+          const ang = Math.atan2(ty - v.y, tx - v.x);
+          ctx.translate(px, py);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#ffe86b';
+          ctx.fillRect(-28, -2, 34, 4);
+          ctx.fillStyle = '#6eff87';
+          ctx.fillRect(4, -5, 10, 10);
+        } else if (v.kind === 'cung_rain') {
+          const r = v.radius || 220;
+          ctx.strokeStyle = '#6eff87';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(v.x, v.y, r, r * 0.45, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < 14; i++) {
+            const ax = v.x + Math.sin(i * 4.3) * r * 0.8;
+            const ay = v.y + Math.cos(i * 2.7) * r * 0.35 - (1 - prog) * 180;
+            ctx.fillStyle = i % 2 === 0 ? '#ffe86b' : '#6eff87';
+            ctx.fillRect(Math.round(ax), Math.round(ay), 4, 24);
+          }
+        } else if (v.kind === 'quat_wind') {
+          const tx = v.tx ?? v.x + 180;
+          const ty = v.ty ?? v.y;
+          const px = v.x + (tx - v.x) * prog;
+          const py = v.y - 20 + (ty - v.y) * prog;
+          ctx.translate(px, py);
+          ctx.rotate(prog * Math.PI * 6);
+          ctx.strokeStyle = '#63f2ff';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.arc(0, 0, 28, 0, Math.PI * 1.4);
+          ctx.stroke();
+        } else if (v.kind === 'quat_tornado') {
+          ctx.translate(v.x, v.y);
+          for (let ring = 0; ring < 5; ring++) {
+            const rr = 22 + ring * 20;
+            const yy = -ring * 24 - 8;
+            ctx.strokeStyle = ring % 2 === 0 ? '#63f2ff' : '#a8f9ff';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.ellipse(Math.sin(prog * 14 + ring) * 10, yy, rr, rr * 0.35, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
         return true;
       });
 
@@ -997,9 +1341,9 @@ export const GameCanvas: React.FC<Props> = ({
     };
   }, []);
 
-  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const screenToWorld = (clientX: number, clientY: number): { x: number; y: number } | null => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cam = cameraRef.current;
@@ -1010,10 +1354,51 @@ export const GameCanvas: React.FC<Props> = ({
     const viewX = Math.max(halfViewW, Math.min(WORLD_WIDTH - halfViewW, cam.x));
     const viewY = Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y));
 
-    const sx = (e.clientX - rect.left) * dpr;
-    const sy = (e.clientY - rect.top) * dpr;
-    const wx = (sx - canvas.width / 2) / zoom + viewX;
-    const wy = (sy - canvas.height / 2) / zoom + viewY;
+    const sx = (clientX - rect.left) * dpr;
+    const sy = (clientY - rect.top) * dpr;
+    return {
+      x: (sx - canvas.width / 2) / zoom + viewX,
+      y: (sy - canvas.height / 2) / zoom + viewY,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!stateRef.current.brushDrawActive || stateRef.current.self.weaponId !== 'hoa') return;
+    const pt = screenToWorld(e.clientX, e.clientY);
+    if (!pt) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    activeStrokeRef.current = [pt];
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!activeStrokeRef.current) return;
+    const pt = screenToWorld(e.clientX, e.clientY);
+    if (!pt) return;
+    const last = activeStrokeRef.current[activeStrokeRef.current.length - 1];
+    if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 8) {
+      activeStrokeRef.current.push(pt);
+      if (activeStrokeRef.current.length >= 78) {
+        const batch = activeStrokeRef.current.slice();
+        callbacksRef.current.onCommitInkStroke(batch, stateRef.current.inkColor);
+        activeStrokeRef.current = [pt];
+      }
+    }
+  };
+
+  const finishStroke = () => {
+    if (!activeStrokeRef.current) return;
+    const pts = activeStrokeRef.current;
+    activeStrokeRef.current = null;
+    if (pts.length >= 2) {
+      callbacksRef.current.onCommitInkStroke(pts, stateRef.current.inkColor);
+    }
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (stateRef.current.brushDrawActive && stateRef.current.self.weaponId === 'hoa') return;
+    const worldPt = screenToWorld(e.clientX, e.clientY);
+    if (!worldPt) return;
+    const { x: wx, y: wy } = worldPt;
 
     const now = Date.now();
     const clickedEnt = stateRef.current.entities.find(
@@ -1044,9 +1429,19 @@ export const GameCanvas: React.FC<Props> = ({
   return (
     <canvas
       ref={canvasRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishStroke}
+      onPointerCancel={finishStroke}
       onClick={handleCanvasClick}
       onWheel={handleWheel}
-      style={{ display: 'block', width: '100%', height: '100%', cursor: 'crosshair', touchAction: 'none' }}
+      style={{
+        display: 'block',
+        width: '100%',
+        height: '100%',
+        cursor: brushDrawActive && self.weaponId === 'hoa' ? 'cell' : 'crosshair',
+        touchAction: 'none',
+      }}
     />
   );
 };

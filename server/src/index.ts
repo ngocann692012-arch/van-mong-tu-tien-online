@@ -27,11 +27,12 @@ app.get('/api/auth/status', (_req, res) => {
 });
 
 app.post('/api/auth/register', (req, res) => {
-  const { username, password, displayName, skinId } = req.body || {};
+  const { username, password, displayName, skinId, weaponId } = req.body || {};
   const uname = String(username || '').trim().toLowerCase();
   const pwd = String(password || '');
   const dname = String(displayName || username || '').trim().slice(0, 18);
   const validSkin = typeof skinId === 'string' && skinId ? skinId : 'male_thanhvan';
+  const validWeapon = typeof weaponId === 'string' && weaponId ? weaponId : 'kiem';
 
   if (uname.length < 3 || pwd.length < 4 || dname.length < 2) {
     res.status(400).json({ error: 'Tài khoản >= 3 ký tự, mật khẩu >= 4 ký tự, đạo hiệu >= 2 ký tự.' });
@@ -59,7 +60,7 @@ app.post('/api/auth/register', (req, res) => {
     now,
     now
   );
-  createStarterCharacter(id, dname, false, validSkin);
+  createStarterCharacter(id, dname, false, validSkin, validWeapon);
 
   const token = crypto.randomUUID();
   sessions.set(token, id);
@@ -83,10 +84,11 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 app.post('/api/auth/guest', (req, res) => {
-  const { displayName, preset, skinId } = req.body || {};
+  const { displayName, preset, skinId, weaponId } = req.body || {};
   const suffix = Math.floor(100 + Math.random() * 899);
   const dname = String(displayName || '').trim().slice(0, 18) || (preset === 'lampham' ? 'Lâm Phàm' : `Đạo Hữu ${suffix}`);
   const validSkin = typeof skinId === 'string' && skinId ? skinId : 'male_thanhvan';
+  const validWeapon = typeof weaponId === 'string' && weaponId ? weaponId : 'kiem';
   const id = crypto.randomUUID();
   const uname = `guest_${id.slice(0, 10)}`;
   const now = Date.now();
@@ -100,7 +102,7 @@ app.post('/api/auth/guest', (req, res) => {
     now,
     now
   );
-  createStarterCharacter(id, dname, preset === 'lampham', validSkin);
+  createStarterCharacter(id, dname, preset === 'lampham', validSkin, validWeapon);
 
   const token = crypto.randomUUID();
   sessions.set(token, id);

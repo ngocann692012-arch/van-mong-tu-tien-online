@@ -42,6 +42,7 @@ db.exec(`
     double_pill_until INTEGER NOT NULL DEFAULT 0,
     tu_linh_buff_until INTEGER NOT NULL DEFAULT 0,
     skin_id TEXT NOT NULL DEFAULT 'male_thanhvan',
+    weapon_id TEXT NOT NULL DEFAULT 'kiem',
     world_id TEXT NOT NULL DEFAULT 'sect',
     pvp_kills INTEGER NOT NULL DEFAULT 0,
     combat_power INTEGER NOT NULL DEFAULT 0,
@@ -86,6 +87,7 @@ for (const sql of [
   `ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'player';`,
   `ALTER TABLE accounts ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN skin_id TEXT NOT NULL DEFAULT 'male_thanhvan';`,
+  `ALTER TABLE characters ADD COLUMN weapon_id TEXT NOT NULL DEFAULT 'kiem';`,
   `ALTER TABLE characters ADD COLUMN world_id TEXT NOT NULL DEFAULT 'sect';`,
   `ALTER TABLE characters ADD COLUMN pvp_kills INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN combat_power INTEGER NOT NULL DEFAULT 0;`,
@@ -156,7 +158,13 @@ export function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(check, 'hex'));
 }
 
-export function createStarterCharacter(accountId: string, name: string, startAsDemoElder = false, skinId = 'male_thanhvan') {
+export function createStarterCharacter(
+  accountId: string,
+  name: string,
+  startAsDemoElder = false,
+  skinId = 'male_thanhvan',
+  weaponId = 'kiem'
+) {
   const now = Date.now();
   const realmId = startAsDemoElder ? 6 : 0;
   const tuVi = startAsDemoElder ? 1968 : 20;
@@ -180,8 +188,8 @@ export function createStarterCharacter(accountId: string, name: string, startAsD
     INSERT INTO characters (
       account_id, name, realm_id, tu_vi, hp, mp, spirit_stones, immortal_jade,
       x, y, inventory_json, gongfa_json, owned_pets_json, pet_id,
-      active_quest_id, quest_progress, sect_id, double_pill_until, tu_linh_buff_until, skin_id, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      active_quest_id, quest_progress, sect_id, double_pill_until, tu_linh_buff_until, skin_id, weapon_id, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     accountId,
     name,
@@ -203,6 +211,7 @@ export function createStarterCharacter(accountId: string, name: string, startAsD
     0,
     0,
     skinId,
+    weaponId,
     now
   );
 }

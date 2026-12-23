@@ -108,10 +108,38 @@ class CultivationAudio {
     this.tone(720, 540, 0.045, 'square', 0.035);
   }
 
-  basicSlash() {
+  basicSlash(weaponId = 'kiem') {
     this.unlockAndStartBgm();
-    this.noise(0.11, 2400, 1.4, 0.09, 0);
-    this.tone(920, 320, 0.1, 'sawtooth', 0.055, 0);
+    if (weaponId === 'dao') {
+      this.noise(0.16, 1200, 0.9, 0.13, 0);
+      this.tone(420, 140, 0.15, 'sawtooth', 0.08, 0);
+    } else if (weaponId === 'thuong') {
+      this.noise(0.09, 3200, 2.2, 0.1, 0);
+      this.tone(1180, 440, 0.1, 'triangle', 0.075, 0);
+    } else if (weaponId === 'phap') {
+      this.tone(680, 1240, 0.14, 'sine', 0.07, 0);
+      this.noise(0.14, 1500, 1.1, 0.07, 0.03);
+    } else if (weaponId === 'hoa') {
+      this.noise(0.12, 1800, 1.6, 0.06, 0);
+      this.tone(880, 1320, 0.12, 'triangle', 0.055, 0);
+    } else if (weaponId === 'cung') {
+      this.tone(520, 1450, 0.07, 'triangle', 0.075, 0);
+      this.noise(0.08, 3600, 2.5, 0.08, 0.02);
+    } else if (weaponId === 'quat') {
+      this.noise(0.15, 2100, 1.2, 0.08, 0);
+      this.tone(660, 880, 0.13, 'sine', 0.05, 0);
+    } else {
+      this.noise(0.11, 2400, 1.4, 0.09, 0);
+      this.tone(920, 320, 0.1, 'sawtooth', 0.055, 0);
+    }
+  }
+
+  inkBrush() {
+    this.unlockAndStartBgm();
+    this.noise(0.14, 1600, 1.5, 0.07, 0);
+    [587.33, 783.99, 1046.5].forEach((f, idx) => {
+      this.tone(f, f * 1.04, 0.16, 'triangle', 0.05, idx * 0.045);
+    });
   }
 
   loiphap() {
@@ -153,11 +181,43 @@ class CultivationAudio {
     this.noise(0.22, 1600, 1.2, 0.07, 0.03);
   }
 
-  skill(id?: 'hothe' | 'loiphap' | 'danhoi' | 'vankiem') {
-    if (id === 'loiphap') return this.loiphap();
-    if (id === 'vankiem') return this.vankiem();
-    if (id === 'hothe') return this.hothe();
-    if (id === 'danhoi') return this.danhoi();
+  skill(id?: string, weaponId = 'kiem') {
+    if (id === 'hothe' || id === 's1') {
+      this.hothe();
+      if (weaponId === 'phap' || weaponId === 'cung' || weaponId === 'kiem') this.noise(0.14, 2200, 1.4, 0.07, 0.04);
+      return;
+    }
+    if (id === 'loiphap' || id === 's2') {
+      if (weaponId === 'dao') {
+        this.noise(0.25, 750, 0.7, 0.16, 0);
+        this.tone(360, 95, 0.24, 'sawtooth', 0.1, 0);
+      } else if (weaponId === 'thuong') {
+        this.noise(0.18, 2800, 1.8, 0.12, 0);
+        this.tone(1320, 380, 0.22, 'sawtooth', 0.08, 0);
+      } else if (weaponId === 'cung') {
+        for (let i = 0; i < 3; i++) this.tone(860 + i * 220, 1480, 0.09, 'triangle', 0.065, i * 0.05);
+      } else if (weaponId === 'hoa') {
+        this.inkBrush();
+      } else if (weaponId === 'quat') {
+        this.noise(0.32, 1500, 0.9, 0.12, 0);
+        this.tone(520, 920, 0.25, 'sine', 0.07, 0);
+      } else {
+        this.loiphap();
+      }
+      return;
+    }
+    if (id === 'danhoi' || id === 's3') return this.danhoi();
+    if (id === 'vankiem' || id === 's4') {
+      if (weaponId === 'dao') {
+        for (let i = 0; i < 4; i++) this.noise(0.12, 950, 0.8, 0.12, i * 0.06);
+      } else if (weaponId === 'phap') {
+        this.noise(0.42, 650, 0.5, 0.18, 0);
+        this.tone(420, 75, 0.38, 'sawtooth', 0.1, 0);
+      } else {
+        this.vankiem();
+      }
+      return;
+    }
     this.tone(480, 820, 0.12, 'square', 0.05);
   }
 

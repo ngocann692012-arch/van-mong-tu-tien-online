@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PVP_ZONES, QUESTS, REALMS, SKILLS, SKINS, WORLD_HEIGHT, WORLD_WIDTH, ZONES, getZoneAtPoint } from '../../../shared/gameData';
+import { PVP_ZONES, QUESTS, REALMS, SKINS, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
 import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState } from '../../../shared/protocol';
 import { PixelIcon } from './PixelIcons';
 import { VirtualJoystick } from './VirtualJoystick';
@@ -26,11 +26,15 @@ interface Props {
   activeModal: ModalId;
   showJoystick: boolean;
   sfxEnabled: boolean;
+  brushDrawActive: boolean;
+  inkColor: string;
+  onToggleBrushDraw: () => void;
+  onChangeInkColor: (color: string) => void;
   onToggleSfxQuick: () => void;
   onJoystickMove: (dx: number, dy: number) => void;
   onOpenModal: (m: ModalId) => void;
   onBasicAttack: () => void;
-  onCastSkill: (skillId: 'hothe' | 'loiphap' | 'danhoi' | 'vankiem') => void;
+  onCastSkill: (skillId: SkillSlotId) => void;
   onToggleFly: () => void;
   onToggleAuto: () => void;
   onToggleMeditate: () => void;
@@ -50,6 +54,10 @@ export const HudOverlay: React.FC<Props> = ({
   activeModal,
   showJoystick,
   sfxEnabled,
+  brushDrawActive,
+  inkColor,
+  onToggleBrushDraw,
+  onChangeInkColor,
   onToggleSfxQuick,
   onJoystickMove,
   onOpenModal,
@@ -109,6 +117,7 @@ export const HudOverlay: React.FC<Props> = ({
   const isShortLandscape = vp.h <= 500 && vp.w > 540;
 
   const realm = REALMS[Math.min(REALMS.length - 1, self.realmId)];
+  const weaponDef = WEAPON_MAP[self.weaponId || 'kiem'] || WEAPON_MAP.kiem;
   const currentZone = getZoneAtPoint(self.x, self.y, self.worldId);
   const minimapZones = self.worldId === 'pvp' ? PVP_ZONES : ZONES;
   const activeQuest = QUESTS.find((q) => q.id === self.activeQuestId) || QUESTS[0];
@@ -237,7 +246,7 @@ export const HudOverlay: React.FC<Props> = ({
             </span>
             {!isCompactPortrait && (
               <span className="px-tag" style={{ color: realm.badgeColor, borderColor: realm.badgeColor, fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                {realm.name}
+                {weaponDef.name} · {realm.shortTag} {realm.roman}
               </span>
             )}
             <span
@@ -831,15 +840,15 @@ export const HudOverlay: React.FC<Props> = ({
         const atkSize = isMobile ? 74 : 88;
         const skSize = isMobile ? 52 : 62;
         const radius = isMobile ? 96 : 114;
-        // Fan 4 skills UPWARD and LEFT around the bottom-right Attack button!
-        const arcLayout: { id: 'loiphap' | 'vankiem' | 'hothe' | 'danhoi'; angleDeg: number }[] = [
-          { id: 'loiphap', angleDeg: 174 }, // Left of KIẾM KHÍ
-          { id: 'vankiem', angleDeg: 145 }, // Upper-left
-          { id: 'hothe', angleDeg: 116 },   // Upper-mid
-          { id: 'danhoi', angleDeg: 86 },   // Directly above KIẾM KHÍ
+        const arcLayout: { slot: SkillSlotId; icon: string; angleDeg: number }[] = [
+          { slot: 's2', icon: self.weaponId === 'hoa' ? 'brush' : 'loiphap', angleDeg: 174 },
+          { slot: 's4', icon: self.weaponId === 'hoa' ? 'brush' : 'vankiem', angleDeg: 145 },
+          { slot: 's1', icon: 'hothe', angleDeg: 116 },
+          { slot: 's3', icon: 'danhoi', angleDeg: 86 },
         ];
-        const clusterW = radius + skSize + 24;
-        const clusterH = Math.round(atkSize / 2 + radius + skSize / 2 + 34);
+        const clusterW = radius + skSize + 36;
+        const clusterH = Math.round(atkSize / 2 + radius + skSize / 2 + (self.weaponId === 'hoa' ? 68 : 34));
+        const inkPalette = ['#141824', '#ff4d6d', '#ffe28a', '#4de8c2', '#c37dff'];
 
         return (
           <div
@@ -852,11 +861,62 @@ export const HudOverlay: React.FC<Props> = ({
               pointerEvents: 'none',
             }}
           >
-            {/* Compact NGỰ KIẾM & TỰ TU toggles neatly tucked above-left of the arc */}
+            {/* Hoạ Sect: Freehand Brush Mode + Ink Color Palette! */}
+            {self.weaponId === 'hoa' && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  pointerEvents: 'auto',
+                  background: 'rgba(10, 14, 26, 0.9)',
+                  border: `2px solid ${brushDrawActive ? '#4de8c2' : '#354166'}`,
+                  padding: '3px 6px',
+                }}
+              >
+                <button
+                  className={`px-btn ${brushDrawActive ? 'px-btn-jade' : 'px-btn-gold'}`}
+                  onClick={() => {
+                    sfx.click();
+                    onToggleBrushDraw();
+                  }}
+                  title="Bật chế độ vẽ tự do trên bản đồ (Phím B)"
+                  style={{ padding: isMobile ? '3px 7px' : '4px 9px', fontSize: isMobile ? 10 : 11, gap: 4 }}
+                >
+                  <PixelIcon name="brush" size={13} />
+                  <span>{brushDrawActive ? 'VẼ: BẬT' : 'BÚT VẼ'}</span>
+                </button>
+                {inkPalette.map((col) => (
+                  <button
+                    key={col}
+                    type="button"
+                    onClick={() => {
+                      sfx.click();
+                      onChangeInkColor(col);
+                      if (!brushDrawActive) onToggleBrushDraw();
+                    }}
+                    title="Chọn màu mực"
+                    style={{
+                      width: isMobile ? 16 : 18,
+                      height: isMobile ? 16 : 18,
+                      background: col,
+                      border: inkColor === col ? '2px solid #fff' : '2px solid #4a5880',
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Compact NGỰ KIẾM & TỰ TU toggles */}
             <div
               style={{
                 position: 'absolute',
-                top: 0,
+                top: self.weaponId === 'hoa' ? 34 : 0,
                 right: 0,
                 display: 'flex',
                 gap: 6,
@@ -889,15 +949,14 @@ export const HudOverlay: React.FC<Props> = ({
               </button>
             </div>
 
-            {/* 4 Fanned Skill Buttons with live cooldown sweep */}
-            {arcLayout.map(({ id, angleDeg }) => {
-              const sk = SKILLS.find((s) => s.id === id)!;
-              const readyAt = self.cooldowns[sk.id] || 0;
+            {/* 4 Fanned Weapon-Specific Skill Buttons */}
+            {arcLayout.map(({ slot, icon, angleDeg }) => {
+              const sk = weaponDef.skills.find((s) => s.slot === slot)!;
+              const readyAt = self.cooldowns[sk.slot] || 0;
               const leftMs = Math.max(0, readyAt - nowTick);
               const cdSec = Math.ceil(leftMs / 1000);
               const cdRatio = Math.min(1, leftMs / sk.cooldownMs);
               const rad = (angleDeg * Math.PI) / 180;
-              // right increases LEFTWARD, bottom increases UPWARD (+ sin!)
               const cx = atkSize / 2 - Math.cos(rad) * radius;
               const cy = atkSize / 2 + Math.sin(rad) * radius;
 
@@ -907,9 +966,9 @@ export const HudOverlay: React.FC<Props> = ({
                   className="px-btn skill-arc-btn"
                   onPointerDown={(e) => {
                     e.stopPropagation();
-                    onCastSkill(sk.id);
+                    onCastSkill(sk.slot);
                   }}
-                  title={`${sk.name} (${sk.hotkey}) - ${sk.mpCost} LL`}
+                  title={`${sk.name} (${sk.hotkey}) - ${sk.mpCost} LL: ${sk.description}`}
                   style={{
                     position: 'absolute',
                     right: Math.round(cx - skSize / 2),
@@ -923,7 +982,7 @@ export const HudOverlay: React.FC<Props> = ({
                     pointerEvents: 'auto',
                   }}
                 >
-                  <PixelIcon name={sk.id} size={isMobile ? 20 : 24} />
+                  <PixelIcon name={icon} size={isMobile ? 20 : 24} />
                   <span style={{ fontSize: isMobile ? 9 : 11 }}>{sk.name}</span>
                   {!isMobile && (
                     <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#9aa8c7' }}>{sk.hotkey}</span>
@@ -938,7 +997,7 @@ export const HudOverlay: React.FC<Props> = ({
               );
             })}
 
-            {/* Big Primary Spam Attack Button (Tap OR Hold to spam Kiếm Khí!) */}
+            {/* Big Primary Spam Attack Button (Unique Weapon Basic Attack!) */}
             <button
               className="px-btn px-btn-gold skill-arc-btn"
               onPointerDown={(e) => {
@@ -948,7 +1007,7 @@ export const HudOverlay: React.FC<Props> = ({
                 if (holdAttackRef.current) window.clearInterval(holdAttackRef.current);
                 holdAttackRef.current = window.setInterval(() => {
                   onBasicAttack();
-                }, 340);
+                }, Math.max(260, weaponDef.basicAttack.cooldownMs));
               }}
               onPointerUp={() => {
                 if (holdAttackRef.current) {
@@ -962,7 +1021,7 @@ export const HudOverlay: React.FC<Props> = ({
                   holdAttackRef.current = null;
                 }
               }}
-              title="Bấm hoặc giữ để spam Kiếm Khí liên tục (Phím J / F)"
+              title={`${weaponDef.basicAttack.name}: ${weaponDef.basicAttack.desc} (Phím J / F)`}
               style={{
                 position: 'absolute',
                 right: 0,
@@ -971,13 +1030,13 @@ export const HudOverlay: React.FC<Props> = ({
                 height: atkSize,
                 flexDirection: 'column',
                 gap: 3,
-                borderColor: '#72ffe0',
+                borderColor: weaponDef.accent,
                 borderWidth: 3,
                 pointerEvents: 'auto',
               }}
             >
-              <PixelIcon name="kiemkhi" size={isMobile ? 28 : 34} />
-              <span style={{ fontSize: isMobile ? 11 : 13, fontWeight: 700, color: '#1a1204' }}>KIẾM KHÍ</span>
+              <PixelIcon name={`weapon_${weaponDef.id}`} size={isMobile ? 28 : 34} />
+              <span style={{ fontSize: isMobile ? 10 : 12, fontWeight: 700, color: '#1a1204' }}>{weaponDef.basicAttack.name}</span>
             </button>
           </div>
         );

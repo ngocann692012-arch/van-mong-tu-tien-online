@@ -8,11 +8,14 @@ import {
   QUESTS,
   REALMS,
   SKINS,
+  WEAPONS,
+  WEAPON_MAP,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   ZONES,
   getZoneAtPoint,
 } from '../../../shared/gameData';
+import { PixelIcon } from './PixelIcons';
 import type {
   AdminPlayerSummary,
   ClientMessage,
@@ -211,6 +214,40 @@ export const GameModals: React.FC<Props> = ({
                   >
                     Tới Bát Quái Trận (x1.8)
                   </button>
+                </div>
+              </div>
+
+              <div className="px-box px-box-indigo" style={{ padding: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451' }}>
+                    Môn Phái & Vũ Khí Tu Luyện ({(WEAPON_MAP[self.weaponId || 'kiem'] || WEAPONS[0]).sectName})
+                  </div>
+                  <span className="px-tag" style={{ color: (WEAPON_MAP[self.weaponId || 'kiem'] || WEAPONS[0]).accent }}>
+                    {(WEAPON_MAP[self.weaponId || 'kiem'] || WEAPONS[0]).mechanicTitle}
+                  </span>
+                </div>
+                <div style={{ fontSize: 11, color: '#c7d3f0', marginBottom: 8 }}>
+                  {(WEAPON_MAP[self.weaponId || 'kiem'] || WEAPONS[0]).mechanicDesc}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 6 }}>
+                  {WEAPONS.map((w) => {
+                    const active = self.weaponId === w.id;
+                    return (
+                      <button
+                        key={w.id}
+                        className={`px-btn ${active ? 'px-btn-gold' : ''}`}
+                        onClick={() => {
+                          sfx.basicSlash(w.id);
+                          onSend({ type: 'change_weapon', weaponId: w.id });
+                        }}
+                        style={{ flexDirection: 'column', padding: '6px 4px', gap: 3, borderColor: active ? '#ffe28a' : w.color }}
+                      >
+                        <PixelIcon name={`weapon_${w.id}`} size={22} />
+                        <span style={{ fontSize: 12, fontWeight: 700 }}>{w.name}</span>
+                        <span style={{ fontSize: 9, opacity: 0.85 }}>{w.title}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -623,8 +660,11 @@ export const GameModals: React.FC<Props> = ({
                   >
                     <span style={{ fontSize: 16, fontWeight: 700, color: rankColor, width: 28 }}>#{idx + 1}</span>
                     <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 700, fontSize: 14, color: '#fff' }}>{row.name}</span>
+                        <span className="px-tag" style={{ color: (WEAPON_MAP[row.weaponId || 'kiem'] || WEAPONS[0]).accent, borderColor: (WEAPON_MAP[row.weaponId || 'kiem'] || WEAPONS[0]).color }}>
+                          {(WEAPON_MAP[row.weaponId || 'kiem'] || WEAPONS[0]).name}
+                        </span>
                         <span className="px-tag" style={{ color: rDef.badgeColor, borderColor: rDef.badgeColor }}>
                           {rDef.name}
                         </span>

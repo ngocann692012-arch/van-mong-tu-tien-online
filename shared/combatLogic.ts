@@ -1,0 +1,633 @@
+import {
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+  type WeaponId,
+  type WorldId,
+  clampToNearestWalkable,
+  getWeaponDef,
+  getWeaponSkill,
+  isPointWalkable,
+} from './gameData.js';
+import type { FacingDir, FloatingTextEvent, VfxEvent } from './protocol.js';
+
+export interface CombatActor {
+  id: string;
+  name: string;
+  weaponId: WeaponId;
+  worldId: WorldId;
+  x: number;
+  y: number;
+  facing: FacingDir;
+  flying: boolean;
+  godMode: boolean;
+  mp: number;
+  maxMp: number;
+  hp: number;
+  maxHp: number;
+  atk: number;
+  sectId: string | null;
+  shieldUntil: number;
+  cooldowns: Record<string, number>;
+  comboCount?: number;
+}
+
+export interface CombatTarget {
+  id: string;
+  worldId: WorldId;
+  x: number;
+  y: number;
+  godMode?: boolean;
+  sectId?: string | null;
+}
+
+export interface CombatCallbacks {
+  damagePlayer: (targetId: string, amount: number, isCrit: boolean) => void;
+  damageEntity: (entityId: string, amount: number, isCrit: boolean) => void;
+  healSelf: (hpDelta: number, mpDelta: number) => void;
+  healAlly: (targetId: string, hpDelta: number) => void;
+  moveActor: (targetId: string, nx: number, ny: number) => void;
+  setShieldUntil: (until: number) => void;
+  setCastAnimUntil: (until: number) => void;
+  spendMp: (amount: number) => void;
+  pushVfx: (v: VfxEvent) => void;
+  pushText: (t: FloatingTextEvent) => void;
+  toast: (text: string, tone?: 'info' | 'gold' | 'error') => void;
+}
+
+export function facingToAngle(facing: FacingDir): number {
+  if (facing === 'right') return 0;
+  if (facing === 'left') return Math.PI;
+  if (facing === 'up') return -Math.PI / 2;
+  return Math.PI / 2;
+}
+
+function normAngleDiff(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.abs(d);
+}
+
+function pointToSegDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function stepPosition(x: number, y: number, dx: number, dy: number, flying: boolean, worldId: WorldId): { x: number; y: number } {
+  const nx = Math.max(60, Math.min(WORLD_WIDTH - 60, x + dx));
+  const ny = Math.max(60, Math.min(WORLD_HEIGHT - 60, y + dy));
+  if (flying || isPointWalkable(nx, ny, worldId)) return { x: nx, y: ny };
+  return clampToNearestWalkable(nx, ny, worldId);
+}
+
+function resolveAimAngle(p: CombatActor, aimAngle: number | undefined, enemies: CombatTarget[], entities: CombatTarget[], maxRange: number): number {
+  if (typeof aimAngle === 'number' && Number.isFinite(aimAngle)) return aimAngle;
+  let bestD = maxRange * maxRange;
+  let bestAng: number | null = null;
+  if (p.worldId === 'pvp') {
+    for (const op of enemies) {
+      if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+      const d = (op.x - p.x) ** 2 + (op.y - p.y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        bestAng = Math.atan2(op.y - p.y, op.x - p.x);
+      }
+    }
+  }
+  if (bestAng !== null) return bestAng;
+  for (const e of entities) {
+    if (e.worldId !== p.worldId) continue;
+    const d = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      bestAng = Math.atan2(e.y - p.y, e.x - p.x);
+    }
+  }
+  return bestAng ?? facingToAngle(p.facing);
+}
+
+function findNearestTarget(
+  px: number,
+  py: number,
+  selfId: string,
+  worldId: WorldId,
+  enemies: CombatTarget[],
+  entities: CombatTarget[],
+  maxRange: number
+): { kind: 'player' | 'entity'; target: CombatTarget } | null {
+  let bestD = maxRange * maxRange;
+  let bestP: CombatTarget | null = null;
+  if (worldId === 'pvp') {
+    for (const op of enemies) {
+      if (op.id === selfId || op.worldId !== 'pvp' || op.godMode) continue;
+      const d = (op.x - px) ** 2 + (op.y - py) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        bestP = op;
+      }
+    }
+  }
+  if (bestP) return { kind: 'player', target: bestP };
+  let bestE: CombatTarget | null = null;
+  for (const e of entities) {
+    if (e.worldId !== worldId) continue;
+    const d = (e.x - px) ** 2 + (e.y - py) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      bestE = e;
+    }
+  }
+  return bestE ? { kind: 'entity', target: bestE } : null;
+}
+
+export function executeBasicAttack(
+  p: CombatActor,
+  enemies: CombatTarget[],
+  entities: CombatTarget[],
+  cb: CombatCallbacks,
+  aimAngleInput?: number,
+  now = Date.now()
+): boolean {
+  const weapon = getWeaponDef(p.weaponId);
+  const b = weapon.basicAttack;
+  if ((p.cooldowns['basic'] || 0) > now) return false;
+  p.cooldowns['basic'] = now + (p.godMode ? Math.min(180, b.cooldownMs) : b.cooldownMs);
+  cb.setCastAnimUntil(now + 260);
+
+  const ang = resolveAimAngle(p, aimAngleInput, enemies, entities, b.range);
+  const nearest = findNearestTarget(p.x, p.y, p.id, p.worldId, enemies, entities, b.range);
+  let totalDealt = 0;
+
+  // 1. KIẾM: Ranged single + 3rd-hit Sword Intent guaranteed crit
+  if (weapon.id === 'kiem') {
+    p.comboCount = ((p.comboCount || 0) + 1) % (b.comboEvery || 3);
+    const comboCrit = p.comboCount === 0;
+    const isCrit = comboCrit || Math.random() < b.critChance;
+    const dmg = Math.round(p.atk * b.damageMult * (isCrit ? (comboCrit ? 1.9 : b.critMult) : 1));
+    const tx = nearest ? nearest.target.x : p.x + Math.cos(ang) * 140;
+    const ty = nearest ? nearest.target.y : p.y + Math.sin(ang) * 140;
+    cb.pushVfx({ id: crypto.randomUUID(), kind: 'kiemkhi', x: p.x, y: p.y, tx, ty, color: comboCrit ? '#ffe875' : weapon.accent });
+    if (nearest) {
+      if (nearest.kind === 'player') cb.damagePlayer(nearest.target.id, dmg, isCrit);
+      else cb.damageEntity(nearest.target.id, dmg, isCrit);
+      if (comboCrit) {
+        cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 42, text: 'Kiếm Ý!', color: '#72ffe0', kind: 'crit' });
+      }
+    }
+    return true;
+  }
+
+  // 2. ĐAO: Wide 150deg Cone Cleave + Lifesteal
+  if (weapon.id === 'dao') {
+    const halfCone = (((b.coneDeg || 150) / 2) * Math.PI) / 180;
+    cb.pushVfx({ id: crypto.randomUUID(), kind: 'dao_cleave', x: p.x, y: p.y, angle: ang, radius: b.range, color: weapon.color });
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      const dist = Math.hypot(e.x - p.x, e.y - p.y);
+      if (dist <= b.range && (dist < 42 || normAngleDiff(Math.atan2(e.y - p.y, e.x - p.x), ang) <= halfCone)) {
+        const isCrit = Math.random() < b.critChance;
+        const dmg = Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1));
+        cb.damageEntity(e.id, dmg, isCrit);
+        totalDealt += dmg;
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        const dist = Math.hypot(op.x - p.x, op.y - p.y);
+        if (dist <= b.range && (dist < 42 || normAngleDiff(Math.atan2(op.y - p.y, op.x - p.x), ang) <= halfCone)) {
+          const isCrit = Math.random() < b.critChance;
+          const dmg = Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1));
+          cb.damagePlayer(op.id, dmg, isCrit);
+          totalDealt += dmg;
+        }
+      }
+    }
+    if (totalDealt > 0 && b.lifestealPct) {
+      const heal = Math.max(8, Math.round(totalDealt * b.lifestealPct));
+      cb.healSelf(heal, 0);
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 34, text: `+${heal} KH`, color: '#ff8ea1', kind: 'heal' });
+    }
+    return true;
+  }
+
+  // 3. THƯƠNG: Forward Dash + Piercing Line Thrust
+  if (weapon.id === 'thuong') {
+    const startX = p.x;
+    const startY = p.y;
+    const endX = startX + Math.cos(ang) * b.range;
+    const endY = startY + Math.sin(ang) * b.range;
+    if (b.dashPx) {
+      const moved = stepPosition(p.x, p.y, Math.cos(ang) * b.dashPx, Math.sin(ang) * b.dashPx, p.flying, p.worldId);
+      cb.moveActor(p.id, moved.x, moved.y);
+    }
+    cb.pushVfx({ id: crypto.randomUUID(), kind: 'thuong_thrust', x: startX, y: startY, tx: endX, ty: endY, angle: ang, color: weapon.color });
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      if (pointToSegDist(e.x, e.y, startX, startY, endX, endY) <= 68) {
+        const isCrit = Math.random() < b.critChance;
+        cb.damageEntity(e.id, Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1)), isCrit);
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        if (pointToSegDist(op.x, op.y, startX, startY, endX, endY) <= 68) {
+          const isCrit = Math.random() < b.critChance;
+          cb.damagePlayer(op.id, Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1)), isCrit);
+          if (b.knockbackPx) {
+            const kb = stepPosition(op.x, op.y, Math.cos(ang) * b.knockbackPx, Math.sin(ang) * b.knockbackPx, false, op.worldId);
+            cb.moveActor(op.id, kb.x, kb.y);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  // 4 & 5. PHÁP / HOẠ: Ranged Projectile with Splash AoE at impact!
+  if (weapon.id === 'phap' || weapon.id === 'hoa') {
+    const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 210;
+    const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 210;
+    const splashR = b.aoeRadius || 95;
+    cb.pushVfx({ id: crypto.randomUUID(), kind: b.vfx, x: p.x, y: p.y, tx: impactX, ty: impactY, radius: splashR, color: weapon.color });
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      if (Math.hypot(e.x - impactX, e.y - impactY) <= splashR) {
+        const isCrit = Math.random() < b.critChance;
+        cb.damageEntity(e.id, Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1)), isCrit);
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        if (Math.hypot(op.x - impactX, op.y - impactY) <= splashR) {
+          const isCrit = Math.random() < b.critChance;
+          cb.damagePlayer(op.id, Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1)), isCrit);
+        }
+      }
+    }
+    return true;
+  }
+
+  // 6. CUNG: Long-range 500px high-crit arrow
+  if (weapon.id === 'cung') {
+    const tx = nearest ? nearest.target.x : p.x + Math.cos(ang) * 290;
+    const ty = nearest ? nearest.target.y : p.y + Math.sin(ang) * 290;
+    cb.pushVfx({ id: crypto.randomUUID(), kind: 'cung_arrow', x: p.x, y: p.y, tx, ty, angle: Math.atan2(ty - p.y, tx - p.x), color: weapon.color });
+    if (nearest) {
+      const isCrit = Math.random() < b.critChance;
+      const dmg = Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1));
+      if (nearest.kind === 'player') cb.damagePlayer(nearest.target.id, dmg, isCrit);
+      else cb.damageEntity(nearest.target.id, dmg, isCrit);
+    }
+    return true;
+  }
+
+  // 7. QUẠT: Boomerang Wind Blade with knockback on hit
+  const tx = nearest ? nearest.target.x : p.x + Math.cos(ang) * 220;
+  const ty = nearest ? nearest.target.y : p.y + Math.sin(ang) * 220;
+  const windAng = Math.atan2(ty - p.y, tx - p.x);
+  cb.pushVfx({ id: crypto.randomUUID(), kind: 'quat_wind', x: p.x, y: p.y, tx, ty, angle: windAng, color: weapon.color });
+  for (const e of entities) {
+    if (e.worldId !== p.worldId) continue;
+    if (pointToSegDist(e.x, e.y, p.x, p.y, tx, ty) <= 58) {
+      const isCrit = Math.random() < b.critChance;
+      cb.damageEntity(e.id, Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1)), isCrit);
+    }
+  }
+  if (p.worldId === 'pvp') {
+    for (const op of enemies) {
+      if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+      if (pointToSegDist(op.x, op.y, p.x, p.y, tx, ty) <= 58) {
+        const isCrit = Math.random() < b.critChance;
+        cb.damagePlayer(op.id, Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1)), isCrit);
+        if (b.knockbackPx) {
+          const kb = stepPosition(op.x, op.y, Math.cos(windAng) * b.knockbackPx, Math.sin(windAng) * b.knockbackPx, false, op.worldId);
+          cb.moveActor(op.id, kb.x, kb.y);
+        }
+      }
+    }
+  }
+  return true;
+}
+
+export function executeWeaponSkill(
+  p: CombatActor,
+  slotOrLegacy: string,
+  enemies: CombatTarget[],
+  entities: CombatTarget[],
+  allies: CombatTarget[],
+  cb: CombatCallbacks,
+  targetX?: number,
+  targetY?: number,
+  aimAngleInput?: number,
+  now = Date.now()
+): boolean {
+  const skill = getWeaponSkill(p.weaponId, slotOrLegacy);
+  const cdKey = skill.slot;
+  if ((p.cooldowns[cdKey] || 0) > now && !p.godMode) return false;
+  if (p.mp < skill.mpCost && !p.godMode) {
+    cb.toast('Linh Lực không đủ!', 'error');
+    return false;
+  }
+
+  if (!p.godMode) cb.spendMp(skill.mpCost);
+  p.cooldowns[cdKey] = p.godMode ? now + 550 : now + skill.cooldownMs;
+  cb.setCastAnimUntil(now + 450);
+
+  const dmgBase = Math.round(p.atk * skill.damageMult);
+  const aimAng = resolveAimAngle(p, aimAngleInput, enemies, entities, Math.max(240, skill.range));
+
+  if (skill.behavior === 'shield' || skill.behavior === 'dash_shield' || skill.behavior === 'backstep_shield') {
+    cb.setShieldUntil(now + 6000);
+    if (skill.dashPx) {
+      const moveAng = skill.behavior === 'backstep_shield' ? aimAng + Math.PI : aimAng;
+      const moved = stepPosition(p.x, p.y, Math.cos(moveAng) * skill.dashPx, Math.sin(moveAng) * skill.dashPx, p.flying, p.worldId);
+      cb.moveActor(p.id, moved.x, moved.y);
+    }
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: p.x, y: p.y, color: skill.color });
+    cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 38, text: `${skill.name}!`, color: skill.color, kind: 'heal' });
+
+    if (skill.damageMult > 0) {
+      const near = findNearestTarget(p.x, p.y, p.id, p.worldId, enemies, entities, skill.range || 240);
+      if (near) {
+        if (near.kind === 'player') cb.damagePlayer(near.target.id, dmgBase, false);
+        else cb.damageEntity(near.target.id, dmgBase, false);
+      }
+    }
+    if (skill.knockbackPx && p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        const dist = Math.hypot(op.x - p.x, op.y - p.y);
+        if (dist <= (skill.range || 220)) {
+          const ka = Math.atan2(op.y - p.y, op.x - p.x);
+          const kb = stepPosition(op.x, op.y, Math.cos(ka) * skill.knockbackPx, Math.sin(ka) * skill.knockbackPx, false, op.worldId);
+          cb.moveActor(op.id, kb.x, kb.y);
+        }
+      }
+    }
+    return true;
+  }
+
+  if (skill.behavior === 'heal' || skill.behavior === 'heal_mp' || skill.behavior === 'heal_ally') {
+    const hpPct = skill.behavior === 'heal_mp' ? 0.28 : skill.behavior === 'heal_ally' ? 0.38 : 0.35;
+    const mpPct = skill.behavior === 'heal_mp' ? 0.48 : 0.28;
+    const healHp = Math.round(p.maxHp * hpPct);
+    const healMp = Math.round(p.maxMp * mpPct);
+    cb.healSelf(healHp, healMp);
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: p.x, y: p.y, color: skill.color });
+    cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 38, text: `+${healHp} KH`, color: '#58e396', kind: 'heal' });
+
+    if (skill.behavior === 'heal_ally') {
+      const r = skill.aoeRadius || 360;
+      for (const al of allies) {
+        if (al.id === p.id || al.worldId !== p.worldId) continue;
+        if (p.worldId === 'pvp' && (!p.sectId || al.sectId !== p.sectId)) continue;
+        if (Math.hypot(al.x - p.x, al.y - p.y) <= r) {
+          const allyHeal = Math.max(40, Math.round(p.maxHp * 0.2));
+          cb.healAlly(al.id, allyHeal);
+        }
+      }
+    }
+    return true;
+  }
+
+  if (skill.behavior === 'single_burst') {
+    const near = findNearestTarget(targetX ?? p.x, targetY ?? p.y, p.id, p.worldId, enemies, entities, skill.range);
+    const vx = near ? near.target.x : (targetX ?? p.x + Math.cos(aimAng) * 140);
+    const vy = near ? near.target.y : (targetY ?? p.y + Math.sin(aimAng) * 140);
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: vx, y: vy, tx: p.x, ty: p.y, color: skill.color });
+    const isCrit = Math.random() < 0.42;
+    const dmg = isCrit ? Math.round(dmgBase * 1.65) : dmgBase;
+    if (near) {
+      if (near.kind === 'player') cb.damagePlayer(near.target.id, dmg, isCrit);
+      else cb.damageEntity(near.target.id, dmg, isCrit);
+    }
+    return true;
+  }
+
+  if (skill.behavior === 'line_pierce') {
+    const sx = p.x;
+    const sy = p.y;
+    const ex = sx + Math.cos(aimAng) * skill.range;
+    const ey = sy + Math.sin(aimAng) * skill.range;
+    if (skill.dashPx) {
+      const moved = stepPosition(p.x, p.y, Math.cos(aimAng) * skill.dashPx, Math.sin(aimAng) * skill.dashPx, p.flying, p.worldId);
+      cb.moveActor(p.id, moved.x, moved.y);
+    }
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: sx, y: sy, tx: ex, ty: ey, angle: aimAng, color: skill.color });
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      if (pointToSegDist(e.x, e.y, sx, sy, ex, ey) <= 82) {
+        cb.damageEntity(e.id, dmgBase, true);
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        if (pointToSegDist(op.x, op.y, sx, sy, ex, ey) <= 82) {
+          cb.damagePlayer(op.id, dmgBase, true);
+          if (skill.knockbackPx) {
+            const kb = stepPosition(op.x, op.y, Math.cos(aimAng) * skill.knockbackPx, Math.sin(aimAng) * skill.knockbackPx, false, op.worldId);
+            cb.moveActor(op.id, kb.x, kb.y);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  if (skill.behavior === 'arrow_fan') {
+    for (const offset of [-0.22, 0, 0.22]) {
+      const a = aimAng + offset;
+      cb.pushVfx({
+        id: crypto.randomUUID(),
+        kind: 'cung_arrow',
+        x: p.x,
+        y: p.y,
+        tx: p.x + Math.cos(a) * skill.range,
+        ty: p.y + Math.sin(a) * skill.range,
+        angle: a,
+        color: skill.color,
+      });
+    }
+    const perArrow = Math.round(dmgBase * 0.45);
+    const hitArrow = (tx: number, ty: number) => {
+      let hits = 0;
+      for (const offset of [-0.22, 0, 0.22]) {
+        const a = aimAng + offset;
+        const ex = p.x + Math.cos(a) * skill.range;
+        const ey = p.y + Math.sin(a) * skill.range;
+        if (pointToSegDist(tx, ty, p.x, p.y, ex, ey) <= 58) hits++;
+      }
+      return hits;
+    };
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      const h = hitArrow(e.x, e.y);
+      if (h > 0) cb.damageEntity(e.id, perArrow * h, h >= 2);
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        const h = hitArrow(op.x, op.y);
+        if (h > 0) cb.damagePlayer(op.id, perArrow * h, h >= 2);
+      }
+    }
+    return true;
+  }
+
+  if (skill.behavior === 'cone_multi') {
+    if (skill.dashPx) {
+      const moved = stepPosition(p.x, p.y, Math.cos(aimAng) * skill.dashPx, Math.sin(aimAng) * skill.dashPx, p.flying, p.worldId);
+      cb.moveActor(p.id, moved.x, moved.y);
+    }
+    const radius = skill.aoeRadius || skill.range;
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: p.x, y: p.y, angle: aimAng, radius, color: skill.color });
+    const halfCone = (140 / 2) * (Math.PI / 180);
+    let totalDealt = 0;
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      const dist = Math.hypot(e.x - p.x, e.y - p.y);
+      if (dist <= radius && (dist < 60 || normAngleDiff(Math.atan2(e.y - p.y, e.x - p.x), aimAng) <= halfCone)) {
+        cb.damageEntity(e.id, dmgBase, true);
+        totalDealt += dmgBase;
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        const dist = Math.hypot(op.x - p.x, op.y - p.y);
+        if (dist <= radius && (dist < 60 || normAngleDiff(Math.atan2(op.y - p.y, op.x - p.x), aimAng) <= halfCone)) {
+          cb.damagePlayer(op.id, dmgBase, true);
+          totalDealt += dmgBase;
+        }
+      }
+    }
+    if (totalDealt > 0 && skill.lifestealPct) {
+      const heal = Math.max(12, Math.round(totalDealt * skill.lifestealPct));
+      cb.healSelf(heal, 0);
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 40, text: `+${heal} KH`, color: '#ff8ea1', kind: 'heal' });
+    }
+    return true;
+  }
+
+  if (skill.behavior === 'aoe_targeted') {
+    const near = findNearestTarget(targetX ?? p.x, targetY ?? p.y, p.id, p.worldId, enemies, entities, skill.range);
+    const cx = near ? near.target.x : (targetX ?? p.x + Math.cos(aimAng) * Math.min(260, skill.range));
+    const cy = near ? near.target.y : (targetY ?? p.y + Math.sin(aimAng) * Math.min(260, skill.range));
+    const r = skill.aoeRadius || 180;
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: cx, y: cy, tx: p.x, ty: p.y, radius: r, color: skill.color });
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      if (Math.hypot(e.x - cx, e.y - cy) <= r) {
+        cb.damageEntity(e.id, dmgBase, true);
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        if (Math.hypot(op.x - cx, op.y - cy) <= r) {
+          cb.damagePlayer(op.id, dmgBase, true);
+          if (skill.knockbackPx) {
+            const ka = Math.atan2(op.y - cy, op.x - cx);
+            const kb = stepPosition(op.x, op.y, Math.cos(ka) * skill.knockbackPx, Math.sin(ka) * skill.knockbackPx, false, op.worldId);
+            cb.moveActor(op.id, kb.x, kb.y);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  // Default: aoe_self (Vạn Kiếm, Loạn Vũ, Giang Sơn, Cuồng Bão)
+  const r = skill.aoeRadius || 380;
+  cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: p.x, y: p.y, radius: r, color: skill.color });
+  let totalDealt = 0;
+  for (const e of entities) {
+    if (e.worldId !== p.worldId) continue;
+    if (Math.hypot(e.x - p.x, e.y - p.y) <= r) {
+      cb.damageEntity(e.id, dmgBase, true);
+      totalDealt += dmgBase;
+    }
+  }
+  if (p.worldId === 'pvp') {
+    for (const op of enemies) {
+      if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+      if (Math.hypot(op.x - p.x, op.y - p.y) <= r) {
+        cb.damagePlayer(op.id, dmgBase, true);
+        totalDealt += dmgBase;
+        if (skill.knockbackPx) {
+          const ka = Math.atan2(op.y - p.y, op.x - p.x);
+          const kb = stepPosition(op.x, op.y, Math.cos(ka) * skill.knockbackPx, Math.sin(ka) * skill.knockbackPx, false, op.worldId);
+          cb.moveActor(op.id, kb.x, kb.y);
+        }
+      }
+    }
+  }
+  if (totalDealt > 0 && skill.lifestealPct) {
+    const heal = Math.max(15, Math.round(totalDealt * skill.lifestealPct));
+    cb.healSelf(heal, 0);
+    cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 42, text: `+${heal} KH`, color: '#ff8ea1', kind: 'heal' });
+  }
+  return true;
+}
+
+export function executeInkStrokeAttack(
+  p: CombatActor,
+  points: { x: number; y: number }[],
+  color: string,
+  enemies: CombatTarget[],
+  entities: CombatTarget[],
+  cb: CombatCallbacks,
+  now = Date.now()
+): boolean {
+  if (p.weaponId !== 'hoa' || points.length < 4) return false;
+  if ((p.cooldowns['ink_attack'] || 0) > now && !p.godMode) return false;
+
+  p.cooldowns['ink_attack'] = p.godMode ? now + 500 : now + 1800;
+  cb.setCastAnimUntil(now + 400);
+
+  const hitRadius = 85;
+  const dmg = Math.round(p.atk * 1.75);
+  let hitCount = 0;
+
+  const isNearStroke = (tx: number, ty: number) => {
+    for (let i = 0; i < points.length - 1; i++) {
+      if (pointToSegDist(tx, ty, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y) <= hitRadius) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (const e of entities) {
+    if (e.worldId !== p.worldId) continue;
+    if (isNearStroke(e.x, e.y)) {
+      cb.damageEntity(e.id, dmg, true);
+      cb.pushVfx({ id: crypto.randomUUID(), kind: 'hoa_splash', x: e.x, y: e.y, tx: e.x, ty: e.y, radius: 75, color });
+      hitCount++;
+    }
+  }
+  if (p.worldId === 'pvp') {
+    for (const op of enemies) {
+      if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+      if (isNearStroke(op.x, op.y)) {
+        cb.damagePlayer(op.id, dmg, true);
+        cb.pushVfx({ id: crypto.randomUUID(), kind: 'hoa_splash', x: op.x, y: op.y, tx: op.x, ty: op.y, radius: 75, color });
+        hitCount++;
+      }
+    }
+  }
+
+  if (hitCount > 0) {
+    const mid = points[Math.floor(points.length / 2)];
+    cb.pushText({ id: crypto.randomUUID(), x: mid.x, y: mid.y - 30, text: 'Thần Bút Hóa Thực!', color: '#ffe28a', kind: 'crit' });
+  }
+  return hitCount > 0;
+}

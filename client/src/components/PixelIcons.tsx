@@ -189,6 +189,102 @@ export const PixelIcon: React.FC<{ name: string; size?: number }> = ({ name, siz
           <rect x="13" y="3" width="2" height="10" fill="#f5c451" />
         </svg>
       );
+    case 'weapon_kiem':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="11" y="1" width="3" height="3" fill="#e6faff" />
+          <rect x="9" y="3" width="3" height="3" fill="#72ffe0" />
+          <rect x="7" y="5" width="3" height="3" fill="#52c8ff" />
+          <rect x="5" y="7" width="3" height="3" fill="#3298db" />
+          <rect x="3" y="8" width="5" height="2" fill="#f5c451" />
+          <rect x="4" y="10" width="2" height="3" fill="#9c7221" />
+          <rect x="2" y="12" width="3" height="2" fill="#f5c451" />
+        </svg>
+      );
+    case 'weapon_dao':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="9" y="2" width="4" height="2" fill="#ffe6b3" />
+          <rect x="8" y="4" width="5" height="3" fill="#ff7854" />
+          <rect x="6" y="6" width="5" height="3" fill="#e64833" />
+          <rect x="5" y="8" width="4" height="2" fill="#ffbe55" />
+          <rect x="3" y="9" width="4" height="2" fill="#f5c451" />
+          <rect x="2" y="11" width="3" height="3" fill="#8c3219" />
+        </svg>
+      );
+    case 'weapon_thuong':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="11" y="1" width="3" height="3" fill="#fff5b8" />
+          <rect x="10" y="3" width="3" height="2" fill="#ffd147" />
+          <rect x="9" y="5" width="2" height="2" fill="#ff5c5c" />
+          <rect x="7" y="6" width="2" height="2" fill="#d98c38" />
+          <rect x="5" y="8" width="2" height="2" fill="#b86b24" />
+          <rect x="3" y="10" width="2" height="2" fill="#8f5018" />
+          <rect x="1" y="12" width="2" height="2" fill="#ffd147" />
+        </svg>
+      );
+    case 'weapon_phap':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="9" y="2" width="4" height="4" fill="#ff70c8" />
+          <rect x="10" y="3" width="2" height="2" fill="#fff0fa" />
+          <rect x="8" y="5" width="2" height="2" fill="#c37dff" />
+          <rect x="6" y="7" width="2" height="2" fill="#9a52db" />
+          <rect x="4" y="9" width="2" height="2" fill="#6b3aa8" />
+          <rect x="2" y="11" width="2" height="3" fill="#f5c451" />
+          <rect x="7" y="2" width="1" height="2" fill="#ffe28a" />
+          <rect x="13" y="6" width="1" height="2" fill="#ffe28a" />
+        </svg>
+      );
+    case 'weapon_hoa':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="10" y="2" width="3" height="3" fill="#182038" />
+          <rect x="11" y="1" width="3" height="2" fill="#4de8c2" />
+          <rect x="9" y="4" width="2" height="2" fill="#ffe28a" />
+          <rect x="7" y="6" width="2" height="2" fill="#c9853b" />
+          <rect x="5" y="8" width="2" height="2" fill="#9c6428" />
+          <rect x="3" y="10" width="2" height="3" fill="#5e3a16" />
+          <rect x="2" y="4" width="3" height="2" fill="#ff6b8b" />
+          <rect x="11" y="10" width="3" height="3" fill="#ffe28a" />
+        </svg>
+      );
+    case 'weapon_cung':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="5" y="2" width="3" height="2" fill="#f5c451" />
+          <rect x="8" y="3" width="2" height="3" fill="#6eff87" />
+          <rect x="9" y="6" width="2" height="4" fill="#3ec79a" />
+          <rect x="8" y="10" width="2" height="3" fill="#6eff87" />
+          <rect x="5" y="12" width="3" height="2" fill="#f5c451" />
+          <rect x="5" y="4" width="1" height="8" fill="#d8e8ff" />
+          <rect x="3" y="7" width="9" height="2" fill="#ffe86b" />
+          <rect x="11" y="6" width="3" height="4" fill="#ffffff" />
+        </svg>
+      );
+    case 'weapon_quat':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="2" width="8" height="2" fill="#a8f9ff" />
+          <rect x="2" y="4" width="12" height="3" fill="#63f2ff" />
+          <rect x="3" y="7" width="10" height="3" fill="#35bdd1" />
+          <rect x="5" y="5" width="2" height="3" fill="#ffe28a" />
+          <rect x="9" y="5" width="2" height="3" fill="#ffe28a" />
+          <rect x="6" y="10" width="4" height="2" fill="#f5c451" />
+          <rect x="7" y="12" width="2" height="2" fill="#9c7221" />
+        </svg>
+      );
+    case 'brush':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="10" y="1" width="4" height="4" fill="#4de8c2" />
+          <rect x="8" y="4" width="3" height="3" fill="#ffe28a" />
+          <rect x="6" y="7" width="3" height="3" fill="#c9853b" />
+          <rect x="3" y="10" width="3" height="3" fill="#8f5018" />
+          <rect x="1" y="12" width="3" height="3" fill="#ff6b8b" />
+        </svg>
+      );
     case 'sound_off':
       return (
         <svg viewBox="0 0 16 16" style={s}>

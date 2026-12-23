@@ -1,6 +1,696 @@
 export const WORLD_WIDTH = 3840;
 export const WORLD_HEIGHT = 2160;
 
+export type WeaponId = 'kiem' | 'dao' | 'thuong' | 'phap' | 'hoa' | 'cung' | 'quat';
+export type SkillSlotId = 's1' | 's2' | 's3' | 's4';
+
+export type VfxKind =
+  | 'hothe'
+  | 'loiphap'
+  | 'danhoi'
+  | 'vankiem'
+  | 'dotpha'
+  | 'kiemkhi'
+  | 'dao_cleave'
+  | 'dao_whirl'
+  | 'thuong_thrust'
+  | 'thuong_barrage'
+  | 'phap_orb'
+  | 'phap_meteor'
+  | 'hoa_splash'
+  | 'hoa_dragon'
+  | 'cung_arrow'
+  | 'cung_rain'
+  | 'quat_wind'
+  | 'quat_tornado';
+
+export interface WeaponSkillDef {
+  slot: SkillSlotId;
+  id: string;
+  name: string;
+  hotkey: string;
+  mpCost: number;
+  cooldownMs: number;
+  damageMult: number;
+  color: string;
+  vfx: VfxKind;
+  behavior: 'shield' | 'dash_shield' | 'backstep_shield' | 'single_burst' | 'line_pierce' | 'aoe_targeted' | 'heal' | 'heal_mp' | 'heal_ally' | 'aoe_self' | 'cone_multi' | 'arrow_fan';
+  range: number;
+  aoeRadius?: number;
+  dashPx?: number;
+  lifestealPct?: number;
+  knockbackPx?: number;
+  description: string;
+}
+
+export interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  weaponLabel: string;
+  sectName: string;
+  title: string;
+  color: string;
+  accent: string;
+  mechanicTitle: string;
+  mechanicDesc: string;
+  stats: { atk: number; range: number; control: number; sustain: number };
+  basicAttack: {
+    name: string;
+    desc: string;
+    cooldownMs: number;
+    range: number;
+    damageMult: number;
+    vfx: VfxKind;
+    critChance: number;
+    critMult: number;
+    aoeRadius?: number;
+    coneDeg?: number;
+    dashPx?: number;
+    lifestealPct?: number;
+    knockbackPx?: number;
+    comboEvery?: number;
+  };
+  skills: [WeaponSkillDef, WeaponSkillDef, WeaponSkillDef, WeaponSkillDef];
+}
+
+export const WEAPONS: WeaponDef[] = [
+  {
+    id: 'kiem',
+    name: 'Kiếm',
+    weaponLabel: 'Thanh Vân Kiếm',
+    sectName: 'Thanh Vân Kiếm Tông',
+    title: 'Ngự Khí Kiếm Đạo',
+    color: '#52c8ff',
+    accent: '#72ffe0',
+    mechanicTitle: 'Kiếm Ý Liên Kích',
+    mechanicDesc: 'Phóng kiếm khí tầm trung linh hoạt. Mỗi đòn đánh thứ 3 tự động nổ Bạo Kích Kiếm Ý x1.85.',
+    stats: { atk: 85, range: 70, control: 60, sustain: 70 },
+    basicAttack: {
+      name: 'KIẾM KHÍ',
+      desc: 'Phóng kiếm khí tầm 350px; đòn thứ 3 bạo kích mạnh.',
+      cooldownMs: 300,
+      range: 350,
+      damageMult: 1.05,
+      vfx: 'kiemkhi',
+      critChance: 0.25,
+      critMult: 1.75,
+      comboEvery: 3,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'kiem_dot',
+        name: 'Kiếm Độn',
+        hotkey: '1',
+        mpCost: 55,
+        cooldownMs: 7500,
+        damageMult: 1.2,
+        color: '#3ec79a',
+        vfx: 'hothe',
+        behavior: 'dash_shield',
+        range: 240,
+        dashPx: 165,
+        description: 'Lướt kiếm độn 165px và dựng Hộ Thể Kiếm Thuẫn giảm 50% sát thương 6s.',
+      },
+      {
+        slot: 's2',
+        id: 'thien_loi_kiem',
+        name: 'Thiên Lôi',
+        hotkey: '2',
+        mpCost: 90,
+        cooldownMs: 4000,
+        damageMult: 2.5,
+        color: '#a875ff',
+        vfx: 'loiphap',
+        behavior: 'single_burst',
+        range: 420,
+        description: 'Dẫn Thiên Lôi giáng xuống mục tiêu gây bạo kích sét.',
+      },
+      {
+        slot: 's3',
+        id: 'thanh_tam_kiem',
+        name: 'Đan Hồi',
+        hotkey: '3',
+        mpCost: 40,
+        cooldownMs: 6000,
+        damageMult: 0,
+        color: '#ff6b8b',
+        vfx: 'danhoi',
+        behavior: 'heal',
+        range: 0,
+        description: 'Hồi phục ngay 35% Khí Huyết và 25% Linh Lực.',
+      },
+      {
+        slot: 's4',
+        id: 'van_kiem_quy_tong',
+        name: 'Vạn Kiếm',
+        hotkey: '4',
+        mpCost: 140,
+        cooldownMs: 7000,
+        damageMult: 3.6,
+        color: '#52c8ff',
+        vfx: 'vankiem',
+        behavior: 'aoe_self',
+        range: 420,
+        aoeRadius: 420,
+        description: 'Triệu hồi Vạn Kiếm Quy Tông chém toàn bộ địch quanh bản thân.',
+      },
+    ],
+  },
+  {
+    id: 'dao',
+    name: 'Đao',
+    weaponLabel: 'Cuồng Bá Đao',
+    sectName: 'Cuồng Đao Bá Môn',
+    title: 'Quét Nón · Hút Huyết',
+    color: '#ff6b4a',
+    accent: '#ffb84d',
+    mechanicTitle: 'Quét Vòng Cung & Hút Máu',
+    mechanicDesc: 'Chém cận chiến hình nón rộng 150° trúng mọi mục tiêu trước mặt và hút 10% Khí Huyết.',
+    stats: { atk: 95, range: 45, control: 65, sustain: 88 },
+    basicAttack: {
+      name: 'BÁ ĐAO',
+      desc: 'Chém quạt 150° (tầm 230px) trúng đa mục tiêu + hút 10% KH.',
+      cooldownMs: 380,
+      range: 230,
+      damageMult: 1.25,
+      vfx: 'dao_cleave',
+      critChance: 0.22,
+      critMult: 1.8,
+      coneDeg: 150,
+      lifestealPct: 0.1,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'thiet_bo_sam',
+        name: 'Bá Thể',
+        hotkey: '1',
+        mpCost: 60,
+        cooldownMs: 8500,
+        damageMult: 0,
+        color: '#ffb84d',
+        vfx: 'hothe',
+        behavior: 'shield',
+        range: 0,
+        description: 'Kích hoạt Bá Đao Hộ Thể giảm 55% sát thương nhận trong 6s.',
+      },
+      {
+        slot: 's2',
+        id: 'liet_dia_tram',
+        name: 'Liệt Địa',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 4200,
+        damageMult: 2.85,
+        color: '#ff5c4a',
+        vfx: 'dao_cleave',
+        behavior: 'cone_multi',
+        range: 300,
+        aoeRadius: 280,
+        dashPx: 110,
+        lifestealPct: 0.15,
+        description: 'Lao bổ xuống đất chém vỡ địa mạch hình nón + hút 15% Khí Huyết.',
+      },
+      {
+        slot: 's3',
+        id: 'huyet_chien',
+        name: 'Huyết Hồn',
+        hotkey: '3',
+        mpCost: 45,
+        cooldownMs: 6500,
+        damageMult: 0,
+        color: '#ff4769',
+        vfx: 'danhoi',
+        behavior: 'heal',
+        range: 0,
+        description: 'Thiêu đốt huyết khí hồi ngay 42% Khí Huyết và 20% Linh Lực.',
+      },
+      {
+        slot: 's4',
+        id: 'ma_dao_loan_vu',
+        name: 'Loạn Vũ',
+        hotkey: '4',
+        mpCost: 145,
+        cooldownMs: 7500,
+        damageMult: 4.0,
+        color: '#ff7043',
+        vfx: 'dao_whirl',
+        behavior: 'aoe_self',
+        range: 320,
+        aoeRadius: 320,
+        lifestealPct: 0.18,
+        description: 'Xoay cuồng đao 360° càn quét mọi đối thủ bán kính 320px + hút 18% máu.',
+      },
+    ],
+  },
+  {
+    id: 'thuong',
+    name: 'Thương',
+    weaponLabel: 'Long Hồn Thương',
+    sectName: 'Phá Trận Thương Phủ',
+    title: 'Đột Kích Xuyên Trục',
+    color: '#ffd147',
+    accent: '#ff9640',
+    mechanicTitle: 'Xung Phong Xuyên Thấu',
+    mechanicDesc: 'Đâm xuyên đường thẳng tầm 300px kèm nhích bước xung phong về trước, xuyên qua nhiều mục tiêu.',
+    stats: { atk: 88, range: 78, control: 75, sustain: 68 },
+    basicAttack: {
+      name: 'DU LONG',
+      desc: 'Đâm thương xuyên trục 300px + xung phong tiến 38px.',
+      cooldownMs: 320,
+      range: 300,
+      damageMult: 1.12,
+      vfx: 'thuong_thrust',
+      critChance: 0.28,
+      critMult: 1.8,
+      dashPx: 38,
+      knockbackPx: 18,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'long_thuong_bich',
+        name: 'Thương Bích',
+        hotkey: '1',
+        mpCost: 55,
+        cooldownMs: 8000,
+        damageMult: 1.1,
+        color: '#ffd147',
+        vfx: 'hothe',
+        behavior: 'shield',
+        range: 180,
+        knockbackPx: 75,
+        description: 'Xoay thương tạo Bích Chướng giảm 50% sát thương 6s & đẩy lùi địch gần.',
+      },
+      {
+        slot: 's2',
+        id: 'pha_quan_dot_kich',
+        name: 'Phá Quân',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 4000,
+        damageMult: 2.75,
+        color: '#ff9640',
+        vfx: 'thuong_thrust',
+        behavior: 'line_pierce',
+        range: 360,
+        dashPx: 190,
+        knockbackPx: 45,
+        description: 'Lao vút 190px xuyên thủng toàn bộ mục tiêu trên đường thẳng.',
+      },
+      {
+        slot: 's3',
+        id: 'chien_hon',
+        name: 'Chiến Hồn',
+        hotkey: '3',
+        mpCost: 40,
+        cooldownMs: 6000,
+        damageMult: 0,
+        color: '#58e396',
+        vfx: 'danhoi',
+        behavior: 'heal',
+        range: 0,
+        description: 'Khơi dậy chiến ý hồi 35% Khí Huyết và 25% Linh Lực.',
+      },
+      {
+        slot: 's4',
+        id: 'bach_dieu_trieu_phuong',
+        name: 'Triều Phượng',
+        hotkey: '4',
+        mpCost: 140,
+        cooldownMs: 7000,
+        damageMult: 3.85,
+        color: '#ffe066',
+        vfx: 'thuong_barrage',
+        behavior: 'cone_multi',
+        range: 410,
+        aoeRadius: 380,
+        description: 'Phóng trăm mũi thương kim quang xuyên nát vùng phía trước.',
+      },
+    ],
+  },
+  {
+    id: 'phap',
+    name: 'Pháp',
+    weaponLabel: 'Huyền Thiên Trượng',
+    sectName: 'Huyền Thiên Pháp Các',
+    title: 'Ma Pháp Nổ Vùng',
+    color: '#c37dff',
+    accent: '#ff70c8',
+    mechanicTitle: 'Ma Pháp Nổ Lan & Thiểm Biến',
+    mechanicDesc: 'Tung cầu ma pháp tầm siêu xa 440px phát nổ AoE tại điểm trúng, lượng Linh Lực dồi dào.',
+    stats: { atk: 96, range: 92, control: 72, sustain: 64 },
+    basicAttack: {
+      name: 'MA PHÁP',
+      desc: 'Phóng Huyền Hỏa Cầu 440px nổ lan bán kính 110px.',
+      cooldownMs: 360,
+      range: 440,
+      damageMult: 1.08,
+      vfx: 'phap_orb',
+      critChance: 0.25,
+      critMult: 1.75,
+      aoeRadius: 110,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'thuan_di_phap_tran',
+        name: 'Thuấn Di',
+        hotkey: '1',
+        mpCost: 60,
+        cooldownMs: 7500,
+        damageMult: 0,
+        color: '#c37dff',
+        vfx: 'hothe',
+        behavior: 'dash_shield',
+        range: 250,
+        dashPx: 230,
+        description: 'Thuấn di tức thời 230px thoát hiểm & dựng Ma Pháp Kết Giới.',
+      },
+      {
+        slot: 's2',
+        id: 'cuu_tieu_thien_loi',
+        name: 'Cửu Lôi',
+        hotkey: '2',
+        mpCost: 95,
+        cooldownMs: 3800,
+        damageMult: 2.75,
+        color: '#b876ff',
+        vfx: 'loiphap',
+        behavior: 'aoe_targeted',
+        range: 480,
+        aoeRadius: 155,
+        description: 'Triệu hồi Thiên Lôi giáng nổ vùng 155px từ khoảng cách cực xa.',
+      },
+      {
+        slot: 's3',
+        id: 'tu_nguyen_hoan',
+        name: 'Tụ Nguyên',
+        hotkey: '3',
+        mpCost: 30,
+        cooldownMs: 5500,
+        damageMult: 0,
+        color: '#62c4ff',
+        vfx: 'danhoi',
+        behavior: 'heal_mp',
+        range: 0,
+        description: 'Hấp thu thiên địa hồi 28% Khí Huyết và tới 48% Linh Lực.',
+      },
+      {
+        slot: 's4',
+        id: 'thien_hoa_luu_tinh',
+        name: 'Lưu Tinh',
+        hotkey: '4',
+        mpCost: 155,
+        cooldownMs: 7500,
+        damageMult: 4.15,
+        color: '#ff69b4',
+        vfx: 'phap_meteor',
+        behavior: 'aoe_targeted',
+        range: 490,
+        aoeRadius: 270,
+        description: 'Gọi Thiên Hỏa Lưu Tinh khổng lồ giáng nổ vùng rộng 270px.',
+      },
+    ],
+  },
+  {
+    id: 'hoa',
+    name: 'Hoạ',
+    weaponLabel: 'Mặc Thần Phán Bút',
+    sectName: 'Mặc Thần Hoạ Viện',
+    title: 'Thần Bút Vẽ Tự Do',
+    color: '#4de8c2',
+    accent: '#ffe28a',
+    mechanicTitle: 'Vẽ Gì Tuỳ Thích · Hóa Thực',
+    mechanicDesc: 'Bật Chế Độ Bút Vẽ để vẽ trực tiếp bất cứ hình gì lên bản đồ! Mọi người đều thấy và nét vẽ nổ sát thương!',
+    stats: { atk: 84, range: 82, control: 92, sustain: 78 },
+    basicAttack: {
+      name: 'MẶC ĐIỂM',
+      desc: 'Vẩy bút bắn hoa mực tầm 380px nổ lan nhẹ.',
+      cooldownMs: 320,
+      range: 380,
+      damageMult: 1.05,
+      vfx: 'hoa_splash',
+      critChance: 0.25,
+      critMult: 1.75,
+      aoeRadius: 85,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'mac_thuan_gioi',
+        name: 'Mặc Thuẫn',
+        hotkey: '1',
+        mpCost: 55,
+        cooldownMs: 8000,
+        damageMult: 0,
+        color: '#4de8c2',
+        vfx: 'hothe',
+        behavior: 'shield',
+        range: 0,
+        description: 'Vẽ vòng Bát Quái Thủy Mặc hộ thể giảm 50% sát thương 6s.',
+      },
+      {
+        slot: 's2',
+        id: 'than_long_xuat_thuy',
+        name: 'Họa Long',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 4000,
+        damageMult: 2.65,
+        color: '#ffe28a',
+        vfx: 'hoa_dragon',
+        behavior: 'line_pierce',
+        range: 440,
+        description: 'Chấm nhãn Thần Long mực vàng lao xuyên qua hàng loạt kẻ địch.',
+      },
+      {
+        slot: 's3',
+        id: 'tay_mac_hoi_xuan',
+        name: 'Hoa Sen',
+        hotkey: '3',
+        mpCost: 40,
+        cooldownMs: 6000,
+        damageMult: 0,
+        color: '#ff9ec4',
+        vfx: 'danhoi',
+        behavior: 'heal',
+        range: 0,
+        description: 'Họa liên hoa thanh tẩy hồi 35% Khí Huyết và 30% Linh Lực.',
+      },
+      {
+        slot: 's4',
+        id: 'giang_son_nhu_hoa',
+        name: 'Giang Sơn',
+        hotkey: '4',
+        mpCost: 140,
+        cooldownMs: 7000,
+        damageMult: 3.9,
+        color: '#72ffe0',
+        vfx: 'hoa_splash',
+        behavior: 'aoe_self',
+        range: 430,
+        aoeRadius: 430,
+        description: 'Trải cuộn tranh Giang Sơn Như Họa bùng nổ vạn nét mực 430px.',
+      },
+    ],
+  },
+  {
+    id: 'cung',
+    name: 'Cung',
+    weaponLabel: 'Linh Tiễn Thần Cung',
+    sectName: 'Linh Tiễn Thần Cung',
+    title: 'Bắn Tỉa · Thả Diều',
+    color: '#6eff87',
+    accent: '#ffe86b',
+    mechanicTitle: 'Tầm Siêu Xa & Bạo Kích Cao',
+    mechanicDesc: 'Tầm bắn xa nhất (500px), tốc độ ra tiễn nhanh nhất, Bạo Kích 35% & nhảy lùi giữ khoảng cách.',
+    stats: { atk: 90, range: 100, control: 68, sustain: 62 },
+    basicAttack: {
+      name: 'LINH TIỄN',
+      desc: 'Bắn tỉa tầm 500px siêu nhanh, 35% tỷ lệ Bạo Kích.',
+      cooldownMs: 260,
+      range: 500,
+      damageMult: 1.0,
+      vfx: 'cung_arrow',
+      critChance: 0.35,
+      critMult: 1.9,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'dap_phong_bo',
+        name: 'Đạp Phong',
+        hotkey: '1',
+        mpCost: 50,
+        cooldownMs: 7000,
+        damageMult: 0.9,
+        color: '#6eff87',
+        vfx: 'hothe',
+        behavior: 'backstep_shield',
+        range: 360,
+        dashPx: 185,
+        description: 'Nhảy lùi 185px giữ khoảng cách, bắn tên kìm chân & tạo thuẫn gió.',
+      },
+      {
+        slot: 's2',
+        id: 'tam_lien_tien',
+        name: 'Tam Tiễn',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 3600,
+        damageMult: 2.7,
+        color: '#ffe86b',
+        vfx: 'cung_arrow',
+        behavior: 'arrow_fan',
+        range: 500,
+        aoeRadius: 210,
+        description: 'Bắn quạt 3 mũi tên xuyên phá tầm 500px gây sát thương bạo kích.',
+      },
+      {
+        slot: 's3',
+        id: 'cam_lo_tien',
+        name: 'Cam Lộ',
+        hotkey: '3',
+        mpCost: 40,
+        cooldownMs: 6000,
+        damageMult: 0,
+        color: '#58e396',
+        vfx: 'danhoi',
+        behavior: 'heal',
+        range: 0,
+        description: 'Hồi 32% Khí Huyết và 30% Linh Lực chuẩn bị đợt bắn mới.',
+      },
+      {
+        slot: 's4',
+        id: 'luu_tinh_tien_vu',
+        name: 'Tiễn Vũ',
+        hotkey: '4',
+        mpCost: 140,
+        cooldownMs: 7000,
+        damageMult: 3.85,
+        color: '#96ff6b',
+        vfx: 'cung_rain',
+        behavior: 'aoe_targeted',
+        range: 520,
+        aoeRadius: 250,
+        description: 'Trút cơn mưa hàng trăm mũi tên ánh sáng xuống mục tiêu từ xa.',
+      },
+    ],
+  },
+  {
+    id: 'quat',
+    name: 'Quạt',
+    weaponLabel: 'Thanh Phong Ngọc Phiến',
+    sectName: 'Thanh Phong Phiến Cư',
+    title: 'Phong Ba · Hỗ Trợ',
+    color: '#63f2ff',
+    accent: '#9effd8',
+    mechanicTitle: 'Đẩy Lùi Gió Lốc & Hồi Đồng Đội',
+    mechanicDesc: 'Tung lưỡi gió đẩy lùi kẻ áp sát, thả Lốc Xoáy PvP và hồi máu cho đồng minh cùng Tông Môn.',
+    stats: { atk: 78, range: 84, control: 96, sustain: 92 },
+    basicAttack: {
+      name: 'PHONG NHẪN',
+      desc: 'Phóng lưỡi gió tầm 360px đẩy lùi nhẹ kẻ địch.',
+      cooldownMs: 310,
+      range: 360,
+      damageMult: 1.02,
+      vfx: 'quat_wind',
+      critChance: 0.25,
+      critMult: 1.75,
+      knockbackPx: 32,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'phong_quyen_van',
+        name: 'Phong Giới',
+        hotkey: '1',
+        mpCost: 55,
+        cooldownMs: 7500,
+        damageMult: 1.0,
+        color: '#63f2ff',
+        vfx: 'hothe',
+        behavior: 'shield',
+        range: 220,
+        knockbackPx: 95,
+        description: 'Tạo gió lốc hộ thể giảm 50% sát thương & đẩy văng kẻ địch quanh mình.',
+      },
+      {
+        slot: 's2',
+        id: 'long_quyen_phong',
+        name: 'Lốc Xoáy',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 4000,
+        damageMult: 2.55,
+        color: '#4de8ff',
+        vfx: 'quat_tornado',
+        behavior: 'aoe_targeted',
+        range: 420,
+        aoeRadius: 170,
+        knockbackPx: 85,
+        description: 'Thả Long Quyển Phong cuốn bay & gây sát thương vùng 170px.',
+      },
+      {
+        slot: 's3',
+        id: 'xuan_phong_hoa_vu',
+        name: 'Xuân Phong',
+        hotkey: '3',
+        mpCost: 45,
+        cooldownMs: 6000,
+        damageMult: 0,
+        color: '#9effd8',
+        vfx: 'danhoi',
+        behavior: 'heal_ally',
+        range: 360,
+        aoeRadius: 360,
+        description: 'Hồi 38% Khí Huyết & 30% Linh Lực + hồi 20% HP cho đồng minh Tông Môn gần.',
+      },
+      {
+        slot: 's4',
+        id: 'bao_tap_cuong_phien',
+        name: 'Cuồng Bão',
+        hotkey: '4',
+        mpCost: 140,
+        cooldownMs: 7000,
+        damageMult: 3.65,
+        color: '#7ef9ff',
+        vfx: 'quat_tornado',
+        behavior: 'aoe_self',
+        range: 430,
+        aoeRadius: 430,
+        knockbackPx: 110,
+        description: 'Phất quạt gọi Siêu Bão Lốc thổi bay toàn bộ kẻ địch bán kính 430px.',
+      },
+    ],
+  },
+];
+
+export const WEAPON_MAP: Record<WeaponId, WeaponDef> = Object.fromEntries(
+  WEAPONS.map((w) => [w.id, w])
+) as Record<WeaponId, WeaponDef>;
+
+export function getWeaponDef(weaponId?: string | null): WeaponDef {
+  if (weaponId && weaponId in WEAPON_MAP) {
+    return WEAPON_MAP[weaponId as WeaponId];
+  }
+  return WEAPON_MAP.kiem;
+}
+
+export function getWeaponSkill(weaponId: WeaponId, slotOrLegacy: string): WeaponSkillDef {
+  const w = getWeaponDef(weaponId);
+  const legacyMap: Record<string, SkillSlotId> = {
+    hothe: 's1',
+    loiphap: 's2',
+    danhoi: 's3',
+    vankiem: 's4',
+  };
+  const slot = (legacyMap[slotOrLegacy] || slotOrLegacy) as SkillSlotId;
+  return w.skills.find((s) => s.slot === slot || s.id === slotOrLegacy) || w.skills[0];
+}
+
 export type SkinId =
   | 'male_thanhvan'
   | 'male_kiemton'

@@ -1,4 +1,4 @@
-import type { SkinId, WorldId } from './gameData.js';
+import type { SkillSlotId, SkinId, VfxKind, WeaponId, WorldId } from './gameData.js';
 
 export type ChatChannel = 'world' | 'sect' | 'party' | 'system';
 export type FacingDir = 'down' | 'up' | 'left' | 'right';
@@ -9,6 +9,7 @@ export interface PlayerPublicState {
   name: string;
   role: UserRole;
   skinId: SkinId;
+  weaponId: WeaponId;
   worldId: WorldId;
   realmId: number;
   x: number;
@@ -36,6 +37,7 @@ export interface LeaderboardEntry {
   id: string;
   name: string;
   skinId: SkinId;
+  weaponId: WeaponId;
   realmId: number;
   combatPower: number;
   pvpKills: number;
@@ -126,24 +128,41 @@ export interface FloatingTextEvent {
 
 export interface VfxEvent {
   id: string;
-  kind: 'hothe' | 'loiphap' | 'danhoi' | 'vankiem' | 'dotpha' | 'kiemkhi';
+  kind: VfxKind;
   x: number;
   y: number;
   tx?: number;
   ty?: number;
+  color?: string;
+  radius?: number;
+  angle?: number;
+}
+
+export interface InkStrokeEvent {
+  id: string;
+  playerId: string;
+  playerName: string;
+  worldId: WorldId;
+  points: { x: number; y: number }[];
+  color: string;
+  width: number;
+  createdAt: number;
+  expiresAt: number;
 }
 
 // Client -> Server WebSocket messages
 export type ClientMessage =
   | { type: 'move'; x: number; y: number; vx: number; vy: number; facing: FacingDir }
   | { type: 'change_skin'; skinId: SkinId }
+  | { type: 'change_weapon'; weaponId: WeaponId }
   | { type: 'teleport_world'; target: WorldId }
   | { type: 'get_leaderboard' }
   | { type: 'toggle_fly' }
   | { type: 'toggle_meditate' }
   | { type: 'toggle_auto' }
-  | { type: 'basic_attack' }
-  | { type: 'cast_skill'; skillId: 'hothe' | 'loiphap' | 'danhoi' | 'vankiem'; targetX?: number; targetY?: number }
+  | { type: 'basic_attack'; aimAngle?: number }
+  | { type: 'cast_skill'; skillId: SkillSlotId | 'hothe' | 'loiphap' | 'danhoi' | 'vankiem'; targetX?: number; targetY?: number; aimAngle?: number }
+  | { type: 'draw_ink'; points: { x: number; y: number }[]; color: string; attack?: boolean }
   | { type: 'interact'; entityId: string }
   | { type: 'breakthrough' }
   | { type: 'use_item'; itemId: string }
@@ -180,6 +199,7 @@ export type ServerMessage =
       sects: SectInfo[];
       market: MarketListing[];
       leaderboard: LeaderboardEntry[];
+      inkStrokes?: InkStrokeEvent[];
       offlineReport?: { seconds: number; tuViGained: number };
     }
   | {
@@ -190,6 +210,7 @@ export type ServerMessage =
       vfx?: VfxEvent[];
       floatingTexts?: FloatingTextEvent[];
     }
+  | { type: 'ink_stroke'; stroke: InkStrokeEvent }
   | { type: 'leaderboard_update'; leaderboard: LeaderboardEntry[] }
   | { type: 'admin_accounts'; accounts: AdminPlayerSummary[] }
   | { type: 'chat_msg'; message: ChatMessage }

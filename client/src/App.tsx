@@ -6,6 +6,7 @@ import type {
   ChatMessage,
   ClientMessage,
   FloatingTextEvent,
+  InkStrokeEvent,
   LeaderboardEntry,
   MarketListing,
   PlayerPrivateState,
@@ -31,6 +32,9 @@ export function App() {
   const [market, setMarket] = useState<MarketListing[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [adminAccounts, setAdminAccounts] = useState<AdminPlayerSummary[]>([]);
+  const [inkStrokes, setInkStrokes] = useState<InkStrokeEvent[]>([]);
+  const [brushDrawActive, setBrushDrawActive] = useState(false);
+  const [inkColor, setInkColor] = useState('#ffe28a');
   const [vfxEvents, setVfxEvents] = useState<VfxEvent[]>([]);
   const [floatingTexts, setFloatingTexts] = useState<FloatingTextEvent[]>([]);
   const [toast, setToast] = useState<{ text: string; tone: string } | null>(null);
@@ -79,6 +83,7 @@ export function App() {
             setSects(msg.sects);
             setMarket(msg.market);
             setLeaderboard(msg.leaderboard || []);
+            setInkStrokes(msg.inkStrokes || []);
             if (msg.self.role === 'admin') {
               ws.send(JSON.stringify({ type: 'admin_get_accounts' }));
             }
@@ -111,6 +116,9 @@ export function App() {
           case 'admin_accounts':
             setAdminAccounts(msg.accounts);
             break;
+          case 'ink_stroke':
+            setInkStrokes((prev) => [...prev.filter((s) => s.expiresAt > Date.now()).slice(-55), msg.stroke]);
+            break;
           case 'toast':
             showToast(msg.text, msg.tone || 'info');
             break;
@@ -136,20 +144,23 @@ export function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === '1') {
-        sfx.skill('hothe');
-        sendMsg({ type: 'cast_skill', skillId: 'hothe' });
+        sfx.skill('s1', self.weaponId);
+        sendMsg({ type: 'cast_skill', skillId: 's1' });
       } else if (e.key === '2') {
-        sfx.skill('loiphap');
-        sendMsg({ type: 'cast_skill', skillId: 'loiphap' });
+        sfx.skill('s2', self.weaponId);
+        sendMsg({ type: 'cast_skill', skillId: 's2' });
       } else if (e.key === '3') {
-        sfx.skill('danhoi');
-        sendMsg({ type: 'cast_skill', skillId: 'danhoi' });
+        sfx.skill('s3', self.weaponId);
+        sendMsg({ type: 'cast_skill', skillId: 's3' });
       } else if (e.key === '4') {
-        sfx.skill('vankiem');
-        sendMsg({ type: 'cast_skill', skillId: 'vankiem' });
+        sfx.skill('s4', self.weaponId);
+        sendMsg({ type: 'cast_skill', skillId: 's4' });
       } else if (e.key.toLowerCase() === 'j' || e.key.toLowerCase() === 'f') {
-        sfx.basicSlash();
+        sfx.basicSlash(self.weaponId);
         sendMsg({ type: 'basic_attack' });
+      } else if (e.key.toLowerCase() === 'b' && self.weaponId === 'hoa') {
+        sfx.click();
+        setBrushDrawActive((v) => !v);
       } else if (e.key === ' ') {
         e.preventDefault();
         sfx.ngukiem();
@@ -225,16 +236,42 @@ export function App() {
         self={self}
         players={players}
         entities={entities}
+        inkStrokes={inkStrokes}
         incomingVfx={vfxEvents}
         incomingTexts={floatingTexts}
         autoTarget={autoTarget}
         joystickVector={joystickVector}
         pixelateMap={pixelateMap}
         showOtherPlayers={showOtherPlayers}
+        brushDrawActive={brushDrawActive && self.weaponId === 'hoa'}
+        inkColor={inkColor}
         onClearAutoTarget={() => setAutoTarget(null)}
         onMoveSync={(x, y, vx, vy, facing) => sendMsg({ type: 'move', x, y, vx, vy, facing })}
         onInteractEntity={handleInteractEntity}
+        onCommitInkStroke={(points, color) => {
+          sfx.inkBrush();
+          sendMsg({ type: 'draw_ink', points, color, attack: true });
+        }}
       />
+
+      {brushDrawActive && self.weaponId === 'hoa' && (
+        <div
+          className="px-box px-box-jade"
+          style={{
+            position: 'fixed',
+            top: 94,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '5px 12px',
+            fontSize: 12,
+            color: '#96ffe0',
+            zIndex: 25,
+            pointerEvents: 'none',
+          }}
+        >
+          🖌 Thần Bút Hoạ Đạo đang bật: Kéo chuột / ngón tay trên bản đồ để vẽ tự do!
+        </div>
+      )}
 
       <HudOverlay
         self={self}
@@ -243,6 +280,10 @@ export function App() {
         activeModal={activeModal}
         showJoystick={showJoystick}
         sfxEnabled={sfxEnabled}
+        brushDrawActive={brushDrawActive && self.weaponId === 'hoa'}
+        inkColor={inkColor}
+        onToggleBrushDraw={() => setBrushDrawActive((v) => !v)}
+        onChangeInkColor={(c) => setInkColor(c)}
         onToggleSfxQuick={() => {
           const next = !sfxEnabled;
           sfx.enabled = next;
@@ -258,11 +299,11 @@ export function App() {
         onAdminQuickToggleGod={() => sendMsg({ type: 'admin_toggle_godmode' })}
         onAdminQuickHealAll={() => sendMsg({ type: 'admin_heal_all' })}
         onBasicAttack={() => {
-          sfx.basicSlash();
+          sfx.basicSlash(self.weaponId);
           sendMsg({ type: 'basic_attack' });
         }}
         onCastSkill={(skillId) => {
-          sfx.skill(skillId);
+          sfx.skill(skillId, self.weaponId);
           sendMsg({ type: 'cast_skill', skillId });
         }}
         onToggleFly={() => sendMsg({ type: 'toggle_fly' })}
