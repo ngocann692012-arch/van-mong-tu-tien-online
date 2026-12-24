@@ -636,11 +636,11 @@ export const GameModals: React.FC<Props> = ({
               {(() => {
                 const wLv = self.weaponLevel || 0;
                 const curWeapon = WEAPON_MAP[self.weaponId || 'kiem'] || WEAPONS[0];
-                const stoneCost = (wLv + 1) * 300;
+                const stoneCost = (wLv + 1) * 350;
                 const yeuDanCost = wLv + 1;
                 const ownedYeuDan = self.inventory['yeu_dan'] || 0;
-                const rate = wLv < 4 ? 100 : Math.max(55, Math.round((1 - (wLv - 3) * 0.07) * 100));
-                const canForge = wLv < 10 && self.spiritStones >= stoneCost && ownedYeuDan >= yeuDanCost;
+                const rate = wLv < 4 ? 100 : Math.max(38, Math.round((1 - (wLv - 3) * 0.055) * 100));
+                const canForge = wLv < 15 && self.spiritStones >= stoneCost && ownedYeuDan >= yeuDanCost;
                 return (
                   <div className="px-box px-box-indigo" style={{ padding: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
@@ -651,8 +651,8 @@ export const GameModals: React.FC<Props> = ({
                         Hiện tại: +{wLv * 8}% ATK · +{wLv}% Crit
                       </span>
                     </div>
-                    {wLv >= 10 ? (
-                      <div style={{ fontSize: 12, color: '#f5c451' }}>✨ Binh khí đã đạt đỉnh phong Thần Binh +10 (+80% ATK)!</div>
+                    {wLv >= 15 ? (
+                      <div style={{ fontSize: 12, color: '#f5c451' }}>✨ Binh khí đã đạt đỉnh phong Thần Binh +15 (+120% ATK)!</div>
                     ) : (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <div style={{ fontSize: 11, color: '#c7d3f0' }}>
@@ -1222,7 +1222,10 @@ export const GameModals: React.FC<Props> = ({
                         {row.online && <span style={{ fontSize: 10, color: '#58e396' }}>● Online</span>}
                       </div>
                       <div style={{ fontSize: 11, color: '#9aa8c7', marginTop: 2 }}>
-                        {row.sectName || 'Tán Tu'} · Lực chiến: {(row.combatPower / 1000).toFixed(1)}K
+                        {row.sectName || 'Tán Tu'} · Lực chiến:{' '}
+                        {row.combatPower >= 1_000_000
+                          ? `${(row.combatPower / 1_000_000).toFixed(2)}M`
+                          : `${(row.combatPower / 1000).toFixed(1)}K`}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>

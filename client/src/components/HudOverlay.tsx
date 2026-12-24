@@ -136,7 +136,20 @@ export const HudOverlay: React.FC<Props> = ({
   const hpPct = Math.min(100, Math.round((self.hp / Math.max(1, self.maxHp)) * 100));
   const mpPct = Math.min(100, Math.round((self.mp / Math.max(1, self.maxMp)) * 100));
 
-  const formatPower = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
+  const formatPower = (n: number) =>
+    n >= 1_000_000_000
+      ? `${(n / 1_000_000_000).toFixed(2)}B`
+      : n >= 1_000_000
+      ? `${(n / 1_000_000).toFixed(2)}M`
+      : n >= 1000
+      ? `${(n / 1000).toFixed(1)}K`
+      : String(n);
+  const formatCompact = (n: number) =>
+    n >= 1_000_000
+      ? `${(n / 1_000_000).toFixed(1)}M`
+      : n >= 10_000
+      ? `${(n / 1000).toFixed(1)}K`
+      : n.toLocaleString('en-US');
   const latestWorldChat = chats[chats.length - 1];
   const filteredChats = chats.filter((c) => (chatTab === 'world' ? c.channel === 'world' || c.channel === 'system' : c.channel === chatTab));
 
@@ -298,7 +311,7 @@ export const HudOverlay: React.FC<Props> = ({
               <div className="px-bar-fill" style={{ width: `${hpPct}%`, background: 'linear-gradient(180deg, #ff6b7a 0%, #c93244 100%)' }} />
             </div>
             {!isCompactPortrait && (
-              <span style={{ width: 42, textAlign: 'right', fontSize: 11, color: '#eef3ff' }}>{self.hp.toLocaleString('en-US')}</span>
+              <span style={{ minWidth: 44, textAlign: 'right', fontSize: 11, color: '#eef3ff' }}>{formatCompact(self.hp)}</span>
             )}
           </div>
 
@@ -309,7 +322,7 @@ export const HudOverlay: React.FC<Props> = ({
               <div className="px-bar-fill" style={{ width: `${mpPct}%`, background: 'linear-gradient(180deg, #62c4ff 0%, #2b7eb8 100%)' }} />
             </div>
             {!isCompactPortrait && (
-              <span style={{ width: 42, textAlign: 'right', fontSize: 11, color: '#eef3ff' }}>{self.mp.toLocaleString('en-US')}</span>
+              <span style={{ minWidth: 44, textAlign: 'right', fontSize: 11, color: '#eef3ff' }}>{formatCompact(self.mp)}</span>
             )}
           </div>
 

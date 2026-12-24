@@ -299,16 +299,17 @@ export class GameWorldDO extends DurableObject<Env> {
       { id: 'herb_3', worldId: 'sect', kind: 'herb', name: 'Linh Thảo', zoneId: 'luyen-dan-duoc-vien', x: 750, y: 1720, hp: 1, maxHp: 1, respawnAt: 0, hitFlashUntil: 0 },
       { id: 'herb_4', worldId: 'sect', kind: 'herb', name: 'Linh Thảo', zoneId: 'luyen-dan-duoc-vien', x: 920, y: 1630, hp: 1, maxHp: 1, respawnAt: 0, hitFlashUntil: 0 },
       { id: 'herb_5', worldId: 'sect', kind: 'herb', name: 'Huyền Hỏa Thảo', zoneId: 'luyen-dan-duoc-vien', x: 670, y: 1930, hp: 1, maxHp: 1, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'dummy_1', worldId: 'sect', kind: 'dummy', name: 'Mộc Nhân Thiết Cốt', zoneId: 'dien-vo-truong', x: 2980, y: 1180, hp: 2200, maxHp: 2200, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'dummy_2', worldId: 'sect', kind: 'dummy', name: 'Mộc Nhân Thiết Cốt', zoneId: 'dien-vo-truong', x: 2980, y: 1360, hp: 2200, maxHp: 2200, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'beast_1', worldId: 'sect', kind: 'demon_beast', name: 'Huyền Thiên Yêu Lang', zoneId: 'dien-vo-truong', x: 3440, y: 1200, hp: 5800, maxHp: 5800, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'beast_2', worldId: 'sect', kind: 'demon_beast', name: 'Huyền Thiên Yêu Lang', zoneId: 'dien-vo-truong', x: 3440, y: 1370, hp: 5800, maxHp: 5800, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'beast_3', worldId: 'sect', kind: 'demon_beast', name: 'Thủy Tinh Yêu Thú', zoneId: 'linh-mach-dong', x: 280, y: 560, hp: 7800, maxHp: 7800, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'beast_boss_1', worldId: 'sect', kind: 'demon_beast', name: 'Hắc Phong Yêu Vương', zoneId: 'dien-vo-truong', x: 3580, y: 1280, hp: 16000, maxHp: 16000, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'beast_boss_2', worldId: 'pvp', kind: 'demon_beast', name: 'Viêm Ma Yêu Tướng', zoneId: 'pvp-center', x: 1920, y: 1580, hp: 24000, maxHp: 24000, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'dummy_1', worldId: 'sect', kind: 'dummy', name: 'Mộc Nhân Thiết Cốt', zoneId: 'dien-vo-truong', x: 2980, y: 1180, hp: 8500, maxHp: 8500, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'dummy_2', worldId: 'sect', kind: 'dummy', name: 'Mộc Nhân Thiết Cốt', zoneId: 'dien-vo-truong', x: 2980, y: 1360, hp: 8500, maxHp: 8500, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_1', worldId: 'sect', kind: 'demon_beast', name: 'Huyền Thiên Yêu Lang', zoneId: 'dien-vo-truong', x: 3440, y: 1200, hp: 24000, maxHp: 24000, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_2', worldId: 'sect', kind: 'demon_beast', name: 'Huyền Thiên Yêu Lang', zoneId: 'dien-vo-truong', x: 3440, y: 1370, hp: 24000, maxHp: 24000, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_3', worldId: 'sect', kind: 'demon_beast', name: 'Thủy Tinh Yêu Thú', zoneId: 'linh-mach-dong', x: 280, y: 560, hp: 62000, maxHp: 62000, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_boss_1', worldId: 'sect', kind: 'demon_beast', name: 'Hắc Phong Yêu Vương', zoneId: 'dien-vo-truong', x: 3580, y: 1280, hp: 180000, maxHp: 180000, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_boss_3', worldId: 'sect', kind: 'demon_beast', name: 'Thái Cổ Huyền Long', zoneId: 'dien-vo-truong', x: 3540, y: 1120, hp: 680000, maxHp: 680000, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_boss_2', worldId: 'pvp', kind: 'demon_beast', name: 'Viêm Ma Yêu Tướng', zoneId: 'pvp-center', x: 1920, y: 1580, hp: 380000, maxHp: 380000, respawnAt: 0, hitFlashUntil: 0 },
       { id: 'pvp_stele', worldId: 'pvp', kind: 'pvp_stele', name: 'Bảng Phong Thần', zoneId: 'pvp-leaderboard', x: 1920, y: 315, hp: 99999, maxHp: 99999, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'pvp_dummy_1', worldId: 'pvp', kind: 'dummy', name: 'Mộc Nhân Đấu Trường', zoneId: 'pvp-center', x: 3250, y: 1120, hp: 4000, maxHp: 4000, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'pvp_dummy_2', worldId: 'pvp', kind: 'dummy', name: 'Mộc Nhân Đấu Trường', zoneId: 'pvp-center', x: 3340, y: 1120, hp: 4000, maxHp: 4000, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'pvp_dummy_1', worldId: 'pvp', kind: 'dummy', name: 'Mộc Nhân Đấu Trường', zoneId: 'pvp-center', x: 3250, y: 1120, hp: 16000, maxHp: 16000, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'pvp_dummy_2', worldId: 'pvp', kind: 'dummy', name: 'Mộc Nhân Đấu Trường', zoneId: 'pvp-center', x: 3340, y: 1120, hp: 16000, maxHp: 16000, respawnAt: 0, hitFlashUntil: 0 },
       { id: 'treasure_1', worldId: 'sect', kind: 'treasure', name: 'Bảo Rương Vọng Tiên', zoneId: 'vong-tien-dinh', x: 2770, y: 265, hp: 1, maxHp: 1, respawnAt: 0, hitFlashUntil: 0 },
       { id: 'treasure_2', worldId: 'sect', kind: 'treasure', name: 'Bảo Rương Linh Mạch', zoneId: 'linh-mach-dong', x: 360, y: 740, hp: 1, maxHp: 1, respawnAt: 0, hitFlashUntil: 0 },
       { id: 'treasure_3', worldId: 'pvp', kind: 'treasure', name: 'Chiến Lợi Bảo Rương', zoneId: 'pvp-center', x: 3420, y: 1080, hp: 1, maxHp: 1, respawnAt: 0, hitFlashUntil: 0 },
@@ -318,9 +319,9 @@ export class GameWorldDO extends DurableObject<Env> {
   private createStarterCharacter(accountId: string, name: string, startAsDemoElder: boolean, skinId: string, weaponId = 'kiem') {
     const now = Date.now();
     const realmId = startAsDemoElder ? 6 : 0;
-    const tuVi = startAsDemoElder ? 1968 : 20;
-    const hp = startAsDemoElder ? 2480 : 600;
-    const mp = startAsDemoElder ? 1180 : 300;
+    const tuVi = startAsDemoElder ? 18500 : 20;
+    const hp = startAsDemoElder ? 8500 : 900;
+    const mp = startAsDemoElder ? 4200 : 450;
     const stones = startAsDemoElder ? 18480 : 600;
     const jade = startAsDemoElder ? 340 : 60;
     const x = 1920;
@@ -1172,9 +1173,9 @@ export class GameWorldDO extends DurableObject<Env> {
           this.pendingTexts.push({ id: crypto.randomUUID(), x: ent.x, y: ent.y - 24, text: `+1 ${ITEMS[itemId].name}`, color: '#58e396', kind: 'qi' });
         } else if (ent.kind === 'treasure') {
           ent.respawnAt = now + 45000;
-          const stones = 280 + Math.floor(Math.random() * 360);
-          const jade = 12 + Math.floor(Math.random() * 20);
-          const tuVi = 200 + Math.floor(Math.random() * 250);
+          const stones = 380 + Math.floor(Math.random() * 480);
+          const jade = 15 + Math.floor(Math.random() * 25);
+          const tuVi = Math.max(220, Math.round(p.maxTuVi * 0.055));
           const lootPool = ['tu_khi_dan', 'hoi_linh_dan', 'truc_co_dan', 'kim_dan_bao_lo'];
           const bonusItem = lootPool[Math.floor(Math.random() * (p.realmId >= 6 ? 4 : 3))];
           p.spiritStones += stones;
@@ -1337,11 +1338,11 @@ export class GameWorldDO extends DurableObject<Env> {
       }
       case 'upgrade_weapon': {
         const curLv = p.weaponLevel || 0;
-        if (curLv >= 10) {
-          this.sendToPlayer(p.id, { type: 'toast', text: 'Binh khí đã đạt cảnh giới Thần Binh +10!', tone: 'gold' });
+        if (curLv >= 15) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Binh khí đã đạt đỉnh phong Thần Binh +15!', tone: 'gold' });
           return;
         }
-        const stoneCost = (curLv + 1) * 300;
+        const stoneCost = (curLv + 1) * 350;
         const yeuDanCost = curLv + 1;
         const ownedYeuDan = p.inventory['yeu_dan'] || 0;
         if (p.spiritStones < stoneCost || ownedYeuDan < yeuDanCost) {
@@ -1356,7 +1357,7 @@ export class GameWorldDO extends DurableObject<Env> {
         p.inventory['yeu_dan'] = ownedYeuDan - yeuDanCost;
         if (p.inventory['yeu_dan'] <= 0) delete p.inventory['yeu_dan'];
 
-        const rate = curLv < 4 ? 1.0 : Math.max(0.55, 1 - (curLv - 3) * 0.07);
+        const rate = curLv < 4 ? 1.0 : Math.max(0.38, 1 - (curLv - 3) * 0.055);
         if (Math.random() <= rate) {
           p.weaponLevel = curLv + 1;
           this.computeStats(p, now);
@@ -1856,7 +1857,7 @@ export class GameWorldDO extends DurableObject<Env> {
         } else {
           this.entities.push({
             id: `evt_boss_${Date.now()}`, worldId: p.worldId, kind: 'demon_beast', name: 'Thiên Ngoại Yêu Vương',
-            zoneId: getZoneAtPoint(p.x, p.y, p.worldId).id, x: p.x + 80, y: p.y + 30, hp: 18000, maxHp: 18000, respawnAt: 0, hitFlashUntil: 0,
+            zoneId: getZoneAtPoint(p.x, p.y, p.worldId).id, x: p.x + 80, y: p.y + 30, hp: 260000, maxHp: 260000, respawnAt: 0, hitFlashUntil: 0,
           });
           this.pushChat('system', 'sys', 'Hệ Thống', 'BOSS', '#ff5268', `Thiên Ngoại Yêu Vương vừa giáng lâm tại ${getZoneAtPoint(p.x, p.y, p.worldId).name}!`);
           this.broadcast({ type: 'toast', text: 'CẢNH BÁO: Thiên Ngoại Yêu Vương giáng lâm!', tone: 'error' });
@@ -1994,12 +1995,13 @@ export class GameWorldDO extends DurableObject<Env> {
       this.sendToPlayer(victim.id, { type: 'force_sync', worldId: victim.worldId, x: victim.x, y: victim.y });
       this.broadcastMove(victim);
       attacker.pvpKills += 1;
-      attacker.spiritStones += 150;
-      attacker.tuVi = Math.min(attacker.maxTuVi, attacker.tuVi + 200);
+      attacker.spiritStones += 250;
+      const pvpTuVi = Math.max(180, Math.round(attacker.maxTuVi * 0.04));
+      attacker.tuVi = Math.min(attacker.maxTuVi, attacker.tuVi + pvpTuVi);
       this.persistPlayer(attacker);
       this.persistPlayer(victim);
       this.sendToPlayer(victim.id, { type: 'toast', text: `Bạn đã bị ${attacker.name} đánh bại tại Đấu Trường PvP!`, tone: 'error' });
-      this.sendToPlayer(attacker.id, { type: 'toast', text: `Đánh bại ${victim.name}! +150 Đá, +200 Tu Vi`, tone: 'gold' });
+      this.sendToPlayer(attacker.id, { type: 'toast', text: `Đánh bại ${victim.name}! +250 Đá, +${pvpTuVi.toLocaleString('en-US')} Tu Vi`, tone: 'gold' });
       this.pushChat('system', 'sys', 'Đấu Trường', 'PVP', '#ff5268', `${attacker.name} vừa đánh bại ${victim.name}!`);
       this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
     }
@@ -2012,22 +2014,31 @@ export class GameWorldDO extends DurableObject<Env> {
     if (ent.hp === 0) {
       if (ent.id.startsWith('evt_')) {
         this.entities = this.entities.filter((e) => e.id !== ent.id);
-        p.spiritStones += 1200;
-        p.immortalJade += 65;
-        p.tuVi = Math.min(p.maxTuVi, p.tuVi + 900);
+        p.spiritStones += 1500;
+        p.immortalJade += 75;
+        const evtTuVi = Math.max(500, Math.round(p.maxTuVi * 0.14));
+        p.tuVi = Math.min(p.maxTuVi, p.tuVi + evtTuVi);
         this.pushChat('system', 'sys', 'Hệ Thống', 'CHIẾN TÍCH', '#f5c451', `${p.name} đã tiêu diệt ${ent.name}!`);
       } else {
         ent.respawnAt = now + (ent.kind === 'dummy' ? 5000 : 12000);
       }
-      const isBoss = ent.maxHp >= 15000;
-      const stones = ent.kind === 'dummy' ? 45 : isBoss ? 480 : 190;
-      const tuVi = ent.kind === 'dummy' ? 60 : isBoss ? 560 : 230;
+      const isBoss = ent.maxHp >= 100000;
+      const isAncientBoss = ent.maxHp >= 500000;
+      const stones = ent.kind === 'dummy' ? 65 : isAncientBoss ? 1400 : isBoss ? 680 : 240;
+      const tuVi =
+        ent.kind === 'dummy'
+          ? Math.max(45, Math.min(12000, Math.round(p.maxTuVi * 0.015)))
+          : isAncientBoss
+          ? Math.max(700, Math.round(p.maxTuVi * 0.12))
+          : isBoss
+          ? Math.max(360, Math.round(p.maxTuVi * 0.08))
+          : Math.max(120, Math.round(p.maxTuVi * 0.035));
       p.spiritStones += stones;
       p.tuVi = Math.min(p.maxTuVi, p.tuVi + tuVi);
       if (ent.kind === 'demon_beast') {
         p.beastsKilled += 1;
-        p.inventory['huyen_hoa_thao'] = (p.inventory['huyen_hoa_thao'] || 0) + 1;
-        const yeuDanDrop = isBoss ? 3 : 1;
+        p.inventory['huyen_hoa_thao'] = (p.inventory['huyen_hoa_thao'] || 0) + (isAncientBoss ? 3 : 1);
+        const yeuDanDrop = isAncientBoss ? 6 : isBoss ? 3 : 1;
         p.inventory['yeu_dan'] = (p.inventory['yeu_dan'] || 0) + yeuDanDrop;
         let bonusNote = `+${yeuDanDrop} Yêu Đan`;
         if (isBoss) {

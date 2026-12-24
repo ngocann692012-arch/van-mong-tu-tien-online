@@ -200,9 +200,9 @@ export function createStarterCharacter(
 ) {
   const now = Date.now();
   const realmId = startAsDemoElder ? 6 : 0;
-  const tuVi = startAsDemoElder ? 1968 : 20;
-  const hp = startAsDemoElder ? 2480 : 600;
-  const mp = startAsDemoElder ? 1180 : 300;
+  const tuVi = startAsDemoElder ? 18500 : 20;
+  const hp = startAsDemoElder ? 8500 : 900;
+  const mp = startAsDemoElder ? 4200 : 450;
   const stones = startAsDemoElder ? 18480 : 600;
   const jade = startAsDemoElder ? 340 : 60;
   const x = 1920;
