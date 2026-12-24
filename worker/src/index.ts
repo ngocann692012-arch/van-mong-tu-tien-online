@@ -658,7 +658,7 @@ export class GameWorldDO extends DurableObject<Env> {
         server.send(JSON.stringify(initMsg));
       }
 
-      await this.ctx.storage.setAlarm(Date.now() + 140);
+      await this.ctx.storage.setAlarm(Date.now() + 450);
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -2911,7 +2911,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/') || url.pathname === '/ws') {
       const stub = env.WORLD_DO.getByName('van-mong-main');
-      return stub.fetch(request);
+      try {
+        return await stub.fetch(request);
+      } catch (err) {
+        return Response.json({ ok: false, error: String(err) }, { status: 503 });
+      }
     }
     const res = await env.ASSETS.fetch(request);
     const extIdx = url.pathname.lastIndexOf('.');
