@@ -201,25 +201,33 @@ export const HudOverlay: React.FC<Props> = ({
             height: isCompactPortrait ? 40 : isMobile ? 48 : 68,
             flexShrink: 0,
             background: '#172038',
-            border: '2px solid #f5c451',
+            border: `2px solid ${self.skinId === 'admin_yui' ? '#ff78c8' : '#f5c451'}`,
             cursor: 'pointer',
             overflow: 'hidden',
           }}
         >
-          <div
-            style={{
-              width: 56,
-              height: 56,
-              transform: isCompactPortrait ? 'scale(0.85)' : isMobile ? 'scale(1.0)' : 'scale(1.38)',
-              transformOrigin: 'top center',
-              marginLeft: isCompactPortrait ? -8 : isMobile ? -4 : 6,
-              marginTop: 0,
-              backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)',
-              backgroundRepeat: 'no-repeat',
-              backgroundPosition: `0px -${skinRow * 56}px`,
-              imageRendering: 'pixelated',
-            }}
-          />
+          {self.skinId === 'admin_yui' ? (
+            <img
+              src="/assets/sprites/yui_portrait.png"
+              alt="Yui"
+              style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }}
+            />
+          ) : (
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                transform: isCompactPortrait ? 'scale(0.85)' : isMobile ? 'scale(1.0)' : 'scale(1.38)',
+                transformOrigin: 'top center',
+                marginLeft: isCompactPortrait ? -8 : isMobile ? -4 : 6,
+                marginTop: 0,
+                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)',
+                backgroundRepeat: 'no-repeat',
+                backgroundPosition: `0px -${skinRow * 56}px`,
+                imageRendering: 'pixelated',
+              }}
+            />
+          )}
           <div
             style={{
               position: 'absolute',

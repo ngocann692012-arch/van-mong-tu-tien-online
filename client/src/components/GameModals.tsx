@@ -192,14 +192,18 @@ export const GameModals: React.FC<Props> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {/* Character Header Card */}
                 <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <div style={{ width: 72, height: 72, background: '#172038', border: '2px solid #f5c451', overflow: 'hidden', flexShrink: 0 }}>
-                    <div
-                      style={{
-                        width: 56, height: 56, transform: 'scale(1.4)', transformOrigin: 'top center', marginLeft: 8,
-                        backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)', backgroundRepeat: 'no-repeat',
-                        backgroundPosition: `0px -${skinRow * 56}px`, imageRendering: 'pixelated',
-                      }}
-                    />
+                  <div style={{ width: 72, height: 72, background: '#172038', border: `2px solid ${self.skinId === 'admin_yui' ? '#ff78c8' : '#f5c451'}`, overflow: 'hidden', flexShrink: 0 }}>
+                    {self.skinId === 'admin_yui' ? (
+                      <img src="/assets/sprites/yui_portrait.png" alt="Yui" style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
+                    ) : (
+                      <div
+                        style={{
+                          width: 56, height: 56, transform: 'scale(1.4)', transformOrigin: 'top center', marginLeft: 8,
+                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)', backgroundRepeat: 'no-repeat',
+                          backgroundPosition: `0px -${skinRow * 56}px`, imageRendering: 'pixelated',
+                        }}
+                      />
+                    )}
                   </div>
                   <div style={{ flex: 1, minWidth: 190 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -336,14 +340,18 @@ export const GameModals: React.FC<Props> = ({
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'center' }}>
-                    <div style={{ width: 68, height: 68, background: '#172038', border: `2px solid ${inspectedPlayer.role === 'admin' ? '#ff5c7a' : '#3ec79a'}`, overflow: 'hidden', flexShrink: 0 }}>
-                      <div
-                        style={{
-                          width: 56, height: 56, transform: 'scale(1.35)', transformOrigin: 'top center', marginLeft: 6,
-                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)', backgroundRepeat: 'no-repeat',
-                          backgroundPosition: `0px -${pSkinRow * 56}px`, imageRendering: 'pixelated',
-                        }}
-                      />
+                    <div style={{ width: 68, height: 68, background: '#172038', border: `2px solid ${inspectedPlayer.skinId === 'admin_yui' ? '#ff78c8' : inspectedPlayer.role === 'admin' ? '#ff5c7a' : '#3ec79a'}`, overflow: 'hidden', flexShrink: 0 }}>
+                      {inspectedPlayer.skinId === 'admin_yui' ? (
+                        <img src="/assets/sprites/yui_portrait.png" alt="Yui" style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
+                      ) : (
+                        <div
+                          style={{
+                            width: 56, height: 56, transform: 'scale(1.35)', transformOrigin: 'top center', marginLeft: 6,
+                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)', backgroundRepeat: 'no-repeat',
+                            backgroundPosition: `0px -${pSkinRow * 56}px`, imageRendering: 'pixelated',
+                          }}
+                        />
+                      )}
                     </div>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -689,10 +697,13 @@ export const GameModals: React.FC<Props> = ({
               </div>
 
               <div className="px-box px-box-indigo" style={{ padding: 12 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}>Đổi Ngoại Hình / Skin (Nam & Nữ)</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}>
+                  Đổi Ngoại Hình / Skin (Nam & Nữ{self.role === 'admin' ? ' · 🎸 Có Skin Đặc Biệt Admin' : ''})
+                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                  {SKINS.map((sk) => {
+                  {SKINS.filter((sk) => !sk.adminOnly || self.role === 'admin').map((sk) => {
                     const active = self.skinId === sk.id;
+                    const isSpecial = Boolean(sk.adminOnly);
                     return (
                       <button
                         key={sk.id}
@@ -701,21 +712,59 @@ export const GameModals: React.FC<Props> = ({
                           sfx.click();
                           onSend({ type: 'change_skin', skinId: sk.id });
                         }}
-                        style={{ flexDirection: 'column', padding: '6px 4px', gap: 2, borderColor: active ? '#f5c451' : sk.accent }}
+                        style={{
+                          flexDirection: 'column',
+                          padding: '6px 4px',
+                          gap: 3,
+                          borderColor: active ? '#f5c451' : sk.accent,
+                          background: isSpecial && !active ? 'linear-gradient(180deg, rgba(84,26,58,0.85), rgba(34,18,46,0.9))' : undefined,
+                          gridColumn: isSpecial ? 'span 3' : undefined,
+                        }}
                       >
-                        <div
-                          style={{
-                            width: 56,
-                            height: 56,
-                            transform: 'scale(0.85)',
-                            margin: '-4px 0',
-                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)',
-                            backgroundRepeat: 'no-repeat',
-                            backgroundPosition: `0px -${sk.row * 56}px`,
-                            imageRendering: 'pixelated',
-                          }}
-                        />
-                        <span style={{ fontSize: 11 }}>{sk.label}</span>
+                        {isSpecial ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px 8px' }}>
+                            <img
+                              src="/assets/sprites/yui_portrait.png"
+                              alt={sk.label}
+                              style={{ width: 48, height: 48, imageRendering: 'pixelated', border: '2px solid #ff9ec4' }}
+                            />
+                            <div
+                              style={{
+                                width: 56,
+                                height: 56,
+                                transform: 'scale(0.95)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)',
+                                backgroundRepeat: 'no-repeat',
+                                backgroundPosition: `0px -${sk.row * 56}px`,
+                                imageRendering: 'pixelated',
+                              }}
+                            />
+                            <div style={{ textAlign: 'left' }}>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: active ? '#1a1204' : '#ff9ec4' }}>
+                                🎸 {sk.label}
+                              </div>
+                              <div style={{ fontSize: 10, opacity: 0.9 }}>
+                                Độc quyền Admin · Hoạt ảnh Guitar &amp; Sóng Âm Hoa Anh Đào
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div
+                              style={{
+                                width: 56,
+                                height: 56,
+                                transform: 'scale(0.85)',
+                                margin: '-4px 0',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)',
+                                backgroundRepeat: 'no-repeat',
+                                backgroundPosition: `0px -${sk.row * 56}px`,
+                                imageRendering: 'pixelated',
+                              }}
+                            />
+                            <span style={{ fontSize: 11 }}>{sk.label}</span>
+                          </>
+                        )}
                       </button>
                     );
                   })}

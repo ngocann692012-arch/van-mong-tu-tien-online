@@ -7,6 +7,7 @@ import json
 import math
 import os
 from PIL import Image, ImageDraw
+from build_yui_skin import build_yui_portrait, draw_yui_frame
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, "client", "public", "assets", "sprites")
@@ -98,6 +99,20 @@ SKINS = {
         "band": (110, 238, 248, 255),
         "sash": (246, 202, 82, 255),
         "aura": (196, 134, 255, 215),
+    },
+    "admin_yui": {
+        "gender": "female",
+        "label": "K-ON! · Yui (Admin)",
+        "adminOnly": True,
+        "hair": (132, 82, 59, 255),
+        "hair_hi": (172, 114, 82, 255),
+        "robe": (93, 105, 152, 255),
+        "robe_dark": (51, 55, 84, 255),
+        "robe_hi": (143, 176, 224, 255),
+        "inner": (211, 226, 245, 255),
+        "band": (245, 202, 82, 255),
+        "sash": (255, 146, 204, 255),
+        "aura": (255, 146, 204, 220),
     },
 }
 
@@ -456,7 +471,15 @@ def build_cultivator_sheet():
     meta = {
         "frameWidth": W,
         "frameHeight": H,
-        "skins": [{"id": k, "label": SKINS[k]["label"], "gender": SKINS[k]["gender"]} for k in skin_keys],
+        "skins": [
+            {
+                "id": k,
+                "label": SKINS[k]["label"],
+                "gender": SKINS[k]["gender"],
+                **({"adminOnly": True} if SKINS[k].get("adminOnly") else {}),
+            }
+            for k in skin_keys
+        ],
         "animations": {},
     }
 
@@ -466,7 +489,10 @@ def build_cultivator_sheet():
         for row, sname in enumerate(skin_keys):
             pal = SKINS[sname]
             for f in range(count):
-                tile = draw_cultivator_frame(anim_name, direction, f, pal)
+                if sname == "admin_yui":
+                    tile = draw_yui_frame(anim_name, direction, f)
+                else:
+                    tile = draw_cultivator_frame(anim_name, direction, f, pal)
                 sheet.alpha_composite(tile, dest=((col + f) * W, row * H))
         col += count
 
@@ -724,9 +750,10 @@ def build_vfx_sheet():
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     build_cultivator_sheet()
+    build_yui_portrait(OUT_DIR)
     build_entities_sheet()
     build_vfx_sheet()
-    print("6-skin 4-dir pixel spritesheets built successfully!")
+    print("7-skin (incl. Admin Yui K-ON!) 4-dir pixel spritesheets built successfully!")
 
 
 if __name__ == "__main__":

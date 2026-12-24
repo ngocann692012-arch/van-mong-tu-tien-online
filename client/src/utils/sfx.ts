@@ -247,6 +247,36 @@ class CultivationAudio {
       this.tone(1280 + i * 160, 260, 0.16, 'square', 0.085, delay);
     }
   }
+
+  yuiGuitar(skillId?: string) {
+    this.unlockAndStartBgm();
+    if (!skillId || skillId.startsWith('basic_')) {
+      // Crisp bright Les Paul power-chord strum (E5)
+      [329.63, 493.88, 659.25].forEach((f, idx) => {
+        this.tone(f, f * 0.995, 0.22, 'sawtooth', 0.048, idx * 0.018);
+      });
+      return;
+    }
+    if (skillId.includes('danhoi') || skillId.includes('tam') || skillId.includes('xuan') || skillId.includes('cam_lo') || skillId.includes('tu_nguyen') || skillId.includes('huyet') || skillId.includes('chien_hon')) {
+      // Gentle acoustic sakura melody arpeggio
+      [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((f, idx) => {
+        this.tone(f, f, 0.25, 'triangle', 0.06, idx * 0.055);
+      });
+      return;
+    }
+    if (skillId.includes('van_kiem') || skillId.includes('loan_vu') || skillId.includes('trieu_phuong') || skillId.includes('luu_tinh') || skillId.includes('giang_son') || skillId.includes('tien_vu') || skillId.includes('cuong_phien')) {
+      // Full K-ON! Fuwa Fuwa concert overdrive finale chord + shimmer
+      [261.63, 329.63, 392.0, 523.25, 659.25, 783.99].forEach((f, idx) => {
+        this.tone(f, f * 1.01, 0.48, idx < 3 ? 'sawtooth' : 'triangle', 0.05, idx * 0.032);
+      });
+      this.noise(0.28, 3200, 1.4, 0.07, 0.05);
+      return;
+    }
+    // Melodic riff burst
+    [440, 554.37, 659.25, 880].forEach((f, idx) => {
+      this.tone(f, f, 0.2, 'sawtooth', 0.045, idx * 0.045);
+    });
+  }
 }
 
 export const sfx = new CultivationAudio();

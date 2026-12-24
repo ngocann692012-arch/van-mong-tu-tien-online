@@ -1,6 +1,7 @@
 import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
+  type SkinId,
   type WeaponId,
   type WorldId,
   clampToNearestWalkable,
@@ -13,6 +14,7 @@ import type { FacingDir, FloatingTextEvent, VfxEvent } from './protocol.js';
 export interface CombatActor {
   id: string;
   name: string;
+  skinId?: SkinId;
   weaponId: WeaponId;
   worldId: WorldId;
   x: number;
@@ -156,7 +158,8 @@ export function executeBasicAttack(
   const b = weapon.basicAttack;
   if ((p.cooldowns['basic'] || 0) > now) return false;
   p.cooldowns['basic'] = now + (p.godMode ? Math.min(180, b.cooldownMs) : b.cooldownMs);
-  cb.setCastAnimUntil(now + 260);
+  cb.setCastAnimUntil(now + 320);
+  const basicSkillId = `basic_${weapon.id}`;
 
   const ang = resolveAimAngle(p, aimAngleInput, enemies, entities, b.range);
   const nearest = findNearestTarget(p.x, p.y, p.id, p.worldId, enemies, entities, b.range);
@@ -170,7 +173,7 @@ export function executeBasicAttack(
     const dmg = Math.round(p.atk * b.damageMult * (isCrit ? (comboCrit ? 1.9 : b.critMult) : 1));
     const tx = nearest ? nearest.target.x : p.x + Math.cos(ang) * 140;
     const ty = nearest ? nearest.target.y : p.y + Math.sin(ang) * 140;
-    cb.pushVfx({ id: crypto.randomUUID(), kind: 'kiemkhi', x: p.x, y: p.y, tx, ty, color: comboCrit ? '#ffe875' : weapon.accent });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: 'kiemkhi', skillId: basicSkillId, casterSkinId: p.skinId, x: p.x, y: p.y, tx, ty, angle: Math.atan2(ty - p.y, tx - p.x), color: comboCrit ? '#ffe875' : weapon.accent });
     if (nearest) {
       if (nearest.kind === 'player') cb.damagePlayer(nearest.target.id, dmg, isCrit);
       else cb.damageEntity(nearest.target.id, dmg, isCrit);
@@ -184,7 +187,7 @@ export function executeBasicAttack(
   // 2. ĐAO: Wide 150deg Cone Cleave + Lifesteal
   if (weapon.id === 'dao') {
     const halfCone = (((b.coneDeg || 150) / 2) * Math.PI) / 180;
-    cb.pushVfx({ id: crypto.randomUUID(), kind: 'dao_cleave', x: p.x, y: p.y, angle: ang, radius: b.range, color: weapon.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: 'dao_cleave', skillId: basicSkillId, casterSkinId: p.skinId, x: p.x, y: p.y, angle: ang, radius: b.range, color: weapon.color });
     for (const e of entities) {
       if (e.worldId !== p.worldId) continue;
       const dist = Math.hypot(e.x - p.x, e.y - p.y);
@@ -225,7 +228,7 @@ export function executeBasicAttack(
       const moved = stepPosition(p.x, p.y, Math.cos(ang) * b.dashPx, Math.sin(ang) * b.dashPx, p.flying, p.worldId);
       cb.moveActor(p.id, moved.x, moved.y);
     }
-    cb.pushVfx({ id: crypto.randomUUID(), kind: 'thuong_thrust', x: startX, y: startY, tx: endX, ty: endY, angle: ang, color: weapon.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: 'thuong_thrust', skillId: basicSkillId, casterSkinId: p.skinId, x: startX, y: startY, tx: endX, ty: endY, angle: ang, color: weapon.color });
     for (const e of entities) {
       if (e.worldId !== p.worldId) continue;
       if (pointToSegDist(e.x, e.y, startX, startY, endX, endY) <= 68) {
@@ -254,7 +257,7 @@ export function executeBasicAttack(
     const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 210;
     const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 210;
     const splashR = b.aoeRadius || 95;
-    cb.pushVfx({ id: crypto.randomUUID(), kind: b.vfx, x: p.x, y: p.y, tx: impactX, ty: impactY, radius: splashR, color: weapon.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: b.vfx, skillId: basicSkillId, casterSkinId: p.skinId, x: p.x, y: p.y, tx: impactX, ty: impactY, radius: splashR, color: weapon.color });
     for (const e of entities) {
       if (e.worldId !== p.worldId) continue;
       if (Math.hypot(e.x - impactX, e.y - impactY) <= splashR) {
@@ -278,7 +281,7 @@ export function executeBasicAttack(
   if (weapon.id === 'cung') {
     const tx = nearest ? nearest.target.x : p.x + Math.cos(ang) * 290;
     const ty = nearest ? nearest.target.y : p.y + Math.sin(ang) * 290;
-    cb.pushVfx({ id: crypto.randomUUID(), kind: 'cung_arrow', x: p.x, y: p.y, tx, ty, angle: Math.atan2(ty - p.y, tx - p.x), color: weapon.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: 'cung_arrow', skillId: basicSkillId, casterSkinId: p.skinId, x: p.x, y: p.y, tx, ty, angle: Math.atan2(ty - p.y, tx - p.x), color: weapon.color });
     if (nearest) {
       const isCrit = Math.random() < b.critChance;
       const dmg = Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1));
@@ -292,7 +295,7 @@ export function executeBasicAttack(
   const tx = nearest ? nearest.target.x : p.x + Math.cos(ang) * 220;
   const ty = nearest ? nearest.target.y : p.y + Math.sin(ang) * 220;
   const windAng = Math.atan2(ty - p.y, tx - p.x);
-  cb.pushVfx({ id: crypto.randomUUID(), kind: 'quat_wind', x: p.x, y: p.y, tx, ty, angle: windAng, color: weapon.color });
+  cb.pushVfx({ id: crypto.randomUUID(), kind: 'quat_wind', skillId: basicSkillId, casterSkinId: p.skinId, x: p.x, y: p.y, tx, ty, angle: windAng, color: weapon.color });
   for (const e of entities) {
     if (e.worldId !== p.worldId) continue;
     if (pointToSegDist(e.x, e.y, p.x, p.y, tx, ty) <= 58) {
@@ -338,19 +341,25 @@ export function executeWeaponSkill(
 
   if (!p.godMode) cb.spendMp(skill.mpCost);
   p.cooldowns[cdKey] = p.godMode ? now + 550 : now + skill.cooldownMs;
-  cb.setCastAnimUntil(now + 450);
+  cb.setCastAnimUntil(now + 580);
 
   const dmgBase = Math.round(p.atk * skill.damageMult);
   const aimAng = resolveAimAngle(p, aimAngleInput, enemies, entities, Math.max(240, skill.range));
 
   if (skill.behavior === 'shield' || skill.behavior === 'dash_shield' || skill.behavior === 'backstep_shield') {
     cb.setShieldUntil(now + 6000);
+    const oldX = p.x;
+    const oldY = p.y;
+    let newX = p.x;
+    let newY = p.y;
     if (skill.dashPx) {
       const moveAng = skill.behavior === 'backstep_shield' ? aimAng + Math.PI : aimAng;
       const moved = stepPosition(p.x, p.y, Math.cos(moveAng) * skill.dashPx, Math.sin(moveAng) * skill.dashPx, p.flying, p.worldId);
+      newX = moved.x;
+      newY = moved.y;
       cb.moveActor(p.id, moved.x, moved.y);
     }
-    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: p.x, y: p.y, color: skill.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, skillId: skill.id, casterSkinId: p.skinId, x: newX, y: newY, tx: oldX, ty: oldY, angle: aimAng, radius: skill.range || 160, color: skill.color });
     cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 38, text: `${skill.name}!`, color: skill.color, kind: 'heal' });
 
     if (skill.damageMult > 0) {
@@ -380,7 +389,7 @@ export function executeWeaponSkill(
     const healHp = Math.round(p.maxHp * hpPct);
     const healMp = Math.round(p.maxMp * mpPct);
     cb.healSelf(healHp, healMp);
-    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: p.x, y: p.y, color: skill.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, skillId: skill.id, casterSkinId: p.skinId, x: p.x, y: p.y, radius: skill.aoeRadius || skill.range || 180, color: skill.color });
     cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 38, text: `+${healHp} KH`, color: '#58e396', kind: 'heal' });
 
     if (skill.behavior === 'heal_ally') {
@@ -401,7 +410,7 @@ export function executeWeaponSkill(
     const near = findNearestTarget(targetX ?? p.x, targetY ?? p.y, p.id, p.worldId, enemies, entities, skill.range);
     const vx = near ? near.target.x : (targetX ?? p.x + Math.cos(aimAng) * 140);
     const vy = near ? near.target.y : (targetY ?? p.y + Math.sin(aimAng) * 140);
-    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: vx, y: vy, tx: p.x, ty: p.y, color: skill.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, skillId: skill.id, casterSkinId: p.skinId, x: vx, y: vy, tx: p.x, ty: p.y, radius: skill.aoeRadius || 130, color: skill.color });
     const isCrit = Math.random() < 0.42;
     const dmg = isCrit ? Math.round(dmgBase * 1.65) : dmgBase;
     if (near) {
@@ -420,7 +429,7 @@ export function executeWeaponSkill(
       const moved = stepPosition(p.x, p.y, Math.cos(aimAng) * skill.dashPx, Math.sin(aimAng) * skill.dashPx, p.flying, p.worldId);
       cb.moveActor(p.id, moved.x, moved.y);
     }
-    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: sx, y: sy, tx: ex, ty: ey, angle: aimAng, color: skill.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, skillId: skill.id, casterSkinId: p.skinId, x: sx, y: sy, tx: ex, ty: ey, angle: aimAng, color: skill.color });
     for (const e of entities) {
       if (e.worldId !== p.worldId) continue;
       if (pointToSegDist(e.x, e.y, sx, sy, ex, ey) <= 82) {
@@ -448,6 +457,8 @@ export function executeWeaponSkill(
       cb.pushVfx({
         id: crypto.randomUUID(),
         kind: 'cung_arrow',
+        skillId: skill.id,
+        casterSkinId: p.skinId,
         x: p.x,
         y: p.y,
         tx: p.x + Math.cos(a) * skill.range,
@@ -488,7 +499,7 @@ export function executeWeaponSkill(
       cb.moveActor(p.id, moved.x, moved.y);
     }
     const radius = skill.aoeRadius || skill.range;
-    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: p.x, y: p.y, angle: aimAng, radius, color: skill.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, skillId: skill.id, casterSkinId: p.skinId, x: p.x, y: p.y, angle: aimAng, radius, color: skill.color });
     const halfCone = (140 / 2) * (Math.PI / 180);
     let totalDealt = 0;
     for (const e of entities) {
@@ -522,7 +533,7 @@ export function executeWeaponSkill(
     const cx = near ? near.target.x : (targetX ?? p.x + Math.cos(aimAng) * Math.min(260, skill.range));
     const cy = near ? near.target.y : (targetY ?? p.y + Math.sin(aimAng) * Math.min(260, skill.range));
     const r = skill.aoeRadius || 180;
-    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: cx, y: cy, tx: p.x, ty: p.y, radius: r, color: skill.color });
+    cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, skillId: skill.id, casterSkinId: p.skinId, x: cx, y: cy, tx: p.x, ty: p.y, radius: r, color: skill.color });
     for (const e of entities) {
       if (e.worldId !== p.worldId) continue;
       if (Math.hypot(e.x - cx, e.y - cy) <= r) {
@@ -547,7 +558,7 @@ export function executeWeaponSkill(
 
   // Default: aoe_self (Vạn Kiếm, Loạn Vũ, Giang Sơn, Cuồng Bão)
   const r = skill.aoeRadius || 380;
-  cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, x: p.x, y: p.y, radius: r, color: skill.color });
+  cb.pushVfx({ id: crypto.randomUUID(), kind: skill.vfx, skillId: skill.id, casterSkinId: p.skinId, x: p.x, y: p.y, radius: r, color: skill.color });
   let totalDealt = 0;
   for (const e of entities) {
     if (e.worldId !== p.worldId) continue;

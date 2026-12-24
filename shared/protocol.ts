@@ -153,6 +153,8 @@ export interface FloatingTextEvent {
 export interface VfxEvent {
   id: string;
   kind: VfxKind;
+  skillId?: string;
+  casterSkinId?: SkinId;
   x: number;
   y: number;
   tx?: number;

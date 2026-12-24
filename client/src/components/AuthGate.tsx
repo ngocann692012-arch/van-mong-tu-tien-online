@@ -54,8 +54,8 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
   }, []);
 
   const selectedWeapon = WEAPON_MAP[weaponId] || WEAPONS[0];
-  const selectedSkin = SKINS.find((s) => s.id === skinId) || SKINS[0];
-  const visibleSkins = SKINS.filter((s) => genderFilter === 'all' || s.gender === genderFilter);
+  const selectedSkin = SKINS.find((s) => s.id === skinId && !s.adminOnly) || SKINS[0];
+  const visibleSkins = SKINS.filter((s) => !s.adminOnly && (genderFilter === 'all' || s.gender === genderFilter));
 
   const handleRandomName = () => {
     sfx.click();

@@ -698,7 +698,8 @@ export type SkinId =
   | 'male_kimdan'
   | 'female_bachlien'
   | 'female_hoadao'
-  | 'female_huyennu';
+  | 'female_huyennu'
+  | 'admin_yui';
 
 export interface SkinDef {
   id: SkinId;
@@ -706,6 +707,7 @@ export interface SkinDef {
   gender: 'male' | 'female';
   row: number;
   accent: string;
+  adminOnly?: boolean;
 }
 
 export const SKINS: SkinDef[] = [
@@ -715,7 +717,15 @@ export const SKINS: SkinDef[] = [
   { id: 'female_bachlien', label: 'Nữ · Bạch Liên', gender: 'female', row: 3, accent: '#58e3c4' },
   { id: 'female_hoadao', label: 'Nữ · Hoa Đào', gender: 'female', row: 4, accent: '#f282a8' },
   { id: 'female_huyennu', label: 'Nữ · Tử Hà', gender: 'female', row: 5, accent: '#b876ff' },
+  { id: 'admin_yui', label: 'K-ON! · Yui (Admin)', gender: 'female', row: 6, accent: '#ff78c8', adminOnly: true },
 ];
+
+export function resolveAllowedSkin(requestedSkinId: unknown, role?: string | null): SkinId {
+  const found = SKINS.find((s) => s.id === requestedSkinId);
+  if (!found) return 'male_thanhvan';
+  if (found.adminOnly && role !== 'admin') return 'male_thanhvan';
+  return found.id;
+}
 
 export interface RealmDef {
   id: number;

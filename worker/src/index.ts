@@ -22,6 +22,7 @@ import {
   getZoneAtPoint,
   isPointWalkable,
   isTitleUnlocked,
+  resolveAllowedSkin,
 } from '../../shared/gameData';
 import {
   type CombatActor,
@@ -374,7 +375,6 @@ export class GameWorldDO extends DurableObject<Env> {
       const uname = String(body.username || '').trim().toLowerCase();
       const pwd = String(body.password || '');
       const dname = String(body.displayName || body.username || '').trim().slice(0, 18);
-      const validSkin = typeof body.skinId === 'string' && body.skinId ? body.skinId : 'male_thanhvan';
       const validWeapon = typeof body.weaponId === 'string' && WEAPONS.some((w) => w.id === body.weaponId) ? body.weaponId : 'kiem';
 
       if (uname.length < 3 || pwd.length < 4 || dname.length < 2) {
@@ -387,6 +387,7 @@ export class GameWorldDO extends DurableObject<Env> {
 
       const adminCheck = sql.exec<{ c: number }>("SELECT COUNT(*) as c FROM accounts WHERE role = 'admin'").one().c;
       const role = adminCheck === 0 ? 'admin' : 'player';
+      const validSkin = resolveAllowedSkin(body.skinId, role);
       const id = crypto.randomUUID();
       const now = Date.now();
       const hash = await hashPassword(pwd);
@@ -429,7 +430,7 @@ export class GameWorldDO extends DurableObject<Env> {
       const body = (await request.json().catch(() => ({}))) as any;
       const suffix = Math.floor(100 + Math.random() * 899);
       const dname = String(body.displayName || '').trim().slice(0, 18) || (body.preset === 'lampham' ? 'Lâm Phàm' : `Đạo Hữu ${suffix}`);
-      const validSkin = typeof body.skinId === 'string' && body.skinId ? body.skinId : 'male_thanhvan';
+      const validSkin = resolveAllowedSkin(body.skinId, 'player');
       const validWeapon = typeof body.weaponId === 'string' && WEAPONS.some((w) => w.id === body.weaponId) ? body.weaponId : 'kiem';
       const id = crypto.randomUUID();
       const uname = `guest_${id.slice(0, 10)}`;
@@ -514,7 +515,7 @@ export class GameWorldDO extends DurableObject<Env> {
       id: accountId,
       name: row.name,
       role,
-      skinId: SKINS.some((s) => s.id === row.skin_id) ? row.skin_id : 'male_thanhvan',
+      skinId: resolveAllowedSkin(row.skin_id, role),
       weaponId: WEAPONS.some((w) => w.id === row.weapon_id) ? row.weapon_id : 'kiem',
       worldId,
       realmId: row.realm_id,
@@ -785,7 +786,7 @@ export class GameWorldDO extends DurableObject<Env> {
         role: r.role === 'admin' ? 'admin' : 'player',
         realmId: live ? live.realmId : r.realmId,
         weaponId: WEAPONS.some((w) => w.id === (live ? live.weaponId : r.weaponId)) ? (live ? live.weaponId : r.weaponId) : 'kiem',
-        skinId: SKINS.some((s) => s.id === (live ? live.skinId : r.skinId)) ? (live ? live.skinId : r.skinId) : 'male_thanhvan',
+        skinId: resolveAllowedSkin(live ? live.skinId : r.skinId, r.role),
         spiritStones: live ? live.spiritStones : r.spiritStones,
         immortalJade: live ? live.immortalJade : r.immortalJade,
         combatPower: live ? live.combatPower : (r.combatPower || 0),
@@ -937,6 +938,10 @@ export class GameWorldDO extends DurableObject<Env> {
       case 'change_skin': {
         const found = SKINS.find((s) => s.id === msg.skinId);
         if (!found) return;
+        if (found.adminOnly && p.role !== 'admin') {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Ngoại hình K-ON! · Yui chỉ dành riêng cho Admin!', tone: 'error' });
+          return;
+        }
         p.skinId = found.id;
         this.persistPlayer(p);
         this.sendToPlayer(p.id, { type: 'toast', text: `Đã đổi ngoại hình: ${found.label}!`, tone: 'gold' });

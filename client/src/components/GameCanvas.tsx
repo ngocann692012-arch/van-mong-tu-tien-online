@@ -10,13 +10,18 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
   ZONES,
-  type VfxKind,
   type WeaponId,
   type WorldId,
   clampToNearestWalkable,
   getBridgeElevationAt,
   isPointWalkable,
 } from '../../../shared/gameData';
+import {
+  type ActiveVfx,
+  type BurstParticle,
+  type ShockRing,
+  renderUniqueSkillVfx,
+} from '../utils/skillVfxRenderer';
 import type {
   FacingDir,
   FloatingTextEvent,
@@ -178,19 +183,6 @@ interface VfxMeta {
   effects: Record<string, { row: number; frames: number; fps: number }>;
 }
 
-interface ActiveVfx {
-  id: string;
-  kind: VfxKind;
-  x: number;
-  y: number;
-  tx?: number;
-  ty?: number;
-  color?: string;
-  radius?: number;
-  angle?: number;
-  startedAt: number;
-}
-
 function drawHeldWeapon(
   ctx: CanvasRenderingContext2D,
   weaponId: WeaponId,
@@ -291,27 +283,6 @@ function drawHeldWeapon(
       break;
   }
   ctx.restore();
-}
-
-interface BurstParticle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  color: string;
-  life: number;
-  maxLife: number;
-  gravity: number;
-}
-
-interface ShockRing {
-  x: number;
-  y: number;
-  maxRadius: number;
-  color: string;
-  life: number;
-  maxLife: number;
 }
 
 interface ActiveFloatingText {
@@ -473,7 +444,25 @@ export const GameCanvas: React.FC<Props> = ({
           }
         };
 
-        if (v.kind === 'loiphap') {
+        if (v.casterSkinId === 'admin_yui' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
+          const isUlt =
+            v.kind === 'vankiem' ||
+            v.kind === 'dao_whirl' ||
+            v.kind === 'thuong_barrage' ||
+            v.kind === 'phap_meteor' ||
+            v.kind === 'cung_rain' ||
+            v.kind === 'quat_tornado' ||
+            v.skillId === 'giang_son_nhu_hoa';
+          shakeRef.current = {
+            amp: isUlt ? 10 : 4,
+            flashAlpha: isUlt ? 0.16 : 0.04,
+            flashColor: '#ffb8e6',
+          };
+          const px = v.x;
+          const py = v.y;
+          ringsRef.current.push({ x: px, y: py, maxRadius: isUlt ? 210 : 95, color: '#ff5eb8', life: 0, maxLife: isUlt ? 0.65 : 0.38 });
+          spawnBursts(px, py - 24, isUlt ? 34 : 14, ['#ff5eb8', '#ffb8e6', '#ffe27a', '#ffffff'], isUlt ? 260 : 185, 80);
+        } else if (v.kind === 'loiphap') {
           shakeRef.current = { amp: 9, flashAlpha: 0.22, flashColor: '#bfe6ff' };
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 115, color: '#8ce2ff', life: 0, maxLife: 0.42 });
           spawnBursts(v.x, v.y - 16, 20, ['#ffffff', '#8ce2ff', '#b876ff'], 240, 220);
@@ -798,20 +787,21 @@ export const GameCanvas: React.FC<Props> = ({
       const shakeX = shk.amp > 0.2 ? (Math.random() * 2 - 1) * shk.amp : 0;
       const shakeY = shk.amp > 0.2 ? (Math.random() * 2 - 1) * shk.amp : 0;
       shk.amp *= Math.pow(0.015, dt);
-      shk.flashAlpha = Math.max(0, shk.flashAlpha - dt * 1.4);
+      shk.flashAlpha = Math.max(0, shk.flashAlpha - dt * 2.2);
 
-      // Flying sword trail particles while Ngự Kiếm
-      if (curSelf.flying && Math.random() < 0.55) {
+      // Flying sword trail particles while Ngự Kiếm + Sakura footsteps for Yui
+      if ((curSelf.flying && Math.random() < 0.55) || (curSelf.skinId === 'admin_yui' && (Math.abs(vx) > 8 || Math.abs(vy) > 8) && Math.random() < 0.38)) {
+        const isYui = curSelf.skinId === 'admin_yui';
         burstsRef.current.push({
-          x: lp.x + (lp.facing === 'right' ? -18 : 18) + (Math.random() * 12 - 6),
-          y: lp.y - 6 + (Math.random() * 8 - 4),
-          vx: -vx * 0.15,
+          x: lp.x + (lp.facing === 'right' ? -14 : 14) + (Math.random() * 14 - 7),
+          y: lp.y - 4 + (Math.random() * 8 - 4),
+          vx: -vx * 0.15 + (isYui ? (Math.random() * 24 - 12) : 0),
           vy: -vy * 0.15,
-          size: 4,
-          color: Math.random() > 0.4 ? '#8ce2ff' : '#72ffe0',
+          size: isYui ? 5 : 4,
+          color: isYui ? (Math.random() > 0.35 ? '#ffb8e6' : '#ffe27a') : (Math.random() > 0.4 ? '#8ce2ff' : '#72ffe0'),
           life: 0,
-          maxLife: 0.35,
-          gravity: -20,
+          maxLife: isYui ? 0.55 : 0.35,
+          gravity: isYui ? 16 : -20,
         });
       }
 
@@ -1243,12 +1233,22 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.drawImage(cultImg, col * fw, skinIdx * fh, fw, fh, -dw / 2, -dh + 12, dw, dh);
             ctx.restore();
 
-            drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec, p.weaponLevel || 0);
+            if (p.skinId === 'admin_yui') {
+              // Giita is drawn directly in Yui's pixel sprites for cast/meditate/ngukiem; float subtle sakura glints!
+              const petX = p.x + Math.sin(tSec * 2.4 + p.x * 0.02) * 18;
+              const petY = visualY - 30 + hoverY + Math.cos(tSec * 3.1) * 8;
+              ctx.fillStyle = '#ffb8e6';
+              ctx.fillRect(Math.round(petX), Math.round(petY), 4, 3);
+              ctx.fillStyle = '#ffe27a';
+              ctx.fillRect(Math.round(p.x - 16 - Math.sin(tSec * 2.1) * 8), Math.round(visualY - 18 + hoverY), 3, 3);
+            } else {
+              drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec, p.weaponLevel || 0);
+            }
 
             if (p.shieldUntil > Date.now()) {
               ctx.save();
-              ctx.strokeStyle = 'rgba(96, 255, 208, 0.85)';
-              ctx.fillStyle = 'rgba(62, 199, 154, 0.14)';
+              ctx.strokeStyle = p.skinId === 'admin_yui' ? 'rgba(255, 130, 204, 0.9)' : 'rgba(96, 255, 208, 0.85)';
+              ctx.fillStyle = p.skinId === 'admin_yui' ? 'rgba(255, 130, 204, 0.14)' : 'rgba(62, 199, 154, 0.14)';
               ctx.lineWidth = 3;
               ctx.beginPath();
               ctx.arc(p.x, visualY - 38 + hoverY, 44, 0, Math.PI * 2);
@@ -1362,234 +1362,30 @@ export const GameCanvas: React.FC<Props> = ({
         renderInkStroke(activeStrokeRef.current, stateRef.current.inkColor, 7, 1);
       }
 
-      // Active 128x128 Pixel VFX Sprites + Procedural 7-Weapon VFX
+      // Active Unique Multi-Layered Cultivation + Yui Concert Pixel VFX
       ctx.imageSmoothingEnabled = false;
       const pNow = performance.now();
       vfxListRef.current = vfxListRef.current.filter((v) => {
         const elapsed = (pNow - v.startedAt) / 1000;
-        const info = vfxMeta?.effects?.[v.kind];
-        if (vfxImg && info) {
-          const fw = vfxMeta!.frameWidth || 128;
-          const fh = vfxMeta!.frameHeight || 128;
-          const f = Math.floor(elapsed * info.fps);
-          if (f >= info.frames) return false;
-          if (v.kind === 'kiemkhi' && v.tx !== undefined && v.ty !== undefined) {
-            const prog = Math.min(1, elapsed * (info.fps / info.frames));
-            const sx = v.x + (v.tx - v.x) * prog;
-            const sy = v.y + (v.ty - v.y) * prog;
-            const ang = Math.atan2(v.ty - v.y, v.tx - v.x);
-            const size = 148;
-            ctx.save();
-            ctx.translate(Math.round(sx), Math.round(sy - 26));
-            ctx.rotate(ang);
-            ctx.drawImage(vfxImg, f * fw, info.row * fh, fw, fh, -size / 2, -size / 2, size, size);
-            ctx.restore();
-          } else {
-            const size = v.kind === 'vankiem' || v.kind === 'dotpha' ? 256 : 210;
-            ctx.drawImage(vfxImg, f * fw, info.row * fh, fw, fh, Math.round(v.x - size / 2), Math.round(v.y - size * 0.72), size, size);
-          }
-          return true;
-        }
-
-        const dur =
-          v.kind === 'thien_kiep'
-            ? 1.35
-            : v.kind === 'phap_meteor' || v.kind === 'cung_rain' || v.kind === 'quat_tornado' || v.kind === 'dao_whirl'
-            ? 0.68
-            : 0.42;
-        if (elapsed >= dur) return false;
-        const prog = elapsed / dur;
-        ctx.save();
-        ctx.globalAlpha = Math.max(0.1, 1 - prog * 0.85);
-
-        if (v.kind === 'dao_cleave') {
-          const ang = v.angle ?? 0;
-          const r = (v.radius || 210) * (0.45 + 0.55 * prog);
-          ctx.translate(v.x, v.y - 20);
-          ctx.strokeStyle = '#ff6b4a';
-          ctx.lineWidth = 18 * (1 - prog * 0.6);
-          ctx.beginPath();
-          ctx.arc(0, 0, r * 0.72, ang - 1.25, ang + 1.25);
-          ctx.stroke();
-          ctx.strokeStyle = '#ffe6b3';
-          ctx.lineWidth = 7;
-          ctx.beginPath();
-          ctx.arc(0, 0, r * 0.78, ang - 1.15, ang + 1.15);
-          ctx.stroke();
-        } else if (v.kind === 'dao_whirl') {
-          const r = (v.radius || 300) * (0.5 + 0.5 * prog);
-          ctx.translate(v.x, v.y - 20);
-          ctx.rotate(prog * Math.PI * 5);
-          for (let k = 0; k < 4; k++) {
-            ctx.rotate(Math.PI / 2);
-            ctx.strokeStyle = k % 2 === 0 ? '#ff6b4a' : '#ffe6b3';
-            ctx.lineWidth = 12;
-            ctx.beginPath();
-            ctx.arc(0, 0, r * 0.65, -0.5, 0.8);
-            ctx.stroke();
-          }
-        } else if (v.kind === 'thuong_thrust' || v.kind === 'thuong_barrage') {
-          const ang = v.angle ?? 0;
-          const tx = v.tx ?? v.x + Math.cos(ang) * 280;
-          const ty = v.ty ?? v.y + Math.sin(ang) * 280;
-          const count = v.kind === 'thuong_barrage' ? 5 : 1;
-          for (let i = 0; i < count; i++) {
-            const off = v.kind === 'thuong_barrage' ? (i - 2) * 0.16 : 0;
-            const len = Math.hypot(tx - v.x, ty - v.y) * Math.min(1, prog * 1.4);
-            const ex = v.x + Math.cos(ang + off) * len;
-            const ey = v.y - 20 + Math.sin(ang + off) * len;
-            ctx.strokeStyle = '#ffd147';
-            ctx.lineWidth = v.kind === 'thuong_barrage' ? 7 : 10;
-            ctx.beginPath();
-            ctx.moveTo(v.x, v.y - 20);
-            ctx.lineTo(ex, ey);
-            ctx.stroke();
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(Math.round(ex - 6), Math.round(ey - 6), 12, 12);
-          }
-        } else if (v.kind === 'phap_orb') {
-          const tx = v.tx ?? v.x + 140;
-          const ty = v.ty ?? v.y;
-          const fly = Math.min(1, prog * 1.6);
-          const ox = v.x + (tx - v.x) * fly;
-          const oy = v.y - 24 + (ty - v.y) * fly;
-          ctx.fillStyle = '#c37dff';
-          ctx.beginPath();
-          ctx.arc(ox, oy, fly < 0.9 ? 16 : (v.radius || 100) * (prog - 0.5) * 1.6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#fff0fa';
-          ctx.fillRect(Math.round(ox - 5), Math.round(oy - 5), 10, 10);
-        } else if (v.kind === 'phap_meteor') {
-          const dropY = v.y - (1 - Math.min(1, prog * 1.8)) * 320;
-          if (prog < 0.58) {
-            ctx.fillStyle = '#ff69b4';
-            ctx.beginPath();
-            ctx.arc(v.x, dropY, 34, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#ffe28a';
-            ctx.beginPath();
-            ctx.arc(v.x, dropY, 18, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            const rad = (v.radius || 240) * ((prog - 0.5) * 2);
-            ctx.strokeStyle = '#ff69b4';
-            ctx.lineWidth = 10;
-            ctx.beginPath();
-            ctx.arc(v.x, v.y, rad, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-        } else if (v.kind === 'hoa_splash' || v.kind === 'hoa_dragon') {
-          const tx = v.tx ?? v.x + 160;
-          const ty = v.ty ?? v.y;
-          const px = v.x + (tx - v.x) * prog;
-          const py = v.y - 22 + (ty - v.y) * prog;
-          ctx.strokeStyle = v.color || '#4de8c2';
-          ctx.lineWidth = v.kind === 'hoa_dragon' ? 14 : 9;
-          ctx.beginPath();
-          ctx.moveTo(v.x, v.y - 22);
-          ctx.quadraticCurveTo((v.x + px) / 2, (v.y + py) / 2 - 42 * Math.sin(prog * Math.PI * 2), px, py);
-          ctx.stroke();
-          ctx.fillStyle = '#ffe28a';
-          ctx.fillRect(Math.round(px - 8), Math.round(py - 8), 16, 16);
-        } else if (v.kind === 'cung_arrow') {
-          const tx = v.tx ?? v.x + 220;
-          const ty = v.ty ?? v.y;
-          const px = v.x + (tx - v.x) * Math.min(1, prog * 1.5);
-          const py = v.y - 24 + (ty - v.y) * Math.min(1, prog * 1.5);
-          const ang = Math.atan2(ty - v.y, tx - v.x);
-          ctx.translate(px, py);
-          ctx.rotate(ang);
-          ctx.fillStyle = '#ffe86b';
-          ctx.fillRect(-28, -2, 34, 4);
-          ctx.fillStyle = '#6eff87';
-          ctx.fillRect(4, -5, 10, 10);
-        } else if (v.kind === 'cung_rain') {
-          const r = v.radius || 220;
-          ctx.strokeStyle = '#6eff87';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.ellipse(v.x, v.y, r, r * 0.45, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let i = 0; i < 14; i++) {
-            const ax = v.x + Math.sin(i * 4.3) * r * 0.8;
-            const ay = v.y + Math.cos(i * 2.7) * r * 0.35 - (1 - prog) * 180;
-            ctx.fillStyle = i % 2 === 0 ? '#ffe86b' : '#6eff87';
-            ctx.fillRect(Math.round(ax), Math.round(ay), 4, 24);
-          }
-        } else if (v.kind === 'quat_wind') {
-          const tx = v.tx ?? v.x + 180;
-          const ty = v.ty ?? v.y;
-          const px = v.x + (tx - v.x) * prog;
-          const py = v.y - 20 + (ty - v.y) * prog;
-          ctx.translate(px, py);
-          ctx.rotate(prog * Math.PI * 6);
-          ctx.strokeStyle = '#63f2ff';
-          ctx.lineWidth = 8;
-          ctx.beginPath();
-          ctx.arc(0, 0, 28, 0, Math.PI * 1.4);
-          ctx.stroke();
-        } else if (v.kind === 'quat_tornado') {
-          ctx.translate(v.x, v.y);
-          for (let ring = 0; ring < 5; ring++) {
-            const rr = 22 + ring * 20;
-            const yy = -ring * 24 - 8;
-            ctx.strokeStyle = ring % 2 === 0 ? '#63f2ff' : '#a8f9ff';
-            ctx.lineWidth = 6;
-            ctx.beginPath();
-            ctx.ellipse(Math.sin(prog * 14 + ring) * 10, yy, rr, rr * 0.35, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-        } else if (v.kind === 'thien_kiep') {
-          const isMajor = (v.radius || 180) >= 240;
-          const mainColor = v.color || (isMajor ? '#b876ff' : '#ffd56b');
-          const rBase = isMajor ? 150 : 105;
-
-          // Dark tribulation storm vortex overhead
-          ctx.fillStyle = `rgba(18, 12, 34, ${0.72 * (1 - prog * 0.6)})`;
-          ctx.fillRect(Math.round(v.x - rBase * 0.85), Math.round(v.y - 310), Math.round(rBase * 1.7), 44);
-          ctx.fillStyle = mainColor;
-          ctx.globalAlpha = Math.max(0.15, (1 - prog) * 0.55);
-          ctx.fillRect(Math.round(v.x - rBase * 0.6), Math.round(v.y - 294), Math.round(rBase * 1.2), 10);
-
-          // Ground rune circle
-          ctx.save();
-          ctx.translate(v.x, v.y + 4);
-          ctx.rotate(prog * Math.PI * 2.4);
-          ctx.strokeStyle = mainColor;
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, rBase * (0.65 + prog * 0.35), rBase * 0.28 * (0.65 + prog * 0.35), 0, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let ray = 0; ray < 8; ray++) {
-            const a = (Math.PI * 2 * ray) / 8;
-            ctx.fillStyle = ray % 2 === 0 ? '#ffffff' : mainColor;
-            ctx.fillRect(Math.round(Math.cos(a) * rBase * 0.58) - 3, Math.round(Math.sin(a) * rBase * 0.22) - 3, 6, 6);
-          }
-          ctx.restore();
-
-          // Pixel jagged lightning bolts crashing from clouds
-          const bolts = isMajor ? 4 : 2;
-          for (let b = 0; b < bolts; b++) {
-            const phase = (prog * 3 + b * 0.33) % 1;
-            const bxTop = v.x + (b - (bolts - 1) / 2) * 52 + Math.sin(prog * 18 + b * 5) * 14;
-            const bxBot = v.x + (b - (bolts - 1) / 2) * 20;
-            const segments = 9;
-            ctx.strokeStyle = b % 2 === 0 ? '#ffffff' : mainColor;
-            ctx.lineWidth = phase < 0.45 ? 7 : 3;
-            ctx.globalAlpha = Math.max(0.2, (1 - prog * 0.8) * (phase < 0.55 ? 1 : 0.45));
-            ctx.beginPath();
-            ctx.moveTo(bxTop, v.y - 285);
-            for (let s = 1; s < segments; s++) {
-              const t = s / segments;
-              const jx = bxTop + (bxBot - bxTop) * t + Math.sin(t * 22 + b * 7 + prog * 28) * 18;
-              const jy = v.y - 285 + 280 * t;
-              ctx.lineTo(Math.round(jx / 4) * 4, Math.round(jy / 4) * 4);
+        const alive = renderUniqueSkillVfx(ctx, v, elapsed);
+        if (!alive) return false;
+        // Layer crisp 128x128 sheet accents for shared classic bursts when applicable
+        if (vfxImg && vfxMeta && v.casterSkinId !== 'admin_yui') {
+          const info = vfxMeta.effects?.[v.kind];
+          if (info && (v.kind === 'vankiem' || v.kind === 'dotpha')) {
+            const fw = vfxMeta.frameWidth || 128;
+            const fh = vfxMeta.frameHeight || 128;
+            const f = Math.floor(elapsed * info.fps);
+            if (f < info.frames) {
+              const size = 240;
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.globalAlpha = 0.55;
+              ctx.drawImage(vfxImg, f * fw, info.row * fh, fw, fh, Math.round(v.x - size / 2), Math.round(v.y - size * 0.72), size, size);
+              ctx.restore();
             }
-            ctx.lineTo(bxBot, v.y - 4);
-            ctx.stroke();
           }
         }
-        ctx.restore();
         return true;
       });
 
@@ -1612,15 +1408,19 @@ export const GameCanvas: React.FC<Props> = ({
       textListRef.current = textListRef.current.filter((ft) => {
         const elapsed = (pNow - ft.startedAt) / 1000;
         if (elapsed > 1.35) return false;
-        const yOff = elapsed * 42;
+        const yOff = elapsed * 46;
+        const popScale = elapsed < 0.14 ? 1.32 - (elapsed / 0.14) * 0.32 : 1;
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - elapsed / 1.35);
+        ctx.translate(Math.round(ft.x), Math.round(ft.y - yOff));
+        ctx.scale(popScale, popScale);
         ctx.font = ft.kind === 'crit' || ft.kind === 'system' ? 'bold 20px "Pixelify Sans", monospace' : 'bold 17px "Pixelify Sans", monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#090c14';
-        ctx.fillText(ft.text, Math.round(ft.x + 2), Math.round(ft.y - yOff + 2));
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#090c14';
+        ctx.strokeText(ft.text, 0, 0);
         ctx.fillStyle = ft.color;
-        ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y - yOff));
+        ctx.fillText(ft.text, 0, 0);
         ctx.restore();
         return true;
       });

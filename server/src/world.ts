@@ -24,6 +24,7 @@ import {
   getZoneAtPoint,
   isPointWalkable,
   isTitleUnlocked,
+  resolveAllowedSkin,
 } from '../../shared/gameData.js';
 import {
   type CombatActor,
@@ -254,7 +255,7 @@ export class GameWorld {
       id: accountId,
       name: row.name,
       role,
-      skinId: SKINS.some((s) => s.id === row.skin_id) ? row.skin_id : 'male_thanhvan',
+      skinId: resolveAllowedSkin(row.skin_id, role),
       weaponId: WEAPONS.some((w) => w.id === row.weapon_id) ? row.weapon_id : 'kiem',
       worldId,
       realmId: row.realm_id,
@@ -535,7 +536,7 @@ export class GameWorld {
         role: r.role === 'admin' ? 'admin' : 'player',
         realmId: live ? live.realmId : r.realmId,
         weaponId: WEAPONS.some((w) => w.id === (live ? live.weaponId : r.weaponId)) ? (live ? live.weaponId : r.weaponId) : 'kiem',
-        skinId: SKINS.some((s) => s.id === (live ? live.skinId : r.skinId)) ? (live ? live.skinId : r.skinId) : 'male_thanhvan',
+        skinId: resolveAllowedSkin(live ? live.skinId : r.skinId, r.role),
         spiritStones: live ? live.spiritStones : r.spiritStones,
         immortalJade: live ? live.immortalJade : r.immortalJade,
         combatPower: live ? live.combatPower : (r.combatPower || 0),
@@ -682,6 +683,10 @@ export class GameWorld {
       case 'change_skin': {
         const found = SKINS.find((s) => s.id === msg.skinId);
         if (!found) return;
+        if (found.adminOnly && p.role !== 'admin') {
+          this.send(p.ws, { type: 'toast', text: 'Ngoại hình K-ON! · Yui chỉ dành riêng cho Admin!', tone: 'error' });
+          return;
+        }
         p.skinId = found.id;
         this.persistPlayer(p);
         this.send(p.ws, { type: 'toast', text: `Đã đổi ngoại hình: ${found.label}!`, tone: 'gold' });

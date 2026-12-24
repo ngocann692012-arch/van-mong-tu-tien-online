@@ -5,6 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import { WebSocketServer } from 'ws';
+import { resolveAllowedSkin } from '../../shared/gameData.js';
 import type { ClientMessage } from '../../shared/protocol.js';
 import { createStarterCharacter, db, hashPassword, verifyPassword } from './db.js';
 import { GameWorld } from './world.js';
@@ -57,7 +58,7 @@ app.post('/api/auth/register', (req, res) => {
   const uname = String(username || '').trim().toLowerCase();
   const pwd = String(password || '');
   const dname = String(displayName || username || '').trim().slice(0, 18);
-  const validSkin = typeof skinId === 'string' && skinId ? skinId : 'male_thanhvan';
+  const validSkin = resolveAllowedSkin(skinId, 'player');
   const validWeapon = typeof weaponId === 'string' && weaponId ? weaponId : 'kiem';
 
   if (uname.length < 3 || pwd.length < 4 || dname.length < 2) {
@@ -74,6 +75,7 @@ app.post('/api/auth/register', (req, res) => {
   // First registered non-guest account becomes ADMIN automatically!
   const adminCheck = db.prepare("SELECT COUNT(*) as c FROM accounts WHERE role = 'admin'").get() as { c: number };
   const role = adminCheck.c === 0 ? 'admin' : 'player';
+  const resolvedSkin = resolveAllowedSkin(skinId, role);
 
   const id = crypto.randomUUID();
   const now = Date.now();
@@ -86,7 +88,7 @@ app.post('/api/auth/register', (req, res) => {
     now,
     now
   );
-  createStarterCharacter(id, dname, false, validSkin, validWeapon);
+  createStarterCharacter(id, dname, false, resolvedSkin, validWeapon);
 
   const token = crypto.randomUUID();
   saveSession(token, id);
@@ -117,7 +119,7 @@ app.post('/api/auth/guest', (req, res) => {
   const { displayName, preset, skinId, weaponId } = req.body || {};
   const suffix = Math.floor(100 + Math.random() * 899);
   const dname = String(displayName || '').trim().slice(0, 18) || (preset === 'lampham' ? 'Lâm Phàm' : `Đạo Hữu ${suffix}`);
-  const validSkin = typeof skinId === 'string' && skinId ? skinId : 'male_thanhvan';
+  const validSkin = resolveAllowedSkin(skinId, 'player');
   const validWeapon = typeof weaponId === 'string' && weaponId ? weaponId : 'kiem';
   const id = crypto.randomUUID();
   const uname = `guest_${id.slice(0, 10)}`;

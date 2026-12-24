@@ -31,6 +31,12 @@
       "id": "female_huyennu",
       "label": "Nữ · Tử Hà",
       "gender": "female"
+    },
+    {
+      "id": "admin_yui",
+      "label": "K-ON! · Yui (Admin)",
+      "gender": "female",
+      "adminOnly": true
     }
   ],
   "animations": {

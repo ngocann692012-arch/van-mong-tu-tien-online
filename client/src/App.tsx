@@ -165,6 +165,8 @@ export function App() {
               for (const v of msg.vfx) {
                 if (v.kind === 'thien_kiep') {
                   sfx.thienKiep((v.radius || 0) >= 240);
+                } else if (v.casterSkinId === 'admin_yui') {
+                  sfx.yuiGuitar(v.skillId || v.kind);
                 }
               }
             }
