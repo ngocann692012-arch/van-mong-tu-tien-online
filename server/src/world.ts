@@ -15,11 +15,13 @@ import {
   SKINS,
   TITLE_MAP,
   WEAPONS,
+  WEAPON_MAP,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   type SkinId,
   type WeaponId,
   type WorldId,
+  canUseWeapon,
   clampToNearestWalkable,
   computeBreakthroughChance,
   getWeaponDef,
@@ -27,6 +29,7 @@ import {
   isPointWalkable,
   isTitleUnlocked,
   resolveAllowedSkin,
+  resolveAllowedWeapon,
   rollBreakthroughFailureTier,
 } from '../../shared/gameData.js';
 import {
@@ -274,7 +277,7 @@ export class GameWorld {
       unlockedSkins,
       deviationKind: 'none',
       deviationUntil: 0,
-      weaponId: WEAPONS.some((w) => w.id === row.weapon_id) ? row.weapon_id : 'kiem',
+      weaponId: resolveAllowedWeapon(row.weapon_id, role, unlockedSkins),
       worldId,
       realmId: row.realm_id,
       x: row.x,
@@ -568,7 +571,7 @@ export class GameWorld {
         name: live ? live.name : r.name,
         role: r.role === 'admin' ? 'admin' : 'player',
         realmId: live ? live.realmId : r.realmId,
-        weaponId: WEAPONS.some((w) => w.id === (live ? live.weaponId : r.weaponId)) ? (live ? live.weaponId : r.weaponId) : 'kiem',
+        weaponId: resolveAllowedWeapon(live ? live.weaponId : r.weaponId, r.role, unlockedSkins),
         skinId: resolveAllowedSkin(live ? live.skinId : r.skinId, r.role, unlockedSkins),
         spiritStones: live ? live.spiritStones : r.spiritStones,
         immortalJade: live ? live.immortalJade : r.immortalJade,
@@ -731,6 +734,15 @@ export class GameWorld {
       case 'change_weapon': {
         const foundW = WEAPONS.find((w) => w.id === msg.weaponId);
         if (!foundW) return;
+        if (!canUseWeapon(foundW.id, p.role, p.unlockedSkins)) {
+          const reqSkin = SKINS.find((s) => s.id === foundW.requiredSkinId);
+          this.send(p.ws, {
+            type: 'toast',
+            text: `Vũ khí ${foundW.weaponLabel} yêu cầu sở hữu Skin Đặc Biệt [${reqSkin?.label || foundW.requiredSkinId}] mới có thể dùng!`,
+            tone: 'error',
+          });
+          return;
+        }
         p.weaponId = foundW.id;
         p.cooldowns = {};
         p.comboCount = 0;
@@ -1691,39 +1703,60 @@ export class GameWorld {
           const set = new Set<SkinId>(targetLive.unlockedSkins || []);
           if (msg.grant) {
             set.add(skin.id);
-            if (msg.equipNow !== false) targetLive.skinId = skin.id;
+            if (msg.equipNow !== false) {
+              targetLive.skinId = skin.id;
+              if (skin.signatureWeaponId) {
+                targetLive.weaponId = skin.signatureWeaponId;
+                targetLive.cooldowns = {};
+                targetLive.comboCount = 0;
+              }
+            }
           } else {
             set.delete(skin.id);
             if (targetLive.skinId === skin.id && targetLive.role !== 'admin') targetLive.skinId = 'male_thanhvan';
+            if (targetLive.role !== 'admin' && WEAPON_MAP[targetLive.weaponId]?.requiredSkinId === skin.id) {
+              targetLive.weaponId = 'kiem';
+              targetLive.cooldowns = {};
+              targetLive.comboCount = 0;
+            }
           }
           targetLive.unlockedSkins = Array.from(set);
           this.persistPlayer(targetLive);
           if (msg.grant) {
+            const sigDef = skin.signatureWeaponId ? WEAPON_MAP[skin.signatureWeaponId] : undefined;
             this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: targetLive.x, y: targetLive.y, casterSkinId: skin.id });
-            this.send(targetLive.ws, { type: 'toast', text: `👑 Admin ${p.name} đã ban tặng Skin Đặc Biệt: ${skin.label}!`, tone: 'gold' });
-            this.pushChat('system', 'sys', 'Hệ Thống', 'BAN SKIN', skin.accent, `Đạo Tổ ${p.name} đã ban tặng ngoại hình đặc biệt [${skin.label}] cho ${targetLive.name}!`);
+            this.send(targetLive.ws, { type: 'toast', text: `👑 Admin ${p.name} đã ban tặng Skin Đặc Biệt: ${skin.label}${sigDef ? ` & Vũ khí ${sigDef.weaponLabel}` : ''}!`, tone: 'gold' });
+            this.pushChat('system', 'sys', 'Hệ Thống', 'BAN SKIN', skin.accent, `Đạo Tổ ${p.name} đã ban tặng ngoại hình đặc biệt [${skin.label}]${sigDef ? ` cùng binh khí [${sigDef.weaponLabel}]` : ''} cho ${targetLive.name}!`);
             this.send(p.ws, { type: 'toast', text: `Đã ban skin ${skin.label} cho ${targetLive.name}!`, tone: 'gold' });
           } else {
-            this.send(targetLive.ws, { type: 'toast', text: `Admin đã thu hồi skin ${skin.label}.`, tone: 'info' });
+            this.send(targetLive.ws, { type: 'toast', text: `Admin đã thu hồi skin ${skin.label} và vũ khí độc quyền liên quan.`, tone: 'info' });
             this.send(p.ws, { type: 'toast', text: `Đã thu hồi skin ${skin.label} của ${targetLive.name}.`, tone: 'info' });
           }
         } else {
-          const row = db.prepare('SELECT name, skin_id, unlocked_skins_json FROM characters WHERE account_id = ?').get(msg.targetAccountId) as any;
+          const row = db.prepare('SELECT name, skin_id, weapon_id, unlocked_skins_json FROM characters WHERE account_id = ?').get(msg.targetAccountId) as any;
           if (row) {
             let arr: SkinId[] = [];
             try { arr = JSON.parse(row.unlocked_skins_json || '[]'); } catch { arr = []; }
             const set = new Set<SkinId>(arr);
             let nextSkinId = row.skin_id;
+            let nextWeaponId = row.weapon_id || 'kiem';
             if (msg.grant) {
               set.add(skin.id);
-              if (msg.equipNow !== false) nextSkinId = skin.id;
+              if (msg.equipNow !== false) {
+                nextSkinId = skin.id;
+                if (skin.signatureWeaponId) nextWeaponId = skin.signatureWeaponId;
+              }
             } else {
               set.delete(skin.id);
               if (nextSkinId === skin.id) nextSkinId = 'male_thanhvan';
+              if (WEAPON_MAP[nextWeaponId as WeaponId]?.requiredSkinId === skin.id) {
+                nextWeaponId = 'kiem';
+              }
             }
-            db.prepare('UPDATE characters SET unlocked_skins_json = ?, skin_id = ? WHERE account_id = ?').run(
+            db.prepare('UPDATE characters SET unlocked_skins_json = ?, skin_id = ?, weapon_id = ? WHERE account_id = ?').run(
               JSON.stringify(Array.from(set)),
               nextSkinId,
+              nextWeaponId,
               msg.targetAccountId
             );
             this.send(p.ws, {

@@ -281,6 +281,49 @@ function drawHeldWeapon(
       ctx.fillRect(-5, -10, 3, 6);
       ctx.fillRect(2, -10, 3, 6);
       break;
+    case 'guitar':
+      // Yui's iconic Cherry Sunburst Electric Guitar ("Giita")
+      ctx.rotate(isCasting ? -dirSign * 0.45 : dirSign * 0.15);
+      // Neck & dark rosewood fretboard
+      ctx.fillStyle = '#3a1c12';
+      ctx.fillRect(-2, -26, 4, 18);
+      ctx.fillStyle = '#9c5e2b';
+      ctx.fillRect(-4, -29, 8, 5);
+      // Golden tuning pegs
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillRect(-6, -28, 2, 2);
+      ctx.fillRect(4, -28, 2, 2);
+      // Cherry Sunburst Les Paul Body
+      ctx.fillStyle = '#c4421a';
+      ctx.fillRect(-8, -9, 16, 17);
+      ctx.fillStyle = '#e0602c';
+      ctx.fillRect(-7, -7, 14, 14);
+      ctx.fillStyle = '#ffc44d';
+      ctx.fillRect(-5, -5, 10, 10);
+      // Cream Pickguard & Strings
+      ctx.fillStyle = '#fff3d6';
+      ctx.fillRect(1, -4, 4, 7);
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillRect(-1, -24, 1, 24);
+      ctx.fillRect(1, -24, 1, 24);
+      break;
+    case 'ngoclong':
+      // Thanh Long Ngọc Hoàn (Luminous Jade-Silver Celestial Halo Ring + Emerald Dragon Core)
+      ctx.translate(dirSign * 2, -6);
+      ctx.rotate(tSec * 2.2);
+      ctx.fillStyle = '#61afb1';
+      ctx.fillRect(-10, -10, 20, 4);
+      ctx.fillRect(-10, 6, 20, 4);
+      ctx.fillRect(-10, -10, 4, 20);
+      ctx.fillRect(6, -10, 4, 20);
+      ctx.fillStyle = '#a9eedf';
+      ctx.fillRect(-8, -11, 16, 2);
+      ctx.fillRect(-8, 9, 16, 2);
+      ctx.fillStyle = '#d8ccf0';
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-1, -1, 2, 2);
+      break;
   }
   ctx.restore();
 }
@@ -444,7 +487,7 @@ export const GameCanvas: React.FC<Props> = ({
           }
         };
 
-        if (v.casterSkinId === 'admin_yui' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
+        if ((v.casterSkinId === 'admin_yui' || v.kind === 'guitar_strum' || v.kind === 'guitar_encore') && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
           const isUlt =
             v.kind === 'vankiem' ||
             v.kind === 'dao_whirl' ||
@@ -452,6 +495,8 @@ export const GameCanvas: React.FC<Props> = ({
             v.kind === 'phap_meteor' ||
             v.kind === 'cung_rain' ||
             v.kind === 'quat_tornado' ||
+            v.kind === 'guitar_encore' ||
+            v.skillId === 'fuwa_fuwa_encore' ||
             v.skillId === 'giang_son_nhu_hoa';
           shakeRef.current = {
             amp: isUlt ? 11 : 4.5,
@@ -466,7 +511,7 @@ export const GameCanvas: React.FC<Props> = ({
             ringsRef.current.push({ x: px, y: py, maxRadius: 310, color: '#ffb8e6', life: -0.26, maxLife: 0.86 });
           }
           spawnBursts(px, py - 24, isUlt ? 46 : 16, ['#ff5eb8', '#ffb8e6', '#ffe27a', '#ffffff'], isUlt ? 290 : 195, 70);
-        } else if (v.casterSkinId === 'special_thanhhuyen' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
+        } else if ((v.casterSkinId === 'special_thanhhuyen' || v.kind === 'ngoclong_slash' || v.kind === 'ngoclong_ulti') && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
           const isUlt =
             v.kind === 'vankiem' ||
             v.kind === 'dao_whirl' ||
@@ -474,6 +519,8 @@ export const GameCanvas: React.FC<Props> = ({
             v.kind === 'phap_meteor' ||
             v.kind === 'cung_rain' ||
             v.kind === 'quat_tornado' ||
+            v.kind === 'ngoclong_ulti' ||
+            v.skillId === 'cuu_thien_thanh_long' ||
             v.skillId === 'giang_son_nhu_hoa';
           shakeRef.current = {
             amp: isUlt ? 12 : 5,
@@ -1280,7 +1327,8 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.fillRect(Math.round(jadeX), Math.round(jadeY), 4, 4);
               ctx.fillStyle = '#d8ccf0';
               ctx.fillRect(Math.round(p.x - 18 + Math.sin(tSec * 2.2) * 7), Math.round(visualY - 22 + hoverY), 3, 4);
-            } else {
+            }
+            if ((p.skinId !== 'admin_yui' && p.skinId !== 'special_thanhhuyen') || p.weaponId === 'guitar' || p.weaponId === 'ngoclong') {
               drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec, p.weaponLevel || 0);
             }
 

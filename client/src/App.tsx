@@ -165,9 +165,9 @@ export function App() {
               for (const v of msg.vfx) {
                 if (v.kind === 'thien_kiep') {
                   sfx.thienKiep((v.radius || 0) >= 240);
-                } else if (v.casterSkinId === 'admin_yui') {
+                } else if (v.casterSkinId === 'admin_yui' || v.kind === 'guitar_strum' || v.kind === 'guitar_encore') {
                   sfx.yuiGuitar(v.skillId || v.kind);
-                } else if (v.casterSkinId === 'special_thanhhuyen') {
+                } else if (v.casterSkinId === 'special_thanhhuyen' || v.kind === 'ngoclong_slash' || v.kind === 'ngoclong_ulti') {
                   sfx.thanhHuyen(v.skillId || v.kind);
                 }
               }

@@ -18,6 +18,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
   ZONES,
+  canUseWeapon,
   getZoneAtPoint,
   isTitleUnlocked,
 } from '../../../shared/gameData';
@@ -695,19 +696,49 @@ export const GameModals: React.FC<Props> = ({
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 6 }}>
                   {WEAPONS.map((w) => {
                     const active = self.weaponId === w.id;
+                    const unlocked = canUseWeapon(w.id, self.role, self.unlockedSkins);
+                    const reqSkinLabel = w.requiredSkinId ? SKINS.find((s) => s.id === w.requiredSkinId)?.label : undefined;
                     return (
                       <button
                         key={w.id}
+                        disabled={!unlocked}
                         className={`px-btn ${active ? 'px-btn-gold' : ''}`}
+                        title={
+                          unlocked
+                            ? `${w.weaponLabel}: ${w.mechanicDesc}`
+                            : `🔒 Vũ khí độc quyền — Cần sở hữu Skin [${reqSkinLabel || w.requiredSkinId}] mới có thể dùng!`
+                        }
                         onClick={() => {
+                          if (!unlocked) {
+                            sfx.error();
+                            return;
+                          }
                           sfx.basicSlash(w.id);
                           onSend({ type: 'change_weapon', weaponId: w.id });
                         }}
-                        style={{ flexDirection: 'column', padding: '6px 4px', gap: 3, borderColor: active ? '#ffe28a' : w.color }}
+                        style={{
+                          flexDirection: 'column',
+                          padding: '6px 4px',
+                          gap: 3,
+                          borderColor: active ? '#ffe28a' : unlocked ? w.color : '#2c3552',
+                          opacity: unlocked ? 1 : 0.48,
+                          cursor: unlocked ? 'pointer' : 'not-allowed',
+                          background:
+                            w.requiredSkinId && unlocked && !active
+                              ? w.id === 'guitar'
+                                ? 'linear-gradient(180deg, rgba(84,26,58,0.75), rgba(34,18,46,0.9))'
+                                : 'linear-gradient(180deg, rgba(24,58,68,0.78), rgba(18,24,44,0.9))'
+                              : undefined,
+                        }}
                       >
                         <PixelIcon name={`weapon_${w.id}`} size={22} />
-                        <span style={{ fontSize: 12, fontWeight: 700 }}>{w.name}</span>
-                        <span style={{ fontSize: 9, opacity: 0.85 }}>{w.title}</span>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: active ? '#1a1204' : unlocked ? w.accent : '#8a97b8' }}>
+                          {!unlocked ? '🔒 ' : w.requiredSkinId ? '★ ' : ''}
+                          {w.name}
+                        </span>
+                        <span style={{ fontSize: 9, opacity: 0.88 }}>
+                          {unlocked ? w.title : w.id === 'guitar' ? 'Cần Skin Yui' : 'Cần Skin Thanh Huyền'}
+                        </span>
                       </button>
                     );
                   })}

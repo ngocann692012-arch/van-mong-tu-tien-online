@@ -1,7 +1,7 @@
 export const WORLD_WIDTH = 3840;
 export const WORLD_HEIGHT = 2160;
 
-export type WeaponId = 'kiem' | 'dao' | 'thuong' | 'phap' | 'hoa' | 'cung' | 'quat';
+export type WeaponId = 'kiem' | 'dao' | 'thuong' | 'phap' | 'hoa' | 'cung' | 'quat' | 'guitar' | 'ngoclong';
 export type SkillSlotId = 's1' | 's2' | 's3' | 's4';
 
 export type VfxKind =
@@ -23,6 +23,10 @@ export type VfxKind =
   | 'cung_rain'
   | 'quat_wind'
   | 'quat_tornado'
+  | 'guitar_strum'
+  | 'guitar_encore'
+  | 'ngoclong_slash'
+  | 'ngoclong_ulti'
   | 'thien_kiep';
 
 export interface WeaponSkillDef {
@@ -52,6 +56,7 @@ export interface WeaponDef {
   title: string;
   color: string;
   accent: string;
+  requiredSkinId?: SkinId;
   mechanicTitle: string;
   mechanicDesc: string;
   stats: { atk: number; range: number; control: number; sustain: number };
@@ -667,6 +672,181 @@ export const WEAPONS: WeaponDef[] = [
       },
     ],
   },
+  {
+    id: 'guitar',
+    name: 'Guitar',
+    weaponLabel: 'Guitar Giita (K-ON!)',
+    sectName: 'Khinh Âm Bộ · Yui',
+    title: 'Âm Sóng · Anh Đào',
+    color: '#ff5eb8',
+    accent: '#ffe27a',
+    requiredSkinId: 'admin_yui',
+    mechanicTitle: 'Độc Quyền Yui · Sóng Âm Anh Đào',
+    mechanicDesc: 'Binh khí riêng của Skin Yui (K-ON!). Gẩy đàn tung vệt trảm vàng-hồng & nốt nhạc nổ lan 95px, hồi đồng minh & bùng nổ Fuwa Encore.',
+    stats: { atk: 96, range: 86, control: 88, sustain: 90 },
+    basicAttack: {
+      name: 'GẨY ĐÀN',
+      desc: 'Gẩy Giita phóng vệt âm trảm & nốt nhạc tầm 390px, nổ lan 95px.',
+      cooldownMs: 280,
+      range: 390,
+      damageMult: 1.15,
+      vfx: 'guitar_strum',
+      critChance: 0.3,
+      critMult: 1.85,
+      aoeRadius: 95,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'nhip_dieu_khien',
+        name: 'Nhịp Điệu',
+        hotkey: '1',
+        mpCost: 50,
+        cooldownMs: 7000,
+        damageMult: 1.3,
+        color: '#ff5eb8',
+        vfx: 'hothe',
+        behavior: 'dash_shield',
+        range: 240,
+        dashPx: 175,
+        description: 'Lướt 175px để lại cánh anh đào, bật Equalizer & Vòng Âm Nhạc giảm 50% sát thương 6s.',
+      },
+      {
+        slot: 's2',
+        id: 'khuong_nhac_phao',
+        name: 'Khuông Pháo',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 3600,
+        damageMult: 2.9,
+        color: '#ffe27a',
+        vfx: 'loiphap',
+        behavior: 'aoe_targeted',
+        range: 460,
+        aoeRadius: 165,
+        description: 'Phóng Khuông Nhạc Sóng Âm giáng Spotlight Ngôi Sao nổ vùng 165px.',
+      },
+      {
+        slot: 's3',
+        id: 'tra_chieu_anh_dao',
+        name: 'Trà Đào',
+        hotkey: '3',
+        mpCost: 40,
+        cooldownMs: 5800,
+        damageMult: 0,
+        color: '#ffb8e6',
+        vfx: 'danhoi',
+        behavior: 'heal_ally',
+        range: 360,
+        aoeRadius: 360,
+        description: 'Cành Hoa Anh Đào tỏa hương hồi 38% Khí Huyết, 35% Linh Lực & hồi 20% HP đồng minh.',
+      },
+      {
+        slot: 's4',
+        id: 'fuwa_fuwa_encore',
+        name: 'Encore!',
+        hotkey: '4',
+        mpCost: 135,
+        cooldownMs: 6800,
+        damageMult: 4.25,
+        color: '#ff78c8',
+        vfx: 'guitar_encore',
+        behavior: 'aoe_self',
+        range: 440,
+        aoeRadius: 440,
+        lifestealPct: 0.12,
+        description: 'Khai mở sân khấu 6 cột Equalizer, Đại Ngôi Sao & Bão Anh Đào quét 440px + hút 12% máu.',
+      },
+    ],
+  },
+  {
+    id: 'ngoclong',
+    name: 'Ngọc Long',
+    weaponLabel: 'Thanh Long Ngọc Hoàn',
+    sectName: 'Cửu Thiên Dạ Ngọc Điện',
+    title: 'Ngự Long · Bích Ngọc',
+    color: '#61afb1',
+    accent: '#a9eedf',
+    requiredSkinId: 'special_thanhhuyen',
+    mechanicTitle: 'Độc Quyền Thanh Huyền · Ngự Long Ngọc Ảnh',
+    mechanicDesc: 'Pháp khí riêng của Skin Thanh Huyền · Dạ Ngọc. Điều khiển Thiên Hoàn & Thanh Long bích ngọc xuyên phá, đẩy lùi & mở trận Liên Hoa.',
+    stats: { atk: 98, range: 90, control: 90, sustain: 86 },
+    basicAttack: {
+      name: 'NGỌC ẢNH',
+      desc: 'Vung Thiên Hoàn phóng trảm khí bích ngọc tầm 400px, nổ lan 90px.',
+      cooldownMs: 280,
+      range: 400,
+      damageMult: 1.18,
+      vfx: 'ngoclong_slash',
+      critChance: 0.3,
+      critMult: 1.85,
+      aoeRadius: 90,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'thien_hoan_bich_ngoc',
+        name: 'Thiên Hoàn',
+        hotkey: '1',
+        mpCost: 50,
+        cooldownMs: 7000,
+        damageMult: 1.35,
+        color: '#a9eedf',
+        vfx: 'hothe',
+        behavior: 'dash_shield',
+        range: 250,
+        dashPx: 180,
+        knockbackPx: 80,
+        description: 'Lướt lụa ngọc 180px, mở Liên Hoa & Thiên Hoàn hộ thể 6s + đẩy lùi kẻ áp sát.',
+      },
+      {
+        slot: 's2',
+        id: 'thanh_long_xuat_uyen',
+        name: 'Long Xuất',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 3600,
+        damageMult: 2.95,
+        color: '#61afb1',
+        vfx: 'hoa_dragon',
+        behavior: 'line_pierce',
+        range: 460,
+        dashPx: 90,
+        knockbackPx: 50,
+        description: 'Triệu hồi Thanh Long lao xuyên trục 460px, bùng nổ Điểm Nhãn & Trụ Bích Ngọc.',
+      },
+      {
+        slot: 's3',
+        id: 'ngoc_lo_lien_hoa',
+        name: 'Ngọc Lộ',
+        hotkey: '3',
+        mpCost: 40,
+        cooldownMs: 5800,
+        damageMult: 0,
+        color: '#a9eedf',
+        vfx: 'danhoi',
+        behavior: 'heal',
+        range: 0,
+        description: 'Dâng Tháp Bích Ngọc & Đài Sen hồi ngay 40% Khí Huyết và 35% Linh Lực.',
+      },
+      {
+        slot: 's4',
+        id: 'cuu_thien_thanh_long',
+        name: 'Cửu Thiên',
+        hotkey: '4',
+        mpCost: 135,
+        cooldownMs: 6800,
+        damageMult: 4.3,
+        color: '#a9eedf',
+        vfx: 'ngoclong_ulti',
+        behavior: 'aoe_self',
+        range: 450,
+        aoeRadius: 450,
+        lifestealPct: 0.12,
+        description: 'Gọi Song Thanh Long tuần du, 4 trụ bích ngọc & đại ấn Cửu Thiên quét 450px + hút 12% máu.',
+      },
+    ],
+  },
 ];
 
 export const WEAPON_MAP: Record<WeaponId, WeaponDef> = Object.fromEntries(
@@ -709,6 +889,7 @@ export interface SkinDef {
   row: number;
   accent: string;
   adminOnly?: boolean;
+  signatureWeaponId?: WeaponId;
   portraitUrl?: string;
   tagline?: string;
 }
@@ -727,8 +908,9 @@ export const SKINS: SkinDef[] = [
     row: 6,
     accent: '#ff78c8',
     adminOnly: true,
+    signatureWeaponId: 'guitar',
     portraitUrl: '/assets/sprites/yui_portrait.png?v=3',
-    tagline: 'Hoạt ảnh Guitar Giita · Sóng Âm Equalizer & Hoa Anh Đào',
+    tagline: 'Vũ khí riêng: Guitar Giita · Sóng Âm Equalizer & Hoa Anh Đào',
   },
   {
     id: 'special_thanhhuyen',
@@ -737,8 +919,9 @@ export const SKINS: SkinDef[] = [
     row: 7,
     accent: '#61afb1',
     adminOnly: true,
+    signatureWeaponId: 'ngoclong',
     portraitUrl: '/assets/sprites/thanhhuyen_portrait.png?v=3',
-    tagline: 'Thanh Long Ngọc Ảnh · Liên Hoa Bích Ngọc & Thiên Hoàn',
+    tagline: 'Vũ khí riêng: Thanh Long Ngọc Hoàn · Liên Hoa Bích Ngọc & Thiên Hoàn',
   },
 ];
 
@@ -755,6 +938,29 @@ export function resolveAllowedSkin(
     return 'male_thanhvan';
   }
   return found.id;
+}
+
+export function canUseWeapon(
+  requestedWeaponId: unknown,
+  role?: string | null,
+  unlockedSkins?: readonly string[] | null
+): boolean {
+  const found = WEAPONS.find((w) => w.id === requestedWeaponId);
+  if (!found) return false;
+  if (!found.requiredSkinId) return true;
+  if (role === 'admin') return true;
+  return Boolean(unlockedSkins && unlockedSkins.includes(found.requiredSkinId));
+}
+
+export function resolveAllowedWeapon(
+  requestedWeaponId: unknown,
+  role?: string | null,
+  unlockedSkins?: readonly string[] | null
+): WeaponId {
+  if (canUseWeapon(requestedWeaponId, role, unlockedSkins)) {
+    return requestedWeaponId as WeaponId;
+  }
+  return 'kiem';
 }
 
 export type BreakthroughChoice = 'dao_tam' | 'pha_chuong' | 'ma_khi';

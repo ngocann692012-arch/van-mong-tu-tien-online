@@ -951,10 +951,45 @@ export const HudOverlay: React.FC<Props> = ({
         const skSize = isShortLandscape ? 44 : isMobile ? 52 : 62;
         const radius = isShortLandscape ? 76 : isMobile ? 96 : 114;
         const arcLayout: { slot: SkillSlotId; icon: string; angleDeg: number }[] = [
-          { slot: 's2', icon: self.weaponId === 'hoa' ? 'brush' : 'loiphap', angleDeg: 174 },
-          { slot: 's4', icon: self.weaponId === 'hoa' ? 'brush' : 'vankiem', angleDeg: 145 },
-          { slot: 's1', icon: 'hothe', angleDeg: 116 },
-          { slot: 's3', icon: 'danhoi', angleDeg: 86 },
+          {
+            slot: 's2',
+            icon:
+              self.weaponId === 'hoa'
+                ? 'brush'
+                : self.weaponId === 'guitar'
+                ? 'guitar_note'
+                : self.weaponId === 'ngoclong'
+                ? 'jade_dragon'
+                : 'loiphap',
+            angleDeg: 174,
+          },
+          {
+            slot: 's4',
+            icon:
+              self.weaponId === 'hoa'
+                ? 'brush'
+                : self.weaponId === 'guitar'
+                ? 'guitar_star'
+                : self.weaponId === 'ngoclong'
+                ? 'jade_dragon'
+                : 'vankiem',
+            angleDeg: 145,
+          },
+          {
+            slot: 's1',
+            icon:
+              self.weaponId === 'guitar'
+                ? 'guitar_note'
+                : self.weaponId === 'ngoclong'
+                ? 'jade_lotus'
+                : 'hothe',
+            angleDeg: 116,
+          },
+          {
+            slot: 's3',
+            icon: self.weaponId === 'ngoclong' ? 'jade_lotus' : 'danhoi',
+            angleDeg: 86,
+          },
         ];
         const clusterW = radius + skSize + (isShortLandscape ? 28 : 36);
         const clusterH = Math.round(atkSize / 2 + radius + skSize / 2 + (self.weaponId === 'hoa' ? (isShortLandscape ? 54 : 68) : isShortLandscape ? 28 : 34));

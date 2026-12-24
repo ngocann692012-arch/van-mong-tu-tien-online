@@ -252,12 +252,13 @@ export function executeBasicAttack(
     return true;
   }
 
-  // 4 & 5. PHÁP / HOẠ: Ranged Projectile with Splash AoE at impact!
-  if (weapon.id === 'phap' || weapon.id === 'hoa') {
-    const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 210;
-    const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 210;
+  // 4, 5, 8 & 9. PHÁP / HOẠ / GUITAR / NGỌC LONG: Ranged Projectile with Splash AoE at impact!
+  if (weapon.id === 'phap' || weapon.id === 'hoa' || weapon.id === 'guitar' || weapon.id === 'ngoclong') {
+    const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 235;
+    const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 235;
     const splashR = b.aoeRadius || 95;
-    cb.pushVfx({ id: crypto.randomUUID(), kind: b.vfx, skillId: basicSkillId, casterSkinId: p.skinId, x: p.x, y: p.y, tx: impactX, ty: impactY, radius: splashR, color: weapon.color });
+    const shotAng = Math.atan2(impactY - p.y, impactX - p.x);
+    cb.pushVfx({ id: crypto.randomUUID(), kind: b.vfx, skillId: basicSkillId, casterSkinId: p.skinId, x: p.x, y: p.y, tx: impactX, ty: impactY, angle: shotAng, radius: splashR, color: weapon.color });
     for (const e of entities) {
       if (e.worldId !== p.worldId) continue;
       if (Math.hypot(e.x - impactX, e.y - impactY) <= splashR) {

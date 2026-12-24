@@ -128,6 +128,10 @@ class CultivationAudio {
     } else if (weaponId === 'quat') {
       this.noise(0.15, 2100, 1.2, 0.08, 0);
       this.tone(660, 880, 0.13, 'sine', 0.05, 0);
+    } else if (weaponId === 'guitar') {
+      this.yuiGuitar('basic_guitar');
+    } else if (weaponId === 'ngoclong') {
+      this.thanhHuyen('basic_ngoclong');
     } else {
       this.noise(0.11, 2400, 1.4, 0.09, 0);
       this.tone(920, 320, 0.1, 'sawtooth', 0.055, 0);
@@ -182,6 +186,14 @@ class CultivationAudio {
   }
 
   skill(id?: string, weaponId = 'kiem') {
+    if (weaponId === 'guitar') {
+      this.yuiGuitar(id === 's4' || id === 'vankiem' ? 'fuwa_fuwa_encore' : id === 's3' || id === 'danhoi' ? 'tra_chieu_anh_dao' : id);
+      return;
+    }
+    if (weaponId === 'ngoclong') {
+      this.thanhHuyen(id === 's4' || id === 'vankiem' ? 'cuu_thien_thanh_long' : id === 's3' || id === 'danhoi' ? 'ngoc_lo_lien_hoa' : id);
+      return;
+    }
     if (id === 'hothe' || id === 's1') {
       this.hothe();
       if (weaponId === 'phap' || weaponId === 'cung' || weaponId === 'kiem') this.noise(0.14, 2200, 1.4, 0.07, 0.04);
@@ -262,14 +274,33 @@ class CultivationAudio {
       });
       return;
     }
-    if (skillId.includes('danhoi') || skillId.includes('tam') || skillId.includes('xuan') || skillId.includes('cam_lo') || skillId.includes('tu_nguyen') || skillId.includes('huyet') || skillId.includes('chien_hon')) {
+    if (
+      skillId.includes('danhoi') ||
+      skillId.includes('tam') ||
+      skillId.includes('xuan') ||
+      skillId.includes('cam_lo') ||
+      skillId.includes('tu_nguyen') ||
+      skillId.includes('huyet') ||
+      skillId.includes('chien_hon') ||
+      skillId.includes('tra_chieu')
+    ) {
       // Gentle acoustic sakura melody arpeggio
       [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((f, idx) => {
         this.tone(f, f, 0.25, 'triangle', 0.06, idx * 0.055);
       });
       return;
     }
-    if (skillId.includes('van_kiem') || skillId.includes('loan_vu') || skillId.includes('trieu_phuong') || skillId.includes('luu_tinh') || skillId.includes('giang_son') || skillId.includes('tien_vu') || skillId.includes('cuong_phien')) {
+    if (
+      skillId.includes('van_kiem') ||
+      skillId.includes('loan_vu') ||
+      skillId.includes('trieu_phuong') ||
+      skillId.includes('luu_tinh') ||
+      skillId.includes('giang_son') ||
+      skillId.includes('tien_vu') ||
+      skillId.includes('cuong_phien') ||
+      skillId.includes('fuwa') ||
+      skillId === 'guitar_encore'
+    ) {
       // Full K-ON! Fuwa Fuwa concert overdrive finale chord + shimmer
       [261.63, 329.63, 392.0, 523.25, 659.25, 783.99].forEach((f, idx) => {
         this.tone(f, f * 1.01, 0.48, idx < 3 ? 'sawtooth' : 'triangle', 0.05, idx * 0.032);
@@ -291,7 +322,17 @@ class CultivationAudio {
       this.noise(0.12, 2900, 2.0, 0.055, 0.02);
       return;
     }
-    if (skillId.includes('van_kiem') || skillId.includes('loan_vu') || skillId.includes('trieu_phuong') || skillId.includes('luu_tinh') || skillId.includes('giang_son') || skillId.includes('tien_vu') || skillId.includes('cuong_phien')) {
+    if (
+      skillId.includes('van_kiem') ||
+      skillId.includes('loan_vu') ||
+      skillId.includes('trieu_phuong') ||
+      skillId.includes('luu_tinh') ||
+      skillId.includes('giang_son') ||
+      skillId.includes('tien_vu') ||
+      skillId.includes('cuong_phien') ||
+      skillId.includes('cuu_thien') ||
+      skillId === 'ngoclong_ulti'
+    ) {
       // Thanh Long Jade Dragon roar + celestial guzheng sweep
       this.noise(0.45, 900, 0.8, 0.14, 0);
       this.tone(164.81, 82.41, 0.42, 'sawtooth', 0.09, 0.02);

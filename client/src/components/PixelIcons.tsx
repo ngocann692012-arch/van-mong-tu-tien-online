@@ -275,6 +275,73 @@ export const PixelIcon: React.FC<{ name: string; size?: number }> = ({ name, siz
           <rect x="7" y="12" width="2" height="2" fill="#9c7221" />
         </svg>
       );
+    case 'weapon_guitar':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="11" y="1" width="3" height="2" fill="#3a1c12" />
+          <rect x="10" y="3" width="2" height="2" fill="#9c5e2b" />
+          <rect x="8" y="4" width="3" height="2" fill="#c9853b" />
+          <rect x="6" y="6" width="3" height="2" fill="#e6a84c" />
+          <rect x="3" y="7" width="6" height="6" fill="#e0602c" />
+          <rect x="4" y="8" width="4" height="4" fill="#ffc44d" />
+          <rect x="2" y="9" width="2" height="4" fill="#c4421a" />
+          <rect x="4" y="11" width="3" height="2" fill="#fff3d6" />
+          <rect x="12" y="1" width="1" height="1" fill="#ffe27a" />
+        </svg>
+      );
+    case 'weapon_ngoclong':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="5" y="2" width="6" height="2" fill="#a9eedf" />
+          <rect x="3" y="4" width="2" height="6" fill="#61afb1" />
+          <rect x="11" y="4" width="2" height="6" fill="#61afb1" />
+          <rect x="5" y="10" width="6" height="2" fill="#a9eedf" />
+          <rect x="6" y="5" width="4" height="4" fill="#d8ccf0" />
+          <rect x="7" y="6" width="2" height="2" fill="#ffffff" />
+          <rect x="7" y="12" width="2" height="3" fill="#61afb1" />
+          <rect x="4" y="11" width="2" height="3" fill="#a9eedf" />
+          <rect x="10" y="11" width="2" height="3" fill="#a9eedf" />
+        </svg>
+      );
+    case 'guitar_note':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="5" y="3" width="8" height="2" fill="#ff5eb8" />
+          <rect x="5" y="5" width="2" height="7" fill="#ffe27a" />
+          <rect x="11" y="5" width="2" height="6" fill="#ffe27a" />
+          <rect x="3" y="10" width="4" height="3" fill="#ff5eb8" />
+          <rect x="9" y="9" width="4" height="3" fill="#ff5eb8" />
+          <rect x="6" y="4" width="6" height="1" fill="#ffffff" />
+        </svg>
+      );
+    case 'guitar_star':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="7" y="1" width="2" height="14" fill="#ffe27a" />
+          <rect x="1" y="7" width="14" height="2" fill="#ff5eb8" />
+          <rect x="4" y="4" width="8" height="8" fill="#ffb8e6" />
+          <rect x="6" y="6" width="4" height="4" fill="#ffffff" />
+        </svg>
+      );
+    case 'jade_lotus':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="6" y="2" width="4" height="4" fill="#ffffff" />
+          <rect x="4" y="5" width="8" height="5" fill="#a9eedf" />
+          <rect x="2" y="8" width="12" height="3" fill="#61afb1" />
+          <rect x="4" y="12" width="8" height="2" fill="#d8ccf0" />
+        </svg>
+      );
+    case 'jade_dragon':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="3" y="3" width="5" height="3" fill="#a9eedf" />
+          <rect x="2" y="5" width="3" height="3" fill="#ffffff" />
+          <rect x="6" y="6" width="5" height="3" fill="#61afb1" />
+          <rect x="8" y="9" width="5" height="3" fill="#a9eedf" />
+          <rect x="4" y="11" width="4" height="2" fill="#d8ccf0" />
+        </svg>
+      );
     case 'brush':
       return (
         <svg viewBox="0 0 16 16" style={s}>

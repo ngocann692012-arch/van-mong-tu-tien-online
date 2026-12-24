@@ -441,7 +441,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
                   1. Chọn Môn Phái & Vũ Khí Luyện Tập (7 Phái):
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))', gap: 6 }}>
-                  {WEAPONS.map((w) => {
+                  {WEAPONS.filter((w) => !w.requiredSkinId).map((w) => {
                     const active = weaponId === w.id;
                     return (
                       <button

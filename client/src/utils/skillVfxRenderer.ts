@@ -36,9 +36,26 @@ export function getVfxDuration(v: ActiveVfx): number {
     v.kind === 'phap_meteor' ||
     v.kind === 'cung_rain' ||
     v.kind === 'quat_tornado' ||
+    v.kind === 'guitar_encore' ||
+    v.kind === 'ngoclong_ulti' ||
+    sid === 'fuwa_fuwa_encore' ||
+    sid === 'cuu_thien_thanh_long' ||
     sid === 'giang_son_nhu_hoa';
-  if (v.casterSkinId === 'admin_yui' || v.casterSkinId === 'special_thanhhuyen') {
-    if (isUltimate) return v.casterSkinId === 'special_thanhhuyen' ? 1.48 : 1.42;
+  if (
+    v.casterSkinId === 'admin_yui' ||
+    v.casterSkinId === 'special_thanhhuyen' ||
+    sid.includes('guitar') ||
+    sid.includes('ngoclong') ||
+    sid === 'nhip_dieu_khien' ||
+    sid === 'khuong_nhac_phao' ||
+    sid === 'tra_chieu_anh_dao' ||
+    sid === 'fuwa_fuwa_encore' ||
+    sid === 'thien_hoan_bich_ngoc' ||
+    sid === 'thanh_long_xuat_uyen' ||
+    sid === 'ngoc_lo_lien_hoa' ||
+    sid === 'cuu_thien_thanh_long'
+  ) {
+    if (isUltimate) return v.casterSkinId === 'special_thanhhuyen' || sid.includes('ngoclong') || sid === 'cuu_thien_thanh_long' ? 1.48 : 1.42;
     if (sid && !sid.startsWith('basic_')) return 0.96;
     return 0.56;
   }
@@ -537,7 +554,8 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'thuan_di_phap_tran' ||
     sid === 'mac_thuan_gioi' ||
     sid === 'dap_phong_bo' ||
-    sid === 'phong_quyen_van'
+    sid === 'phong_quyen_van' ||
+    sid === 'thien_hoan_bich_ngoc'
   ) {
     if (v.tx !== undefined && v.ty !== undefined && Math.hypot(v.x - v.tx, v.y - v.ty) > 25) {
       const dashAng = Math.atan2(v.y - v.ty, v.x - v.tx);
@@ -571,7 +589,8 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'tu_nguyen_hoan' ||
     sid === 'tay_mac_hoi_xuan' ||
     sid === 'cam_lo_tien' ||
-    sid === 'xuan_phong_hoa_vu'
+    sid === 'xuan_phong_hoa_vu' ||
+    sid === 'ngoc_lo_lien_hoa'
   ) {
     if (prog < 0.22) {
       drawTelegraphRing(ctx, v.x, v.y, 108, JADE_BRIGHT, prog / 0.22);
@@ -599,7 +618,8 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'cuu_tieu_thien_loi' ||
     sid === 'than_long_xuat_thuy' ||
     sid === 'tam_lien_tien' ||
-    sid === 'long_quyen_phong'
+    sid === 'long_quyen_phong' ||
+    sid === 'thanh_long_xuat_uyen'
   ) {
     const sx = v.tx ?? v.x - 150;
     const sy = v.ty ?? v.y;
@@ -770,7 +790,8 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'thuan_di_phap_tran' ||
     sid === 'mac_thuan_gioi' ||
     sid === 'dap_phong_bo' ||
-    sid === 'phong_quyen_van'
+    sid === 'phong_quyen_van' ||
+    sid === 'nhip_dieu_khien'
   ) {
     if (v.tx !== undefined && v.ty !== undefined && Math.hypot(v.x - v.tx, v.y - v.ty) > 25) {
       for (let i = 0; i < 7; i++) {
@@ -800,7 +821,8 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'tu_nguyen_hoan' ||
     sid === 'tay_mac_hoi_xuan' ||
     sid === 'cam_lo_tien' ||
-    sid === 'xuan_phong_hoa_vu'
+    sid === 'xuan_phong_hoa_vu' ||
+    sid === 'tra_chieu_anh_dao'
   ) {
     if (prog < 0.22) {
       drawTelegraphRing(ctx, v.x, v.y, 102, PINK_SOFT, prog / 0.22);
@@ -829,7 +851,8 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'cuu_tieu_thien_loi' ||
     sid === 'than_long_xuat_thuy' ||
     sid === 'tam_lien_tien' ||
-    sid === 'long_quyen_phong'
+    sid === 'long_quyen_phong' ||
+    sid === 'khuong_nhac_phao'
   ) {
     const sx = v.tx ?? v.x - 140;
     const sy = v.ty ?? v.y;
@@ -937,12 +960,35 @@ export function renderUniqueSkillVfx(
   if (elapsedSec >= dur) return false;
   const prog = clamp01(elapsedSec / dur);
 
-  // Special Skins exclusive animations across every skill & basic attack!
-  if (v.casterSkinId === 'admin_yui' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
+  // Special Skins & Signature Weapons exclusive animations across every skill & basic attack!
+  const sidCheck = v.skillId || '';
+  if (
+    v.kind !== 'thien_kiep' &&
+    v.kind !== 'dotpha' &&
+    (v.casterSkinId === 'admin_yui' ||
+      v.kind === 'guitar_strum' ||
+      v.kind === 'guitar_encore' ||
+      sidCheck === 'basic_guitar' ||
+      sidCheck === 'nhip_dieu_khien' ||
+      sidCheck === 'khuong_nhac_phao' ||
+      sidCheck === 'tra_chieu_anh_dao' ||
+      sidCheck === 'fuwa_fuwa_encore')
+  ) {
     renderYuiConcertVfx(ctx, v, prog, sheets?.yui);
     return true;
   }
-  if (v.casterSkinId === 'special_thanhhuyen' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
+  if (
+    v.kind !== 'thien_kiep' &&
+    v.kind !== 'dotpha' &&
+    (v.casterSkinId === 'special_thanhhuyen' ||
+      v.kind === 'ngoclong_slash' ||
+      v.kind === 'ngoclong_ulti' ||
+      sidCheck === 'basic_ngoclong' ||
+      sidCheck === 'thien_hoan_bich_ngoc' ||
+      sidCheck === 'thanh_long_xuat_uyen' ||
+      sidCheck === 'ngoc_lo_lien_hoa' ||
+      sidCheck === 'cuu_thien_thanh_long')
+  ) {
     renderThanhHuyenVfx(ctx, v, prog, sheets?.thanhHuyen);
     return true;
   }
