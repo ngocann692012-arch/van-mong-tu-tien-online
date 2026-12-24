@@ -29,14 +29,21 @@ export function getVfxDuration(v: ActiveVfx): number {
   if (v.kind === 'thien_kiep') return 1.45;
   if (v.kind === 'dotpha') return 1.05;
   const sid = v.skillId || '';
-  if (
+  const isUltimate =
     v.kind === 'vankiem' ||
     v.kind === 'dao_whirl' ||
     v.kind === 'thuong_barrage' ||
     v.kind === 'phap_meteor' ||
     v.kind === 'cung_rain' ||
     v.kind === 'quat_tornado' ||
-    sid === 'giang_son_nhu_hoa' ||
+    sid === 'giang_son_nhu_hoa';
+  if (v.casterSkinId === 'admin_yui' || v.casterSkinId === 'special_thanhhuyen') {
+    if (isUltimate) return v.casterSkinId === 'special_thanhhuyen' ? 1.48 : 1.42;
+    if (sid && !sid.startsWith('basic_')) return 0.96;
+    return 0.56;
+  }
+  if (
+    isUltimate ||
     sid === 'cuu_tieu_thien_loi' ||
     sid === 'liet_dia_tram' ||
     sid === 'than_long_xuat_thuy'
@@ -242,29 +249,44 @@ export interface SpecialVfxSheets {
   thanhHuyen?: HTMLImageElement;
 }
 
-function drawSheetSprite(
+const ANIM_FRAMES = 8;
+
+function animFrame(prog: number, loops = 1, offset = 0, clampEnd = false): number {
+  const p = clamp01(prog);
+  if (clampEnd) {
+    return Math.min(ANIM_FRAMES - 1, Math.floor(p * ANIM_FRAMES));
+  }
+  return (Math.floor(p * ANIM_FRAMES * loops) + offset) % ANIM_FRAMES;
+}
+
+function drawAnimSheetFrame(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement | undefined,
   cellSize: number,
-  col: number,
+  row: number,
+  frameIdx: number,
   x: number,
   y: number,
   size: number,
   rot = 0,
   additive = true,
-  flipX = false
+  flipX = false,
+  scaleY = 1,
+  alphaMul = 1
 ) {
-  if (!img || !img.complete || img.naturalWidth === 0) return false;
+  if (!img || !img.complete || img.naturalWidth === 0 || alphaMul <= 0.01) return false;
+  const col = ((frameIdx % ANIM_FRAMES) + ANIM_FRAMES) % ANIM_FRAMES;
   ctx.save();
+  ctx.globalAlpha *= alphaMul;
   if (additive) ctx.globalCompositeOperation = 'lighter';
   ctx.imageSmoothingEnabled = false;
   ctx.translate(Math.round(x), Math.round(y));
   if (rot !== 0) ctx.rotate(rot);
-  if (flipX) ctx.scale(-1, 1);
+  if (flipX || scaleY !== 1) ctx.scale(flipX ? -1 : 1, scaleY);
   ctx.drawImage(
     img,
     col * cellSize,
-    0,
+    row * cellSize,
     cellSize,
     cellSize,
     Math.round(-size / 2),
@@ -276,22 +298,205 @@ function drawSheetSprite(
   return true;
 }
 
-function drawYuiSprite(
+function drawYuiAnim(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement | undefined,
-  col: number,
+  row: number,
+  frameIdx: number,
   x: number,
   y: number,
   size: number,
   rot = 0,
-  additive = true
+  additive = true,
+  flipX = false,
+  scaleY = 1,
+  alphaMul = 1
 ) {
-  return drawSheetSprite(ctx, img, 64, col, x, y, size, rot, additive, false);
+  return drawAnimSheetFrame(ctx, img, 80, row, frameIdx, x, y, size, rot, additive, flipX, scaleY, alphaMul);
+}
+
+function drawThAnim(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | undefined,
+  row: number,
+  frameIdx: number,
+  x: number,
+  y: number,
+  size: number,
+  rot = 0,
+  additive = true,
+  flipX = false,
+  scaleY = 1,
+  alphaMul = 1
+) {
+  return drawAnimSheetFrame(ctx, img, 96, row, frameIdx, x, y, size, rot, additive, flipX, scaleY, alphaMul);
+}
+
+// Bát Hoang Lục Stage 1 Telegraph: locking ground warning circle + converging ring + cardinal ticks
+function drawTelegraphRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  subProg: number
+) {
+  const p = clamp01(subProg);
+  const fade = p < 0.8 ? 1 : (1 - p) / 0.2;
+  ctx.save();
+  ctx.translate(x, y + 4);
+  ctx.scale(1, 0.46);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha *= 0.9 * fade;
+
+  // Outer perimeter lock ring
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Converging inner energy ring
+  const innerR = Math.max(8, radius * (1.25 - p * 0.95));
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([12, 8]);
+  ctx.beginPath();
+  ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 4 cardinal lock ticks
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + p * 0.9;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * (radius - 12), Math.sin(a) * (radius - 12));
+    ctx.lineTo(Math.cos(a) * (radius + 8), Math.sin(a) * (radius + 8));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Bát Hoang Lục Cửu Trùng Thiên Khuynh: stacked counter-rotating elliptical halos along a vertical pillar
+function drawCounterRotatingHalos(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  baseR: number,
+  height: number,
+  count: number,
+  primaryColor: string,
+  accentColor: string,
+  prog: number
+) {
+  const pulse = Math.sin(clamp01(prog) * Math.PI);
+  for (let i = 0; i < count; i++) {
+    const frac = (i + 0.55) / count;
+    const hy = y - height * frac * 0.78 - 18;
+    const hr = baseR * (1.05 - frac * 0.26) * (0.85 + 0.28 * pulse);
+    const dir = i % 2 === 0 ? 1 : -1;
+    const rot = dir * prog * Math.PI * (2.6 + i * 0.7);
+    const col = i % 2 === 0 ? primaryColor : accentColor;
+
+    ctx.save();
+    ctx.translate(x, hy);
+    ctx.scale(1, 0.34);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha *= 0.85 * Math.max(0.15, pulse);
+
+    ctx.save();
+    ctx.rotate(rot);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 6;
+    ctx.setLineDash([22, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, hr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-rot * 1.25);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, hr * 0.82, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      drawFourPointSparkle(ctx, Math.cos(a) * hr, Math.sin(a) * hr, 6, col);
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+}
+
+// Crisp short-window radial impact burst ("Điểm Nhãn" / Star Ignition)
+function drawImpactFlashBurst(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  subProg: number
+) {
+  const p = clamp01(subProg);
+  const env = Math.sin(p * Math.PI);
+  if (env <= 0.02) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha *= env;
+  const r = radius * (0.45 + 0.75 * p);
+  const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.35, color);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 8 razor-sharp white-hot rays
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + p * 0.35;
+    const rayLen = r * (i % 2 === 0 ? 1.35 : 0.85);
+    ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : color;
+    ctx.lineWidth = i % 2 === 0 ? 4 : 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6);
+    ctx.lineTo(x + Math.cos(a) * rayLen, y + Math.sin(a) * rayLen);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawLingeringEmbers(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  count: number,
+  colors: string[],
+  prog: number,
+  seed: number
+) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < count; i++) {
+    const a = (i * Math.PI * 2) / count + seed + prog * 1.4;
+    const dist = radius * (0.25 + ((i * 37) % 100) / 135) * (0.7 + prog * 0.45);
+    const ex = x + Math.cos(a) * dist;
+    const ey = y - 10 + Math.sin(a) * dist * 0.42 - prog * (46 + (i % 4) * 18);
+    const sz = 3 + ((i + Math.floor(prog * 10)) % 4);
+    drawFourPointSparkle(ctx, ex, ey, sz, colors[i % colors.length]);
+  }
+  ctx.restore();
 }
 
 function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, thImg?: HTMLImageElement) {
   const sid = v.skillId || '';
-  const alpha = prog < 0.74 ? 1 : Math.max(0.08, (1 - prog) / 0.26);
+  const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
   const JADE_HOT = '#61afb1';
   const JADE_BRIGHT = '#a9eedf';
   const SILVER = '#d8ccf0';
@@ -299,23 +504,32 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // 1) Basic Attack: Ngọc Ảnh Trảm (col 6 jade_slash + col 2 jade_ribbon + jade petals)
+  // 1) Basic Attack: Ngọc Ảnh Trảm (8-frame jade_slash row 6 + undulating jade_ribbon row 2 + impact burst)
   if (sid.startsWith('basic_')) {
     const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
-    const tx = v.tx ?? v.x + Math.cos(ang) * 180;
-    const ty = v.ty ?? v.y + Math.sin(ang) * 180;
-    const fly = clamp01(prog * 1.45);
+    const tx = v.tx ?? v.x + Math.cos(ang) * 185;
+    const ty = v.ty ?? v.y + Math.sin(ang) * 185;
+    const fly = clamp01(prog * 1.42);
     const cx = v.x + (tx - v.x) * fly;
     const cy = v.y - 26 + (ty - v.y) * fly;
+    const slashF = animFrame(prog, 1, 0, true);
+    const ribF = animFrame(prog, 1.5, 0);
 
-    drawSheetSprite(ctx, thImg, 80, 6, cx, cy, 94 + prog * 24, ang, true);
-    drawSheetSprite(ctx, thImg, 80, 2, cx - Math.cos(ang) * 26, cy - Math.sin(ang) * 26, 84, ang, true);
-    drawFourPointSparkle(ctx, cx, cy, 7, JADE_BRIGHT);
+    // Trailing jade ribbon wake
+    drawThAnim(ctx, thImg, 2, ribF, cx - Math.cos(ang) * 32, cy - Math.sin(ang) * 32, 96, ang, true, false, 1, 0.9);
+    // Dual-layer razor crescent (crisp pixel base + additive emerald glow!)
+    drawThAnim(ctx, thImg, 6, slashF, cx, cy, 108 + prog * 28, ang, false, false, 1, 0.92);
+    drawThAnim(ctx, thImg, 6, slashF, cx, cy, 118 + prog * 30, ang, true, false, 1, 0.65);
+
+    if (prog > 0.45 && prog < 0.85) {
+      drawImpactFlashBurst(ctx, tx, ty - 24, 42, JADE_BRIGHT, (prog - 0.45) / 0.4);
+    }
+    drawLingeringEmbers(ctx, cx, cy + 12, 38, 5, [JADE_BRIGHT, SILVER, '#ffffff'], prog, 1.2);
     ctx.restore();
     return;
   }
 
-  // 2) s1 Shield / Dash: Thiên Hoàn Bích Ngọc (col 4 halo_seal + col 0 jade_lotus_ring)
+  // 2) s1 Shield / Dash: Thiên Hoàn Bích Ngọc (jade_ribbon warp + blooming jade_lotus_ring row 0 + sacred halo_seal row 4)
   if (
     sid === 'kiem_dot' ||
     sid === 'thiet_bo_sam' ||
@@ -326,16 +540,30 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'phong_quyen_van'
   ) {
     if (v.tx !== undefined && v.ty !== undefined && Math.hypot(v.x - v.tx, v.y - v.ty) > 25) {
-      drawSheetSprite(ctx, thImg, 80, 2, (v.x + v.tx) / 2, (v.y + v.ty) / 2 - 22, 118, Math.atan2(v.y - v.ty, v.x - v.tx), true);
+      const dashAng = Math.atan2(v.y - v.ty, v.x - v.tx);
+      for (let i = 0; i < 3; i++) {
+        const f = (i + 1) / 4;
+        const rx = v.tx + (v.x - v.tx) * f;
+        const ry = v.ty + (v.y - v.ty) * f - 24;
+        drawThAnim(ctx, thImg, 2, animFrame(prog, 2, i * 2), rx, ry, 118, dashAng, true, false, 1, (1 - prog * 0.5) * 0.85);
+      }
     }
-    drawGroundRuneArray(ctx, v.x, v.y, 88, prog * Math.PI * 2, JADE_HOT, 8, alpha * 0.9);
-    drawSheetSprite(ctx, thImg, 80, 0, v.x, v.y - 6, 128 + prog * 18, 0, true);
-    drawSheetSprite(ctx, thImg, 80, 4, v.x, v.y - 44, 112 + Math.sin(prog * Math.PI) * 22, prog * 0.6, true);
+    drawGroundRuneArray(ctx, v.x, v.y, 96, prog * Math.PI * 2.2, JADE_HOT, 8, alpha * 0.9);
+    const lotusF = animFrame(prog, 1.5, 0);
+    const haloF = animFrame(prog, 2, 0);
+    drawThAnim(ctx, thImg, 0, lotusF, v.x, v.y - 4, 146 + prog * 18, 0, false, false, 1, 0.85);
+    drawThAnim(ctx, thImg, 0, lotusF, v.x, v.y - 4, 152 + prog * 18, 0, true, false, 1, 0.7);
+    drawThAnim(ctx, thImg, 4, haloF, v.x, v.y - 46, 126 + Math.sin(prog * Math.PI) * 24, prog * 0.7, true, false, 1, 0.95);
+    for (let p = 0; p < 2; p++) {
+      const a = prog * Math.PI * 3.2 + p * Math.PI;
+      drawThAnim(ctx, thImg, 5, animFrame(prog, 2, p * 4), v.x + Math.cos(a) * 58, v.y - 26 + Math.sin(a) * 24, 72, a * 0.5, true);
+    }
+    drawLingeringEmbers(ctx, v.x, v.y, 72, 6, [JADE_BRIGHT, SILVER], prog, 2.1);
     ctx.restore();
     return;
   }
 
-  // 3) s3 Heal: Ngọc Lộ Liên Hoa (col 0 jade_lotus_ring + col 1 jade_pillars + col 5 lotus_petals)
+  // 3) s3 Heal: Ngọc Lộ Liên Hoa (3-stage telegraph -> jade_pillars row 1 + blooming jade_lotus_ring row 0 + lotus_petals row 5)
   if (
     sid === 'thanh_tam_kiem' ||
     sid === 'huyet_chien' ||
@@ -345,15 +573,25 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'cam_lo_tien' ||
     sid === 'xuan_phong_hoa_vu'
   ) {
-    drawGroundRuneArray(ctx, v.x, v.y, 96, prog * 2.2, JADE_BRIGHT, 8, alpha * 0.9);
-    drawSheetSprite(ctx, thImg, 80, 1, v.x, v.y - 46, 140, 0, true);
-    drawSheetSprite(ctx, thImg, 80, 0, v.x, v.y - 4, 124, 0, true);
-    drawSheetSprite(ctx, thImg, 80, 5, v.x, v.y - 44 - prog * 36, 118, prog * 0.5, true);
+    if (prog < 0.22) {
+      drawTelegraphRing(ctx, v.x, v.y, 108, JADE_BRIGHT, prog / 0.22);
+    }
+    drawGroundRuneArray(ctx, v.x, v.y, 106, prog * 2.6, JADE_BRIGHT, 8, alpha * 0.92);
+    if (prog > 0.14) {
+      const stage2 = clamp01((prog - 0.14) / 0.86);
+      drawSkyBeam(ctx, v.x, v.y, 52, 230, JADE_BRIGHT, stage2);
+      drawCounterRotatingHalos(ctx, v.x, v.y, 58, 175, 2, JADE_BRIGHT, SILVER, stage2);
+      drawThAnim(ctx, thImg, 1, animFrame(stage2, 2, 0), v.x, v.y - 46, 158, 0, true);
+      drawThAnim(ctx, thImg, 0, animFrame(stage2, 1.5, 0), v.x, v.y - 2, 142, 0, true);
+      drawThAnim(ctx, thImg, 5, animFrame(stage2, 2, 2), v.x - 18, v.y - 42 - stage2 * 44, 114, stage2 * 0.6, true);
+      drawThAnim(ctx, thImg, 5, animFrame(stage2, 2, 5), v.x + 24, v.y - 28 - stage2 * 52, 98, -stage2 * 0.5, true);
+    }
+    drawLingeringEmbers(ctx, v.x, v.y, 88, 8, [JADE_BRIGHT, '#ffffff', SILVER], prog, 3.4);
     ctx.restore();
     return;
   }
 
-  // 4) s2 Burst / Pierce: Thanh Long Xuất Uyên (col 3 thanh_long + col 2 jade_ribbon + emerald sky pillar)
+  // 4) s2 Burst / Pierce: Thanh Long Xuất Uyên (Stage 1 telegraph -> Stage 2 Animated Thanh Long + Điểm Nhãn flash -> Sky Pillar!)
   if (
     sid === 'thien_loi_kiem' ||
     sid === 'liet_dia_tram' ||
@@ -363,56 +601,124 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'tam_lien_tien' ||
     sid === 'long_quyen_phong'
   ) {
-    const sx = v.tx ?? v.x - 130;
+    const sx = v.tx ?? v.x - 150;
     const sy = v.ty ?? v.y;
     const ex = v.x;
     const ey = v.y;
-    const fly = clamp01(prog * 1.4);
-    const dx = sx + (ex - sx) * fly;
-    const dy = sy - 30 + (ey - sy) * fly - Math.sin(fly * Math.PI) * 34;
+    const rad = Math.min(148, v.radius || 124);
     const facingRight = ex >= sx;
 
-    drawGroundRuneArray(ctx, ex, ey, Math.min(138, v.radius || 115), prog * 4.5, JADE_HOT, 8, alpha);
-    drawSheetSprite(ctx, thImg, 80, 2, (sx + dx) / 2, (sy + dy) / 2 - 12, 132, Math.atan2(ey - sy, ex - sx), true);
-    drawSheetSprite(ctx, thImg, 80, 3, dx, dy, 148 + prog * 24, 0, true, facingRight);
-    if (prog > 0.22) {
-      drawSkyBeam(ctx, ex, ey, 48, 250, JADE_BRIGHT, (prog - 0.22) / 0.78);
-      drawSheetSprite(ctx, thImg, 80, 0, ex, ey - 8, 126, 0, true);
+    // Stage 1: Target warning seal & dragon coil buildup
+    if (prog < 0.24) {
+      drawTelegraphRing(ctx, ex, ey, rad, JADE_BRIGHT, prog / 0.24);
+      drawThAnim(ctx, thImg, 4, animFrame(prog, 2), sx, sy - 32, 98 * (0.6 + prog * 1.6), prog * 2, true);
     }
+
+    drawGroundRuneArray(ctx, ex, ey, rad, prog * 4.5, JADE_HOT, 8, alpha);
+
+    // Stage 2: Undulating Thanh Long surges from caster -> target!
+    const fly = clamp01((prog - 0.1) / 0.44);
+    const dx = sx + (ex - sx) * fly;
+    const dy = sy - 30 + (ey - sy) * fly - Math.sin(fly * Math.PI) * 44;
+    const dragF = animFrame(prog, 2.5, 0);
+
+    // Ribbon spirit trail behind dragon
+    drawThAnim(ctx, thImg, 2, animFrame(prog, 2, 1), (sx + dx) / 2, (sy + dy) / 2 - 14, 146, Math.atan2(ey - sy, ex - sx), true);
+    // Animated Thanh Long (crisp base + luminous additive edge)
+    drawThAnim(ctx, thImg, 3, dragF, dx, dy, 174 + prog * 26, 0, false, facingRight, 1, 0.92);
+    drawThAnim(ctx, thImg, 3, dragF, dx, dy, 182 + prog * 28, 0, true, facingRight, 1, 0.65);
+
+    // "Điểm Nhãn" brief white-jade flash right as the dragon reaches peak arc!
+    if (prog > 0.28 && prog < 0.46) {
+      drawImpactFlashBurst(ctx, dx + (facingRight ? 26 : -26), dy - 10, 62, JADE_BRIGHT, (prog - 0.28) / 0.18);
+    }
+
+    // Impact eruption at target!
+    if (prog > 0.36) {
+      const imp = clamp01((prog - 0.36) / 0.64);
+      if (imp < 0.24) {
+        drawImpactFlashBurst(ctx, ex, ey - 18, 96, JADE_BRIGHT, imp / 0.24);
+      }
+      drawSkyBeam(ctx, ex, ey, 62, 290, JADE_BRIGHT, imp);
+      drawCounterRotatingHalos(ctx, ex, ey, 72, 220, 3, JADE_BRIGHT, SILVER, imp);
+      drawThAnim(ctx, thImg, 1, animFrame(imp, 2, 0), ex, ey - 48, 152, 0, true);
+      drawThAnim(ctx, thImg, 0, animFrame(imp, 1.5, 0), ex, ey - 6, 150, 0, true);
+      drawThAnim(ctx, thImg, 5, animFrame(imp, 2, 3), ex, ey - 32 - imp * 40, 118, imp * 1.4, true);
+    }
+    drawLingeringEmbers(ctx, ex, ey, rad * 0.85, 10, [JADE_BRIGHT, SILVER, '#ffffff'], prog, 4.7);
     ctx.restore();
     return;
   }
 
-  // 5) Ultimate s4: Thanh Long Ngọc Ảnh · Cửu Thiên (Dual Dragons + Giant Halo Seal + Jade Pillars + Lotus Bloom!)
-  const rad = Math.min(350, v.radius || 300);
-  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.76, prog * Math.PI * 2.4, JADE_HOT, 10, alpha);
-  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.46, -prog * Math.PI * 3.2, SILVER, 8, alpha);
-  drawSkyBeam(ctx, v.x, v.y, 76, 330, JADE_BRIGHT, prog);
+  // 5) Ultimate s4: Thanh Long Ngọc Ảnh · Cửu Thiên (Full 3-Stage Bát Hoang Lục Spectacle!)
+  const rad = Math.min(360, v.radius || 305);
 
-  // Sacred Halo Seal & Rising Jade Pillars
-  drawSheetSprite(ctx, thImg, 80, 4, v.x, v.y - 74, 152 + Math.sin(prog * Math.PI) * 38, prog * 1.1, true);
-  drawSheetSprite(ctx, thImg, 80, 1, v.x - 82, v.y - 44, 138, 0, true);
-  drawSheetSprite(ctx, thImg, 80, 1, v.x + 82, v.y - 44, 138, 0, true);
-  drawSheetSprite(ctx, thImg, 80, 0, v.x, v.y + 4, 162, 0, true);
+  // Stage 1 (0..0.22): Arena lock telegraph + Sacred Halo ignition above Thanh Huyền
+  if (prog < 0.26) {
+    drawTelegraphRing(ctx, v.x, v.y, rad * 0.82, JADE_BRIGHT, prog / 0.26);
+  }
+  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.8, prog * Math.PI * 2.4, JADE_HOT, 10, alpha);
+  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.5, -prog * Math.PI * 3.4, SILVER, 8, alpha);
 
-  // Dual soaring Thanh Long dragons orbiting around Thanh Huyền!
-  for (let d = 0; d < 2; d++) {
-    const a = prog * Math.PI * 3.2 + d * Math.PI;
-    const lx = v.x + Math.cos(a) * rad * (0.34 + 0.34 * prog);
-    const ly = v.y - 42 + Math.sin(a) * rad * 0.24 - prog * 28;
-    drawSheetSprite(ctx, thImg, 80, 3, lx, ly, 156, 0, true, Math.sin(a) < 0);
+  // Giant Sacred Halo Seal (row 4) manifests & pulses overhead throughout all 3 stages
+  const haloSize = 164 + Math.sin(prog * Math.PI) * 52;
+  drawThAnim(ctx, thImg, 4, animFrame(prog, 2.5), v.x, v.y - 84, haloSize, prog * 1.15, true);
+
+  // Stage 2 & 3 (0.18..1.0): Cửu Trùng Sky Pillar + 4 Staggered Jade Pillars + Dual Orbiting Dragons + Lotus Storm!
+  if (prog > 0.16) {
+    const s2 = clamp01((prog - 0.16) / 0.84);
+    if (s2 < 0.18) {
+      drawImpactFlashBurst(ctx, v.x, v.y - 30, 148, JADE_BRIGHT, s2 / 0.18);
+    }
+    // Colossal Sky Beam + 3 Counter-Rotating Halos
+    drawSkyBeam(ctx, v.x, v.y, 92, 380, JADE_BRIGHT, s2);
+    drawCounterRotatingHalos(ctx, v.x, v.y, 112, 290, 3, JADE_BRIGHT, SILVER, s2);
+
+    // 4 Cardinal Surging Jade Pillars (staggered animation frames!)
+    const pillarOffsets: [number, number, number][] = [
+      [-104, -36, 0],
+      [104, -36, 2],
+      [-56, -68, 4],
+      [56, -68, 6],
+    ];
+    for (const [ox, oy, fOff] of pillarOffsets) {
+      drawThAnim(ctx, thImg, 1, animFrame(s2, 2.5, fOff), v.x + ox, v.y + oy, 150, 0, true, false, 1, 0.9);
+    }
+
+    // Center Blooming Jade Lotus Ring
+    drawThAnim(ctx, thImg, 0, animFrame(s2, 2, 0), v.x, v.y + 4, 206, 0, false, false, 1, 0.85);
+    drawThAnim(ctx, thImg, 0, animFrame(s2, 2, 0), v.x, v.y + 4, 218, 0, true, false, 1, 0.75);
+
+    // Dual Colossal Undulating Thanh Long Dragons spiraling across the AoE!
+    for (let d = 0; d < 2; d++) {
+      const a = s2 * Math.PI * 3.4 + d * Math.PI;
+      const orbitR = rad * (0.28 + 0.42 * Math.sin(s2 * Math.PI * 0.85));
+      const lx = v.x + Math.cos(a) * orbitR;
+      const ly = v.y - 46 + Math.sin(a) * orbitR * 0.42 - s2 * 32;
+      const tailA = a - 0.55;
+      const tx = v.x + Math.cos(tailA) * orbitR;
+      const ty = v.y - 42 + Math.sin(tailA) * orbitR * 0.42 - s2 * 26;
+      const faceR = Math.sin(a) < 0;
+      drawThAnim(ctx, thImg, 2, animFrame(s2, 3, d * 4), tx, ty, 140, Math.atan2(ly - ty, lx - tx), true, false, 1, 0.85);
+      drawThAnim(ctx, thImg, 3, animFrame(s2, 3, d * 4), lx, ly, 188, 0, false, faceR, 1, 0.94);
+      drawThAnim(ctx, thImg, 3, animFrame(s2, 3, d * 4), lx, ly, 198, 0, true, faceR, 1, 0.65);
+    }
+
+    // 6 Swirling Animated Lotus Petals around the arena
+    for (let p = 0; p < 6; p++) {
+      const a = s2 * 4.2 + (p * Math.PI) / 3;
+      const px = v.x + Math.cos(a) * rad * (0.45 + 0.3 * s2);
+      const py = v.y - 28 + Math.sin(a) * rad * 0.28 - s2 * 24;
+      drawThAnim(ctx, thImg, 5, animFrame(s2, 2.5, p), px, py, 102, a * 0.7, true);
+    }
   }
-  // Swirling Lotus Petals
-  for (let p = 0; p < 4; p++) {
-    const a = prog * 4 + (p * Math.PI) / 2;
-    drawSheetSprite(ctx, thImg, 80, 5, v.x + Math.cos(a) * rad * 0.56, v.y - 26 + Math.sin(a) * rad * 0.25, 92, a, true);
-  }
+  drawLingeringEmbers(ctx, v.x, v.y, rad * 0.78, 14, [JADE_BRIGHT, SILVER, '#ffffff'], prog, 6.3);
   ctx.restore();
 }
 
 function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, yuiVfxImg?: HTMLImageElement) {
   const sid = v.skillId || '';
-  const alpha = prog < 0.72 ? 1 : Math.max(0.08, (1 - prog) / 0.28);
+  const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
   const PINK_HOT = '#ff5eb8';
   const PINK_SOFT = '#ffb8e6';
   const GOLD = '#ffe27a';
@@ -420,16 +726,17 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // 1) Basic Guitar Strum (Exact 1:1 Traced Guitar Slash Crescent + Traced Notes!)
+  // 1) Basic Guitar Strum (8-frame guitar_slash row 6 + animated notes row 2 + sakura petals)
   if (sid.startsWith('basic_')) {
     const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
-    const tx = v.tx ?? v.x + Math.cos(ang) * 165;
-    const ty = v.ty ?? v.y + Math.sin(ang) * 165;
-    const fly = clamp01(prog * 1.45);
+    const tx = v.tx ?? v.x + Math.cos(ang) * 175;
+    const ty = v.ty ?? v.y + Math.sin(ang) * 175;
+    const fly = clamp01(prog * 1.42);
     const cx = v.x + (tx - v.x) * fly;
     const cy = v.y - 26 + (ty - v.y) * fly;
+    const slashF = animFrame(prog, 1, 0, true);
 
-    if (!drawYuiSprite(ctx, yuiVfxImg, 6, cx, cy, 82 + prog * 18, ang, false)) {
+    if (!drawYuiAnim(ctx, yuiVfxImg, 6, slashF, cx, cy, 98 + prog * 24, ang, false, false, 1, 0.94)) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.translate(cx, cy);
@@ -440,17 +747,22 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
       ctx.arc(-8, 0, 32, -1.05, 1.05);
       ctx.stroke();
       ctx.restore();
+    } else {
+      drawYuiAnim(ctx, yuiVfxImg, 6, slashF, cx, cy, 106 + prog * 26, ang, true, false, 1, 0.58);
     }
-    drawYuiSprite(ctx, yuiVfxImg, 2, cx + 10, cy - 18 - prog * 22, 54, 0, true);
-    for (let i = 0; i < 4; i++) {
-      const pa = ang + (i - 1.5) * 0.5;
-      drawPixelSakuraPetal(ctx, cx + Math.cos(pa) * 28, cy + Math.sin(pa) * 22, prog * 5 + i, 3.5, PINK_SOFT);
+    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(prog, 1.5), cx + 10, cy - 18 - prog * 24, 68, 0, true);
+    if (prog > 0.45 && prog < 0.85) {
+      drawImpactFlashBurst(ctx, tx, ty - 24, 38, PINK_SOFT, (prog - 0.45) / 0.4);
+    }
+    for (let i = 0; i < 5; i++) {
+      const pa = ang + (i - 2) * 0.45;
+      drawPixelSakuraPetal(ctx, cx + Math.cos(pa) * (24 + prog * 18), cy + Math.sin(pa) * 22, prog * 6 + i, 3.8, i % 2 === 0 ? PINK_SOFT : GOLD);
     }
     ctx.restore();
     return;
   }
 
-  // 2) Skill s1 (Exact 1:1 Traced Music Circle #0 + Audio Equalizer #1 + Sakura Dash Trail)
+  // 2) Skill s1: Live Beat Shield / Dash (animated music_circle row 0 + 3 staggered live equalizers row 1 + sakura trail)
   if (
     sid === 'kiem_dot' ||
     sid === 'thiet_bo_sam' ||
@@ -461,21 +773,26 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'phong_quyen_van'
   ) {
     if (v.tx !== undefined && v.ty !== undefined && Math.hypot(v.x - v.tx, v.y - v.ty) > 25) {
-      for (let i = 0; i < 6; i++) {
-        const f = i / 5;
+      for (let i = 0; i < 7; i++) {
+        const f = i / 6;
         const px = v.tx + (v.x - v.tx) * f;
         const py = v.ty + (v.y - v.ty) * f;
-        drawPixelSakuraPetal(ctx, px, py - 24 + Math.sin(i * 2 + prog * 8) * 10, i + prog * 4, 4, PINK_HOT);
+        drawPixelSakuraPetal(ctx, px, py - 24 + Math.sin(i * 2 + prog * 8) * 12, i + prog * 5, 4.2, i % 2 === 0 ? PINK_HOT : GOLD);
       }
+      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(prog, 2), (v.x + v.tx) / 2, (v.y + v.ty) / 2 - 28, 84, 0, true);
     }
-    drawGroundRuneArray(ctx, v.x, v.y, 82, prog * Math.PI * 2, PINK_HOT, 6, alpha * 0.85);
-    drawYuiSprite(ctx, yuiVfxImg, 0, v.x, v.y - 12, 118 + prog * 18, 0, true);
-    drawYuiSprite(ctx, yuiVfxImg, 1, v.x, v.y - 42 - Math.sin(prog * Math.PI) * 14, 108, 0, true);
+    drawGroundRuneArray(ctx, v.x, v.y, 92, prog * Math.PI * 2.2, PINK_HOT, 6, alpha * 0.88);
+    drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 2, 0), v.x, v.y - 8, 140 + prog * 18, 0, true);
+    // 3 Staggered Live Equalizers bouncing rhythmically!
+    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3, 0), v.x - 56, v.y - 34, 96, 0, true, false, 1, 0.88);
+    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3, 3), v.x, v.y - 46 - Math.sin(prog * Math.PI) * 14, 118, 0, true);
+    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3, 5), v.x + 56, v.y - 34, 96, 0, true, false, 1, 0.88);
+    drawLingeringEmbers(ctx, v.x, v.y, 76, 6, [PINK_HOT, GOLD, '#ffffff'], prog, 1.7);
     ctx.restore();
     return;
   }
 
-  // 3) Skill s3 (Exact 1:1 Traced Sakura Branch #5 + Floating Notes #2 + Heal Aura)
+  // 3) Skill s3: Sakura Tea Time Heal (telegraph -> blooming sakura_branch row 5 + warm spotlight + ascending notes row 2)
   if (
     sid === 'thanh_tam_kiem' ||
     sid === 'huyet_chien' ||
@@ -485,15 +802,26 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'cam_lo_tien' ||
     sid === 'xuan_phong_hoa_vu'
   ) {
-    drawGroundRuneArray(ctx, v.x, v.y, 92, prog * 2.4, PINK_SOFT, 8, alpha * 0.85);
-    drawYuiSprite(ctx, yuiVfxImg, 5, v.x + 8, v.y - 36, 128 + prog * 14, -0.08 + prog * 0.12, false);
-    drawYuiSprite(ctx, yuiVfxImg, 2, v.x - 18, v.y - 44 - prog * 36, 72, 0, true);
-    drawYuiSprite(ctx, yuiVfxImg, 2, v.x + 28, v.y - 30 - prog * 44, 62, 0.15, true);
+    if (prog < 0.22) {
+      drawTelegraphRing(ctx, v.x, v.y, 102, PINK_SOFT, prog / 0.22);
+    }
+    drawGroundRuneArray(ctx, v.x, v.y, 104, prog * 2.5, PINK_SOFT, 8, alpha * 0.88);
+    if (prog > 0.14) {
+      const s2 = clamp01((prog - 0.14) / 0.86);
+      drawSkyBeam(ctx, v.x, v.y, 50, 220, PINK_SOFT, s2);
+      drawCounterRotatingHalos(ctx, v.x, v.y, 56, 165, 2, PINK_HOT, GOLD, s2);
+      drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(s2, 2), v.x, v.y - 6, 132, 0, true, false, 1, 0.82);
+      drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 0), v.x + 28, v.y - 36, 134, -0.08 + s2 * 0.12, false);
+      drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 4), v.x - 32, v.y - 26, 114, 0.08 - s2 * 0.1, false, true);
+      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2, 1), v.x - 24, v.y - 44 - s2 * 44, 84, 0, true);
+      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2, 5), v.x + 28, v.y - 32 - s2 * 52, 76, 0.15, true);
+    }
+    drawLingeringEmbers(ctx, v.x, v.y, 82, 8, [PINK_SOFT, GOLD, '#ffffff'], prog, 2.9);
     ctx.restore();
     return;
   }
 
-  // 4) Skill s2 (Exact 1:1 Traced Music Staff Wave #3 + Spotlight Beam + Star Burst #4)
+  // 4) Skill s2: Chord Cannon (Stage 1 telegraph -> Stage 2 undulating music_staff row 3 -> Spotlight Beam + Star Detonation row 4!)
   if (
     sid === 'thien_loi_kiem' ||
     sid === 'liet_dia_tram' ||
@@ -503,48 +831,99 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'tam_lien_tien' ||
     sid === 'long_quyen_phong'
   ) {
-    const sx = v.tx ?? v.x - 120;
+    const sx = v.tx ?? v.x - 140;
     const sy = v.ty ?? v.y;
     const ex = v.x;
     const ey = v.y;
+    const rad = Math.min(142, v.radius || 118);
     const ang = Math.atan2(ey - sy, ex - sx);
-    const fly = clamp01(prog * 1.45);
+
+    if (prog < 0.24) {
+      drawTelegraphRing(ctx, ex, ey, rad, PINK_HOT, prog / 0.24);
+    }
+    drawGroundRuneArray(ctx, ex, ey, rad, prog * 5, PINK_HOT, 8, alpha);
+
+    const fly = clamp01((prog - 0.08) / 0.44);
     const mx = sx + (ex - sx) * fly;
     const my = sy - 26 + (ey - sy) * fly;
-    drawGroundRuneArray(ctx, ex, ey, Math.min(132, v.radius || 110), prog * 5, PINK_HOT, 8, alpha);
-    drawYuiSprite(ctx, yuiVfxImg, 3, mx, my, 124, Math.max(-0.5, Math.min(0.5, ang * 0.4)), true);
-    if (prog > 0.22) {
-      drawSkyBeam(ctx, ex, ey, 44, 240, PINK_HOT, (prog - 0.22) / 0.78);
-      drawYuiSprite(ctx, yuiVfxImg, 4, ex, ey - 32, 94 + prog * 38, prog * 1.5, true);
+    const staffRot = Math.max(-0.55, Math.min(0.55, ang * 0.4));
+    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(prog, 2.5, 0), mx, my, 152, staffRot, true);
+    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(prog, 2.5, 2), (sx + mx) / 2, (sy + my) / 2 - 22, 82, 0, true);
+
+    if (prog > 0.34) {
+      const imp = clamp01((prog - 0.34) / 0.66);
+      if (imp < 0.24) {
+        drawImpactFlashBurst(ctx, ex, ey - 22, 92, GOLD, imp / 0.24);
+      }
+      drawSkyBeam(ctx, ex, ey, 58, 280, PINK_HOT, imp);
+      drawCounterRotatingHalos(ctx, ex, ey, 68, 210, 3, PINK_HOT, GOLD, imp);
+      drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(imp, 1.5, 0), ex, ey - 40, 128 + imp * 42, imp * 1.4, true);
+      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(imp, 3, 2), ex, ey - 18, 122, 0, true, false, 1, 0.85);
     }
+    drawLingeringEmbers(ctx, ex, ey, rad * 0.85, 10, [PINK_HOT, PINK_SOFT, GOLD], prog, 5.1);
     ctx.restore();
     return;
   }
 
-  // 5) Ultimate s4 (Fuwa Fuwa Encore! Giant Traced Star #4 + Equalizer #1 + Music Staff #3 + Sakura Branch #5!)
-  const rad = Math.min(340, v.radius || 280);
-  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.74, prog * Math.PI * 2.5, PINK_HOT, 10, alpha);
-  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.44, -prog * Math.PI * 3.5, GOLD, 6, alpha);
-  drawSkyBeam(ctx, v.x, v.y, 70, 310, PINK_HOT, prog);
+  // 5) Ultimate s4: Fuwa Fuwa Encore! (Full 3-Stage Concert Spectacle!)
+  const rad = Math.min(350, v.radius || 295);
 
-  // Orbiting 1:1 traced Equalizer, Music Staff, Sakura Branch & Notes!
-  drawYuiSprite(ctx, yuiVfxImg, 1, v.x - 74, v.y - 36, 118, 0, true);
-  drawYuiSprite(ctx, yuiVfxImg, 1, v.x + 74, v.y - 36, 118, 0, true);
-  drawYuiSprite(ctx, yuiVfxImg, 4, v.x, v.y - 68, 138 + Math.sin(prog * Math.PI) * 44, prog * Math.PI * 1.2, true);
-  drawYuiSprite(ctx, yuiVfxImg, 3, v.x - 82 * prog, v.y - 52, 116, -0.25, true);
-  drawYuiSprite(ctx, yuiVfxImg, 3, v.x + 82 * prog, v.y - 52, 116, 0.25, true);
-  drawYuiSprite(ctx, yuiVfxImg, 5, v.x, v.y + 12, 132, 0, false);
+  if (prog < 0.24) {
+    drawTelegraphRing(ctx, v.x, v.y, rad * 0.8, PINK_HOT, prog / 0.24);
+  }
+  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.78, prog * Math.PI * 2.5, PINK_HOT, 10, alpha);
+  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.48, -prog * Math.PI * 3.5, GOLD, 6, alpha);
+  drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 3, 0), v.x, v.y + 4, 192, 0, true, false, 1, 0.9);
 
-  for (let i = 0; i < 10; i++) {
-    const a = (i * Math.PI * 2) / 10 + prog * 4.2;
-    const ox = v.x + Math.cos(a) * rad * (0.35 + 0.45 * prog);
-    const oy = v.y - 26 + Math.sin(a) * rad * 0.28 - prog * 35;
-    if (i % 3 === 0) {
-      drawPixelNote(ctx, ox, oy, 2.2, i % 2 === 0 ? GOLD : PINK_SOFT, true);
-    } else {
-      drawPixelSakuraPetal(ctx, ox, oy, a * 2, 4.5, i % 2 === 0 ? PINK_HOT : PINK_SOFT);
+  if (prog > 0.16) {
+    const s2 = clamp01((prog - 0.16) / 0.84);
+    if (s2 < 0.18) {
+      drawImpactFlashBurst(ctx, v.x, v.y - 44, 146, GOLD, s2 / 0.18);
+    }
+
+    // Grand Concert Spotlight Pillar + 3 Counter-Rotating Pink-Gold Halos
+    drawSkyBeam(ctx, v.x, v.y, 88, 365, PINK_HOT, s2);
+    drawCounterRotatingHalos(ctx, v.x, v.y, 106, 275, 3, PINK_HOT, GOLD, s2);
+
+    // 6 Staggered Live-Beating Equalizer Columns in a Concert Stage Semicircle!
+    for (let e = 0; e < 6; e++) {
+      const ea = Math.PI + ((e + 0.5) / 6) * Math.PI;
+      const ex = v.x + Math.cos(ea) * 124;
+      const ey = v.y - 26 + Math.sin(ea) * 44;
+      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(s2, 3.5, e * 2), ex, ey, 114, 0, true, false, 1, 0.9);
+    }
+
+    // Colossal Blazing Star (row 4) overhead
+    drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(s2, 2, 0), v.x, v.y - 78, 168 + Math.sin(s2 * Math.PI) * 52, s2 * Math.PI * 1.1, true);
+
+    // Twin Expanding Undulating Music Staffs (row 3)
+    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3, 0), v.x - 52 - 68 * s2, v.y - 54, 148, -0.26, true);
+    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3, 4), v.x + 52 + 68 * s2, v.y - 54, 148, 0.26, true, true);
+
+    // Framing Blooming Sakura Branches (row 5)
+    drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 0), v.x + 76, v.y + 8, 140, -0.06, false);
+    drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 4), v.x - 76, v.y + 8, 140, 0.06, false, true);
+
+    // Orbiting Animated Notes (row 2) + Sakura Petal Blizzard
+    for (let n = 0; n < 4; n++) {
+      const na = s2 * Math.PI * 3.2 + (n * Math.PI) / 2;
+      const nx = v.x + Math.cos(na) * rad * 0.55;
+      const ny = v.y - 36 + Math.sin(na) * rad * 0.24 - s2 * 28;
+      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 3, n * 2), nx, ny, 84, 0, true);
+    }
+
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI * 2) / 12 + s2 * 4.6;
+      const ox = v.x + Math.cos(a) * rad * (0.32 + 0.48 * s2);
+      const oy = v.y - 24 + Math.sin(a) * rad * 0.28 - s2 * 38;
+      if (i % 3 === 0) {
+        drawPixelNote(ctx, ox, oy, 2.3, i % 2 === 0 ? GOLD : PINK_SOFT, true);
+      } else {
+        drawPixelSakuraPetal(ctx, ox, oy, a * 2.2, 4.6, i % 2 === 0 ? PINK_HOT : PINK_SOFT);
+      }
     }
   }
+  drawLingeringEmbers(ctx, v.x, v.y, rad * 0.78, 14, [PINK_HOT, GOLD, '#ffffff'], prog, 7.2);
   ctx.restore();
 }
 

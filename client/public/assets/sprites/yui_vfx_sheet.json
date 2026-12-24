@@ -1,41 +1,42 @@
 {
-  "frameWidth": 64,
-  "frameHeight": 64,
-  "sprites": {
+  "frameWidth": 80,
+  "frameHeight": 80,
+  "frames": 8,
+  "effects": {
     "music_circle": {
-      "col": 0,
-      "w": 48,
-      "h": 31
+      "row": 0,
+      "frames": 8,
+      "fps": 14
     },
     "equalizer": {
-      "col": 1,
-      "w": 42,
-      "h": 48
+      "row": 1,
+      "frames": 8,
+      "fps": 14
     },
     "notes": {
-      "col": 2,
-      "w": 48,
-      "h": 37
+      "row": 2,
+      "frames": 8,
+      "fps": 14
     },
     "music_staff": {
-      "col": 3,
-      "w": 48,
-      "h": 34
+      "row": 3,
+      "frames": 8,
+      "fps": 14
     },
     "star": {
-      "col": 4,
-      "w": 37,
-      "h": 48
+      "row": 4,
+      "frames": 8,
+      "fps": 14
     },
     "sakura_branch": {
-      "col": 5,
-      "w": 48,
-      "h": 28
+      "row": 5,
+      "frames": 8,
+      "fps": 14
     },
     "guitar_slash": {
-      "col": 6,
-      "w": 34,
-      "h": 48
+      "row": 6,
+      "frames": 8,
+      "fps": 14
     }
   }
 }

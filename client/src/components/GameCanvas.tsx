@@ -454,14 +454,18 @@ export const GameCanvas: React.FC<Props> = ({
             v.kind === 'quat_tornado' ||
             v.skillId === 'giang_son_nhu_hoa';
           shakeRef.current = {
-            amp: isUlt ? 10 : 4,
+            amp: isUlt ? 11 : 4.5,
             flashAlpha: isUlt ? 0.16 : 0.04,
             flashColor: '#ffb8e6',
           };
           const px = v.x;
           const py = v.y;
-          ringsRef.current.push({ x: px, y: py, maxRadius: isUlt ? 210 : 95, color: '#ff5eb8', life: 0, maxLife: isUlt ? 0.65 : 0.38 });
-          spawnBursts(px, py - 24, isUlt ? 34 : 14, ['#ff5eb8', '#ffb8e6', '#ffe27a', '#ffffff'], isUlt ? 260 : 185, 80);
+          ringsRef.current.push({ x: px, y: py, maxRadius: isUlt ? 240 : 105, color: '#ff5eb8', life: 0, maxLife: isUlt ? 0.78 : 0.42 });
+          if (isUlt) {
+            ringsRef.current.push({ x: px, y: py, maxRadius: 145, color: '#ffe27a', life: -0.14, maxLife: 0.64 });
+            ringsRef.current.push({ x: px, y: py, maxRadius: 310, color: '#ffb8e6', life: -0.26, maxLife: 0.86 });
+          }
+          spawnBursts(px, py - 24, isUlt ? 46 : 16, ['#ff5eb8', '#ffb8e6', '#ffe27a', '#ffffff'], isUlt ? 290 : 195, 70);
         } else if (v.casterSkinId === 'special_thanhhuyen' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
           const isUlt =
             v.kind === 'vankiem' ||
@@ -472,12 +476,16 @@ export const GameCanvas: React.FC<Props> = ({
             v.kind === 'quat_tornado' ||
             v.skillId === 'giang_son_nhu_hoa';
           shakeRef.current = {
-            amp: isUlt ? 11 : 4.5,
+            amp: isUlt ? 12 : 5,
             flashAlpha: isUlt ? 0.16 : 0.04,
             flashColor: '#a9eedf',
           };
-          ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isUlt ? 230 : 105, color: '#61afb1', life: 0, maxLife: isUlt ? 0.7 : 0.4 });
-          spawnBursts(v.x, v.y - 26, isUlt ? 34 : 14, ['#a9eedf', '#61afb1', '#d8ccf0', '#ffffff'], isUlt ? 270 : 190, 60);
+          ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isUlt ? 255 : 112, color: '#61afb1', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
+          if (isUlt) {
+            ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 155, color: '#a9eedf', life: -0.14, maxLife: 0.68 });
+            ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 330, color: '#d8ccf0', life: -0.28, maxLife: 0.9 });
+          }
+          spawnBursts(v.x, v.y - 26, isUlt ? 48 : 16, ['#a9eedf', '#61afb1', '#d8ccf0', '#ffffff'], isUlt ? 300 : 200, 50);
         } else if (v.kind === 'loiphap') {
           shakeRef.current = { amp: 9, flashAlpha: 0.22, flashColor: '#bfe6ff' };
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 115, color: '#8ce2ff', life: 0, maxLife: 0.42 });
@@ -632,8 +640,8 @@ export const GameCanvas: React.FC<Props> = ({
           '/assets/sprites/cultivator_sheet.png?v=3',
           '/assets/sprites/entities_sheet.png',
           '/assets/sprites/vfx_sheet.png',
-          '/assets/sprites/yui_vfx_sheet.png?v=3',
-          '/assets/sprites/thanhhuyen_vfx_sheet.png?v=3',
+          '/assets/sprites/yui_vfx_sheet.png?v=4',
+          '/assets/sprites/thanhhuyen_vfx_sheet.png?v=4',
         ];
         await Promise.all(urls.map(loadImage));
       } catch (err) {
@@ -1090,8 +1098,8 @@ export const GameCanvas: React.FC<Props> = ({
       const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=3');
       const entImg = imgCache.get('/assets/sprites/entities_sheet.png');
       const vfxImg = imgCache.get('/assets/sprites/vfx_sheet.png');
-      const yuiVfxImg = imgCache.get('/assets/sprites/yui_vfx_sheet.png?v=3');
-      const thVfxImg = imgCache.get('/assets/sprites/thanhhuyen_vfx_sheet.png?v=3');
+      const yuiVfxImg = imgCache.get('/assets/sprites/yui_vfx_sheet.png?v=4');
+      const thVfxImg = imgCache.get('/assets/sprites/thanhhuyen_vfx_sheet.png?v=4');
 
       for (const item of renderables) {
         if (item.kind === 'occluder') {
@@ -1368,13 +1376,15 @@ export const GameCanvas: React.FC<Props> = ({
       // Shockwave Rings (ground impact)
       ringsRef.current = ringsRef.current.filter((rg) => {
         rg.life += dt;
+        if (rg.life < 0) return true;
         if (rg.life >= rg.maxLife) return false;
         const p = rg.life / rg.maxLife;
-        const rad = 14 + p * rg.maxRadius;
+        const rad = Math.max(4, 14 + p * rg.maxRadius);
         ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = 1 - p;
         ctx.strokeStyle = rg.color;
-        ctx.lineWidth = 4 * (1 - p) + 1;
+        ctx.lineWidth = 4 * (1 - p) + 1.5;
         ctx.beginPath();
         ctx.ellipse(rg.x, rg.y + 4, rad, rad * 0.38, 0, 0, Math.PI * 2);
         ctx.stroke();
