@@ -151,6 +151,7 @@ for (const sql of [
   `ALTER TABLE characters ADD COLUMN pity_epic INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN pity_leg INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN chaos_stacks INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN admin_bonus_json TEXT NOT NULL DEFAULT '{}';`,
 ]) {
   try {
     db.exec(sql);

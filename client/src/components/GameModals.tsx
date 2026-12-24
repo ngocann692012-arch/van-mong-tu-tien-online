@@ -11,6 +11,7 @@ import {
   REALMS,
   SECT_RETURN_SPAWN,
   SKINS,
+  TALENTS,
   TALENT_COMBOS,
   TALENT_MAP,
   TALENT_RARITIES,
@@ -21,6 +22,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
   ZONES,
+  type TalentId,
   canUseWeapon,
   computeTalentRerollCost,
   computeTalentSummary,
@@ -124,6 +126,35 @@ export const GameModals: React.FC<Props> = ({
   const [lockedTalentSlots, setLockedTalentSlots] = useState<number[]>([]);
   const [recAccountMap, setRecAccountMap] = useState<Record<string, string>>({});
   const [recPassMap, setRecPassMap] = useState<Record<string, string>>({});
+  const [statForm, setStatForm] = useState<{
+    loadedId: string;
+    spiritStones: number;
+    immortalJade: number;
+    tuVi: number;
+    weaponLevel: number;
+    pvpKills: number;
+    chaosStacks: number;
+    bonusHp: number;
+    bonusMp: number;
+    bonusAtk: number;
+    bonusCritPct: number;
+    bonusQiPct: number;
+    talents: TalentId[];
+  }>({
+    loadedId: '',
+    spiritStones: 0,
+    immortalJade: 0,
+    tuVi: 0,
+    weaponLevel: 0,
+    pvpKills: 0,
+    chaosStacks: 0,
+    bonusHp: 0,
+    bonusMp: 0,
+    bonusAtk: 0,
+    bonusCritPct: 0,
+    bonusQiPct: 0,
+    talents: ['tam_linh_can', 'ban_tay_kheo_leo', 'mat_tinh'],
+  });
   const [inlineBreakthrough, setInlineBreakthrough] = useState(false);
 
   useEffect(() => {
@@ -134,6 +165,35 @@ export const GameModals: React.FC<Props> = ({
       setProfileBio(self.bio || '');
     }
   }, [modal, self.name, self.bio]);
+
+  const activeAdminTargets = adminAccounts.filter((a) => !a.banned);
+  const bannedAdminTargets = adminAccounts.filter((a) => a.banned);
+  const validGiftTarget = activeAdminTargets.some((a) => a.id === giftTargetId) ? giftTargetId : '';
+  const selectedTargetId = validGiftTarget || activeAdminTargets.find((a) => a.id !== self.id)?.id || self.id;
+
+  useEffect(() => {
+    if (modal !== 'admin') return;
+    const acc = adminAccounts.find((a) => a.id === selectedTargetId);
+    if (!acc) return;
+    const ab = acc.adminBonus || {};
+    const curTals: TalentId[] = [...(acc.talents && acc.talents.length > 0 ? acc.talents : (['tam_linh_can', 'ban_tay_kheo_leo', 'mat_tinh'] as TalentId[]))].slice(0, 3);
+    while (curTals.length < 3) curTals.push('tam_linh_can');
+    setStatForm({
+      loadedId: acc.id,
+      spiritStones: acc.spiritStones || 0,
+      immortalJade: acc.immortalJade || 0,
+      tuVi: acc.tuVi || 0,
+      weaponLevel: acc.weaponLevel || 0,
+      pvpKills: acc.pvpKills || 0,
+      chaosStacks: acc.chaosStacks || 0,
+      bonusHp: ab.hp || 0,
+      bonusMp: ab.mp || 0,
+      bonusAtk: ab.atk || 0,
+      bonusCritPct: ab.critPct || 0,
+      bonusQiPct: ab.qiPct || 0,
+      talents: curTals,
+    });
+  }, [modal, selectedTargetId, adminAccounts]);
 
   if (!modal) return null;
 
@@ -159,11 +219,6 @@ export const GameModals: React.FC<Props> = ({
     map: self.worldId === 'pvp' ? 'BẢN ĐỒ ĐẤU TRƯỜNG PVP' : 'BẢN ĐỒ VÂN MỘNG SƠN',
     settings: 'CÀI ĐẶT HỆ THỐNG',
   };
-
-  const activeAdminTargets = adminAccounts.filter((a) => !a.banned);
-  const bannedAdminTargets = adminAccounts.filter((a) => a.banned);
-  const validGiftTarget = activeAdminTargets.some((a) => a.id === giftTargetId) ? giftTargetId : '';
-  const selectedTargetId = validGiftTarget || activeAdminTargets.find((a) => a.id !== self.id)?.id || self.id;
 
   return (
     <div
@@ -1626,6 +1681,141 @@ export const GameModals: React.FC<Props> = ({
                       Đặt Cảnh Giới
                     </button>
                   </div>
+
+                  {/* Admin Custom Stats & Talents Editor */}
+                  {targetAcc && (
+                    <div style={{ borderTop: '1px solid #283354', paddingTop: 8, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: '#72ffe0' }}>
+                          📊 Tuỳ Chỉnh Chỉ Số &amp; Thiên Phú · {targetAcc.name}
+                        </div>
+                        <span style={{ fontSize: 10, color: '#9aa8c7' }}>
+                          ATK {targetAcc.atk?.toLocaleString('en-US') || '?'} · HP {targetAcc.maxHp?.toLocaleString('en-US') || '?'} · Vũ khí +{targetAcc.weaponLevel || 0} · Lực chiến {targetAcc.combatPower.toLocaleString('en-US')}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(112px, 1fr))', gap: 6 }}>
+                        <label style={{ fontSize: 10, color: '#9aa8c7' }}>
+                          Linh Thạch (Đặt):
+                          <input type="number" min={0} value={statForm.spiritStones} onChange={(e) => setStatForm((f) => ({ ...f, spiritStones: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#9aa8c7' }}>
+                          Tiên Ngọc (Đặt):
+                          <input type="number" min={0} value={statForm.immortalJade} onChange={(e) => setStatForm((f) => ({ ...f, immortalJade: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#9aa8c7' }}>
+                          Tu Vi (tối đa {targetAcc.maxTuVi?.toLocaleString('en-US') || ''}):
+                          <input type="number" min={0} value={statForm.tuVi} onChange={(e) => setStatForm((f) => ({ ...f, tuVi: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#9aa8c7' }}>
+                          Cấp Vũ Khí (0-15):
+                          <input type="number" min={0} max={15} value={statForm.weaponLevel} onChange={(e) => setStatForm((f) => ({ ...f, weaponLevel: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#9aa8c7' }}>
+                          Số Kill PvP:
+                          <input type="number" min={0} value={statForm.pvpKills} onChange={(e) => setStatForm((f) => ({ ...f, pvpKills: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#9aa8c7' }}>
+                          Tầng Lôi Kiếp (HĐ):
+                          <input type="number" min={0} max={99} value={statForm.chaosStacks} onChange={(e) => setStatForm((f) => ({ ...f, chaosStacks: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#ff9ec4' }}>
+                          Bonus HP (+/-):
+                          <input type="number" value={statForm.bonusHp} onChange={(e) => setStatForm((f) => ({ ...f, bonusHp: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#8ce2ff' }}>
+                          Bonus MP (+/-):
+                          <input type="number" value={statForm.bonusMp} onChange={(e) => setStatForm((f) => ({ ...f, bonusMp: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#ffbe55' }}>
+                          Bonus Công (+/-):
+                          <input type="number" value={statForm.bonusAtk} onChange={(e) => setStatForm((f) => ({ ...f, bonusAtk: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#f5c451' }}>
+                          Bonus Crit % (+/-):
+                          <input type="number" value={statForm.bonusCritPct} onChange={(e) => setStatForm((f) => ({ ...f, bonusCritPct: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                        <label style={{ fontSize: 10, color: '#58e396' }}>
+                          Bonus Tụ Khí % (+/-):
+                          <input type="number" value={statForm.bonusQiPct} onChange={(e) => setStatForm((f) => ({ ...f, bonusQiPct: Number(e.target.value) }))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                        </label>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 6 }}>
+                        {[0, 1, 2].map((slotIdx) => (
+                          <label key={slotIdx} style={{ fontSize: 10, color: '#c48bff' }}>
+                            Ô Thiên Phú {slotIdx + 1}:
+                            <select
+                              value={statForm.talents[slotIdx] || 'tam_linh_can'}
+                              onChange={(e) => {
+                                const val = e.target.value as TalentId;
+                                setStatForm((f) => {
+                                  const next = [...f.talents];
+                                  next[slotIdx] = val;
+                                  return { ...f, talents: next };
+                                });
+                              }}
+                              style={{ width: '100%', marginTop: 2, background: '#090d18', border: '1px solid #59398a', color: '#fff', padding: '4px 6px', fontSize: 11 }}
+                            >
+                              {TALENTS.map((tl) => (
+                                <option key={tl.id} value={tl.id}>
+                                  [{TALENT_RARITIES[tl.rarity].label}] {tl.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ))}
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          className="px-btn px-btn-jade"
+                          style={{ fontSize: 11, padding: '5px 10px' }}
+                          onClick={() => {
+                            sfx.breakthrough();
+                            onSend({
+                              type: 'admin_set_player_stats',
+                              targetAccountId: targetAcc.id,
+                              spiritStones: statForm.spiritStones,
+                              immortalJade: statForm.immortalJade,
+                              tuVi: statForm.tuVi,
+                              weaponLevel: statForm.weaponLevel,
+                              pvpKills: statForm.pvpKills,
+                              chaosStacks: statForm.chaosStacks,
+                              adminBonus: {
+                                hp: statForm.bonusHp,
+                                mp: statForm.bonusMp,
+                                atk: statForm.bonusAtk,
+                                critPct: statForm.bonusCritPct,
+                                qiPct: statForm.bonusQiPct,
+                              },
+                              talents: statForm.talents,
+                              healFull: true,
+                            });
+                          }}
+                        >
+                          💾 Lưu &amp; Áp Dụng Chỉ Số
+                        </button>
+                        <button
+                          className="px-btn"
+                          style={{ fontSize: 11, padding: '5px 10px' }}
+                          onClick={() => {
+                            sfx.click();
+                            setStatForm((f) => ({ ...f, bonusHp: 0, bonusMp: 0, bonusAtk: 0, bonusCritPct: 0, bonusQiPct: 0, chaosStacks: 0 }));
+                            onSend({
+                              type: 'admin_set_player_stats',
+                              targetAccountId: targetAcc.id,
+                              chaosStacks: 0,
+                              adminBonus: { hp: 0, mp: 0, atk: 0, critPct: 0, qiPct: 0 },
+                              healFull: true,
+                            });
+                          }}
+                        >
+                          ↺ Reset Bonus = 0
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Admin Special Skin Grant / Revoke Controls */}
                   {targetAcc && (

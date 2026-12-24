@@ -59,6 +59,14 @@ export interface LeaderboardEntry {
   online: boolean;
 }
 
+export interface AdminBonusStats {
+  hp?: number;
+  mp?: number;
+  atk?: number;
+  critPct?: number;
+  qiPct?: number;
+}
+
 export interface AdminPlayerSummary {
   id: string;
   username: string;
@@ -66,11 +74,21 @@ export interface AdminPlayerSummary {
   role: UserRole;
   realmId: number;
   weaponId: WeaponId;
+  weaponLevel?: number;
   skinId: SkinId;
   spiritStones: number;
   immortalJade: number;
+  tuVi?: number;
+  maxTuVi?: number;
+  maxHp?: number;
+  maxMp?: number;
+  atk?: number;
+  critChance?: number;
   combatPower: number;
   pvpKills: number;
+  talents?: TalentId[];
+  chaosStacks?: number;
+  adminBonus?: AdminBonusStats;
   online: boolean;
   worldId: WorldId;
   x: number;
@@ -112,6 +130,7 @@ export interface PlayerPrivateState extends PlayerPublicState {
   pityLeg: number;
   chaosStacks: number;
   talentSpeedPct?: number;
+  adminBonus?: AdminBonusStats;
   inventory: Record<string, number>;
   ownedPets: ('crane' | 'fox')[];
   activeQuestId: string;
@@ -250,7 +269,20 @@ export type ClientMessage =
   | { type: 'admin_grant_skin'; targetAccountId: string; skinId: SkinId; grant: boolean; equipNow?: boolean }
   | { type: 'admin_spawn_event'; eventType: 'treasure' | 'boss' }
   | { type: 'admin_heal_all' }
-  | { type: 'admin_resolve_recovery'; requestId: string; action: 'approve' | 'reject'; targetAccountId?: string; newPassword?: string };
+  | { type: 'admin_resolve_recovery'; requestId: string; action: 'approve' | 'reject'; targetAccountId?: string; newPassword?: string }
+  | {
+      type: 'admin_set_player_stats';
+      targetAccountId: string;
+      spiritStones?: number;
+      immortalJade?: number;
+      tuVi?: number;
+      weaponLevel?: number;
+      pvpKills?: number;
+      chaosStacks?: number;
+      adminBonus?: AdminBonusStats;
+      talents?: TalentId[];
+      healFull?: boolean;
+    };
 
 // Server -> Client WebSocket messages
 export type ServerMessage =
