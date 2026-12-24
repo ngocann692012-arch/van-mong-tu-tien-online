@@ -75,6 +75,8 @@ export interface AdminPlayerSummary {
   x: number;
   y: number;
   banned: boolean;
+  permaBanned?: boolean;
+  lastIp?: string;
   banReason: string;
   muted: boolean;
   unlockedSkins?: SkinId[];
@@ -221,7 +223,7 @@ export type ClientMessage =
   | { type: 'admin_toggle_godmode' }
   | { type: 'admin_teleport'; worldId?: WorldId; x?: number; y?: number; targetPlayerId?: string }
   | { type: 'admin_teleport_player'; targetAccountId: string; worldId?: WorldId; x?: number; y?: number; toSelf?: boolean }
-  | { type: 'admin_ban'; targetAccountId: string; banned: boolean; reason?: string }
+  | { type: 'admin_ban'; targetAccountId: string; banned: boolean; perma?: boolean; reason?: string }
   | { type: 'admin_kick'; targetAccountId: string; reason?: string }
   | { type: 'admin_mute'; targetAccountId: string; muted: boolean }
   | { type: 'admin_grant_pet'; targetAccountId: string; petId: 'crane' | 'fox' }

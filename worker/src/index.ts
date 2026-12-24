@@ -127,7 +127,9 @@ export class GameWorldDO extends DurableObject<Env> {
         role TEXT NOT NULL DEFAULT 'player',
         is_guest INTEGER NOT NULL DEFAULT 0,
         banned INTEGER NOT NULL DEFAULT 0,
+        perma_banned INTEGER NOT NULL DEFAULT 0,
         ban_reason TEXT NOT NULL DEFAULT '',
+        last_ip TEXT NOT NULL DEFAULT '',
         muted INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         last_seen_at INTEGER NOT NULL
@@ -196,6 +198,13 @@ export class GameWorldDO extends DurableObject<Env> {
         created_at INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS banned_ips (
+        ip TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS chat_history (
         id TEXT PRIMARY KEY,
         channel TEXT NOT NULL,
@@ -223,6 +232,8 @@ export class GameWorldDO extends DurableObject<Env> {
       "ALTER TABLE characters ADD COLUMN weapon_level INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE characters ADD COLUMN tribulation_buff_until INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE characters ADD COLUMN unlocked_skins_json TEXT NOT NULL DEFAULT '[]'",
+      "ALTER TABLE accounts ADD COLUMN perma_banned INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE accounts ADD COLUMN last_ip TEXT NOT NULL DEFAULT ''",
     ];
     for (const m of migrations) {
       try {
@@ -361,14 +372,38 @@ export class GameWorldDO extends DurableObject<Env> {
       return Response.json({ hasAdmin: c > 0 });
     }
 
+    const clientIp = (
+      request.headers.get('CF-Connecting-IP') ||
+      request.headers.get('X-Forwarded-For')?.split(',')[0] ||
+      ''
+    ).trim().slice(0, 64);
+
+    const getBannedIpRecord = (ip: string): { ip: string; account_id: string; reason: string } | null => {
+      if (!ip) return null;
+      const found = sql
+        .exec<{ ip: string; account_id: string; reason: string }>(
+          'SELECT ip, account_id, reason FROM banned_ips WHERE ip = ?',
+          ip
+        )
+        .toArray();
+      return found[0] || null;
+    };
+
     if (url.pathname === '/api/auth/session') {
       const token = url.searchParams.get('token') || '';
       const rows = token
-        ? sql.exec<{ account_id: string; banned: number }>('SELECT s.account_id, a.banned FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ?', token).toArray()
+        ? sql.exec<{ account_id: string; role: string; banned: number; perma_banned: number }>(
+            'SELECT s.account_id, a.role, a.banned, a.perma_banned FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ?',
+            token
+          ).toArray()
         : [];
-      if (rows.length === 0 || rows[0].banned) {
+      const ipBan = rows[0] && rows[0].role !== 'admin' ? getBannedIpRecord(clientIp) : null;
+      if (rows.length === 0 || rows[0].banned || rows[0].perma_banned || ipBan) {
         if (token) sql.exec('DELETE FROM sessions WHERE token = ?', token);
         return Response.json({ valid: false }, { status: 401 });
+      }
+      if (clientIp) {
+        sql.exec('UPDATE accounts SET last_ip = ? WHERE id = ?', clientIp, rows[0].account_id);
       }
       return Response.json({ valid: true, accountId: rows[0].account_id });
     }
@@ -401,9 +436,17 @@ export class GameWorldDO extends DurableObject<Env> {
       const now = Date.now();
       const hash = await hashPassword(pwd);
 
+      const regIpBan = getBannedIpRecord(clientIp);
+      if (regIpBan) {
+        return Response.json(
+          { error: `IP của bạn đã bị Admin phong ấn vĩnh viễn (${regIpBan.reason || 'Vi phạm'}) — không thể tạo tài khoản mới!` },
+          { status: 403 }
+        );
+      }
+
       sql.exec(
-        'INSERT INTO accounts (id, username, password_hash, display_name, role, is_guest, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
-        id, uname, hash, dname, role, now, now
+        'INSERT INTO accounts (id, username, password_hash, display_name, role, is_guest, last_ip, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)',
+        id, uname, hash, dname, role, clientIp, now, now
       );
       this.createStarterCharacter(id, dname, false, validSkin, validWeapon);
       if (role === 'admin') {
@@ -419,16 +462,29 @@ export class GameWorldDO extends DurableObject<Env> {
       const body = (await request.json().catch(() => ({}))) as any;
       const uname = String(body.username || '').trim().toLowerCase();
       const pwd = String(body.password || '');
-      const rows = sql.exec<{ id: string; password_hash: string; display_name: string; role: string; banned: number; ban_reason: string }>(
-        'SELECT id, password_hash, display_name, role, banned, ban_reason FROM accounts WHERE username = ?',
+      const rows = sql.exec<{ id: string; password_hash: string; display_name: string; role: string; banned: number; perma_banned: number; ban_reason: string }>(
+        'SELECT id, password_hash, display_name, role, banned, perma_banned, ban_reason FROM accounts WHERE username = ?',
         uname
       ).toArray();
       if (rows.length === 0 || !(await verifyPassword(pwd, rows[0].password_hash))) {
         return Response.json({ error: 'Sai tài khoản hoặc mật khẩu!' }, { status: 401 });
       }
       const row = rows[0];
-      if (row.banned) {
-        return Response.json({ error: `Tài khoản đã bị Admin phong ấn: ${row.ban_reason || 'Vi phạm quy tắc'}` }, { status: 403 });
+      const loginIpBan = row.role !== 'admin' ? getBannedIpRecord(clientIp) : null;
+      if (row.banned || row.perma_banned || loginIpBan) {
+        const msgReason = row.ban_reason || loginIpBan?.reason || 'Vi phạm quy tắc';
+        return Response.json(
+          {
+            error:
+              row.perma_banned || loginIpBan
+                ? `Tài khoản/IP đã bị Admin phong ấn VĨNH VIỄN: ${msgReason}`
+                : `Tài khoản đã bị Admin phong ấn: ${msgReason}`,
+          },
+          { status: 403 }
+        );
+      }
+      if (clientIp) {
+        sql.exec('UPDATE accounts SET last_ip = ? WHERE id = ?', clientIp, row.id);
       }
       const token = crypto.randomUUID();
       sql.exec('INSERT INTO sessions (token, account_id, created_at) VALUES (?, ?, ?)', token, row.id, Date.now());
@@ -436,6 +492,13 @@ export class GameWorldDO extends DurableObject<Env> {
     }
 
     if (url.pathname === '/api/auth/guest' && request.method === 'POST') {
+      const guestIpBan = getBannedIpRecord(clientIp);
+      if (guestIpBan) {
+        return Response.json(
+          { error: `IP của bạn đã bị Admin phong ấn vĩnh viễn (${guestIpBan.reason || 'Vi phạm'}) — không thể tạo tài khoản mới!` },
+          { status: 403 }
+        );
+      }
       const body = (await request.json().catch(() => ({}))) as any;
       const suffix = Math.floor(100 + Math.random() * 899);
       const dname = String(body.displayName || '').trim().slice(0, 18) || (body.preset === 'lampham' ? 'Lâm Phàm' : `Đạo Hữu ${suffix}`);
@@ -447,8 +510,8 @@ export class GameWorldDO extends DurableObject<Env> {
       const hash = await hashPassword(id);
 
       sql.exec(
-        "INSERT INTO accounts (id, username, password_hash, display_name, role, is_guest, created_at, last_seen_at) VALUES (?, ?, ?, ?, 'player', 1, ?, ?)",
-        id, uname, hash, dname, now, now
+        "INSERT INTO accounts (id, username, password_hash, display_name, role, is_guest, last_ip, created_at, last_seen_at) VALUES (?, ?, ?, ?, 'player', 1, ?, ?, ?)",
+        id, uname, hash, dname, clientIp, now, now
       );
       this.createStarterCharacter(id, dname, body.preset === 'lampham', validSkin, validWeapon);
 
@@ -459,9 +522,19 @@ export class GameWorldDO extends DurableObject<Env> {
 
     if (url.pathname === '/ws' && request.headers.get('Upgrade') === 'websocket') {
       const token = url.searchParams.get('token') || '';
-      const sess = sql.exec<{ account_id: string; banned: number }>('SELECT s.account_id, a.banned FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ?', token).toArray();
-      if (sess.length === 0 || sess[0].banned) {
-        return new Response(sess[0]?.banned ? 'Account Banned' : 'Unauthorized', { status: sess[0]?.banned ? 403 : 401 });
+      const sess = sql.exec<{ account_id: string; role: string; banned: number; perma_banned: number }>(
+        'SELECT s.account_id, a.role, a.banned, a.perma_banned FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ?',
+        token
+      ).toArray();
+      const wsIpBan = sess[0] && sess[0].role !== 'admin' ? getBannedIpRecord(clientIp) : null;
+      if (sess.length === 0 || sess[0].banned || sess[0].perma_banned || wsIpBan) {
+        if (token) sql.exec('DELETE FROM sessions WHERE token = ?', token);
+        return new Response(sess[0]?.banned || sess[0]?.perma_banned || wsIpBan ? 'Account Banned' : 'Unauthorized', {
+          status: sess[0]?.banned || sess[0]?.perma_banned || wsIpBan ? 403 : 401,
+        });
+      }
+      if (clientIp) {
+        sql.exec('UPDATE accounts SET last_ip = ? WHERE id = ?', clientIp, sess[0].account_id);
       }
       const accountId = sess[0].account_id;
       const pair = new WebSocketPair();
@@ -799,7 +872,7 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private getAdminAccountSummaries(): AdminPlayerSummary[] {
     const rows = this.ctx.storage.sql.exec<any>(`
-      SELECT a.id, a.username, c.name, a.role, a.banned, a.ban_reason as banReason, a.muted,
+      SELECT a.id, a.username, c.name, a.role, a.banned, a.perma_banned as permaBanned, a.ban_reason as banReason, a.last_ip as lastIp, a.muted,
              c.realm_id as realmId, c.weapon_id as weaponId, c.skin_id as skinId, c.unlocked_skins_json as unlockedSkinsJson,
              c.spirit_stones as spiritStones, c.immortal_jade as immortalJade,
              c.combat_power as combatPower, c.pvp_kills as pvpKills, c.world_id as worldId, c.x, c.y
@@ -836,7 +909,9 @@ export class GameWorldDO extends DurableObject<Env> {
         x: live ? live.x : r.x,
         y: live ? live.y : r.y,
         banned: Boolean(r.banned),
+        permaBanned: Boolean(r.permaBanned),
         banReason: r.banReason || '',
+        lastIp: r.lastIp || '',
         muted: live ? live.muted : Boolean(r.muted),
         unlockedSkins,
       };
@@ -1698,23 +1773,86 @@ export class GameWorldDO extends DurableObject<Env> {
       }
       case 'admin_ban': {
         if (p.role !== 'admin' || msg.targetAccountId === p.id) return;
+        const targetInfo = sql
+          .exec<{ role: string; last_ip: string }>('SELECT role, last_ip FROM accounts WHERE id = ?', msg.targetAccountId)
+          .toArray()[0];
+        if (!targetInfo) return;
+        if (msg.banned && msg.perma && targetInfo.role === 'admin') {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Không thể ban vĩnh viễn tài khoản Admin!', tone: 'error' });
+          return;
+        }
         const reason = String(msg.reason || 'Vi phạm quy tắc tông môn').trim().slice(0, 80);
-        sql.exec('UPDATE accounts SET banned = ?, ban_reason = ? WHERE id = ?', msg.banned ? 1 : 0, msg.banned ? reason : '', msg.targetAccountId);
+        const isPerma = Boolean(msg.banned && msg.perma);
+        sql.exec(
+          'UPDATE accounts SET banned = ?, perma_banned = ?, ban_reason = ? WHERE id = ?',
+          msg.banned ? 1 : 0,
+          isPerma ? 1 : 0,
+          msg.banned ? reason : '',
+          msg.targetAccountId
+        );
         if (msg.banned) {
           sql.exec('DELETE FROM sessions WHERE account_id = ?', msg.targetAccountId);
-          this.sendToPlayer(msg.targetAccountId, { type: 'kicked', reason: `Tài khoản đã bị Admin phong ấn: ${reason}` });
+          this.sendToPlayer(msg.targetAccountId, {
+            type: 'kicked',
+            reason: isPerma
+              ? `Tài khoản & IP đã bị Admin phong ấn VĨNH VIỄN: ${reason}`
+              : `Tài khoản đã bị Admin phong ấn: ${reason}`,
+          });
           for (const tws of this.ctx.getWebSockets(`acc:${msg.targetAccountId}`)) {
             try {
-              tws.close(4003, 'Banned');
+              tws.close(4003, isPerma ? 'PermaBanned' : 'Banned');
             } catch {
               // ignore
             }
           }
           this.players.delete(msg.targetAccountId);
-          this.pushChat('system', 'sys', 'Hệ Thống', 'PHONG ẤN', '#ff5268', `Admin ${p.name} đã phong ấn tài khoản (${reason}).`);
-          this.sendToPlayer(p.id, { type: 'toast', text: 'Đã Ban tài khoản thành công!', tone: 'gold' });
+          if (isPerma && targetInfo.last_ip) {
+            sql.exec(
+              'INSERT OR REPLACE INTO banned_ips (ip, account_id, reason, created_at) VALUES (?, ?, ?, ?)',
+              targetInfo.last_ip,
+              msg.targetAccountId,
+              reason,
+              Date.now()
+            );
+            const sameIpAccs = sql
+              .exec<{ id: string }>("SELECT id FROM accounts WHERE last_ip = ? AND role != 'admin'", targetInfo.last_ip)
+              .toArray();
+            for (const row of sameIpAccs) {
+              sql.exec('DELETE FROM sessions WHERE account_id = ?', row.id);
+              if (row.id !== msg.targetAccountId) {
+                this.sendToPlayer(row.id, { type: 'kicked', reason: `IP đã bị phong ấn vĩnh viễn: ${reason}` });
+                for (const tws of this.ctx.getWebSockets(`acc:${row.id}`)) {
+                  try {
+                    tws.close(4003, 'IP Banned');
+                  } catch {
+                    // ignore
+                  }
+                }
+                this.players.delete(row.id);
+              }
+            }
+          }
+          this.pushChat(
+            'system',
+            'sys',
+            'Hệ Thống',
+            isPerma ? 'BAN VĨNH VIỄN' : 'PHONG ẤN',
+            '#ff5268',
+            isPerma
+              ? `Admin ${p.name} đã phong ấn VĨNH VIỄN (ban IP) một tài khoản (${reason}).`
+              : `Admin ${p.name} đã phong ấn tài khoản (${reason}).`
+          );
+          this.sendToPlayer(p.id, {
+            type: 'toast',
+            text: isPerma ? 'Đã Ban Vĩnh Viễn & phong ấn IP!' : 'Đã Ban tài khoản thành công!',
+            tone: 'gold',
+          });
         } else {
-          this.sendToPlayer(p.id, { type: 'toast', text: 'Đã gỡ phong ấn (Unban) tài khoản!', tone: 'info' });
+          sql.exec('DELETE FROM banned_ips WHERE account_id = ?', msg.targetAccountId);
+          if (targetInfo.last_ip) {
+            sql.exec('DELETE FROM banned_ips WHERE ip = ?', targetInfo.last_ip);
+          }
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Đã gỡ phong ấn & mở IP thành công!', tone: 'info' });
         }
         this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
         ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries() }));

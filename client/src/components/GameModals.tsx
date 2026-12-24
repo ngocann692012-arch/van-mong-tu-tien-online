@@ -111,10 +111,13 @@ export const GameModals: React.FC<Props> = ({
   const [giftRealmId, setGiftRealmId] = useState<number>(12);
   const [broadcastText, setBroadcastText] = useState<string>('');
   const [banReason, setBanReason] = useState<string>('Vi phạm quy tắc Sơn Môn');
+  const [permaConfirm, setPermaConfirm] = useState<{ id: string; step: 1 | 2 } | null>(null);
+  const [showBannedList, setShowBannedList] = useState(false);
   const [inlineBreakthrough, setInlineBreakthrough] = useState(false);
 
   useEffect(() => {
     setInlineBreakthrough(false);
+    setPermaConfirm(null);
     if (modal === 'profile') {
       setProfileName(self.name);
       setProfileBio(self.bio || '');
@@ -146,7 +149,10 @@ export const GameModals: React.FC<Props> = ({
     settings: 'CÀI ĐẶT HỆ THỐNG',
   };
 
-  const selectedTargetId = giftTargetId || adminAccounts.find((a) => a.id !== self.id)?.id || self.id;
+  const activeAdminTargets = adminAccounts.filter((a) => !a.banned);
+  const bannedAdminTargets = adminAccounts.filter((a) => a.banned);
+  const validGiftTarget = activeAdminTargets.some((a) => a.id === giftTargetId) ? giftTargetId : '';
+  const selectedTargetId = validGiftTarget || activeAdminTargets.find((a) => a.id !== self.id)?.id || self.id;
 
   return (
     <div
@@ -1332,16 +1338,68 @@ export const GameModals: React.FC<Props> = ({
                     <span style={{ fontSize: 12, color: '#9aa8c7' }}>Mục tiêu:</span>
                     <select
                       value={selectedTargetId}
-                      onChange={(e) => setGiftTargetId(e.target.value)}
+                      onChange={(e) => {
+                        setGiftTargetId(e.target.value);
+                        setPermaConfirm(null);
+                      }}
                       style={{ flex: 1, minWidth: 180, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '5px 8px', fontFamily: 'var(--font-pixel)' }}
                     >
-                      {adminAccounts.map((a) => (
+                      {activeAdminTargets.map((a) => (
                         <option key={a.id} value={a.id}>
-                          {a.name} (@{a.username}) · {REALMS[a.realmId]?.name} {a.online ? '● Online' : '(Off)'} {a.banned ? '[🚫 BANNED]' : ''} {a.muted ? '[🔇 MUTED]' : ''} {a.role === 'admin' ? '[ADMIN]' : ''}
+                          {a.name} (@{a.username}) · {REALMS[a.realmId]?.name} {a.online ? '● Online' : '(Off)'} {a.muted ? '[🔇 MUTED]' : ''} {a.role === 'admin' ? '[ADMIN]' : ''}
                         </option>
                       ))}
                     </select>
+                    <button
+                      className={`px-btn ${showBannedList ? 'px-btn-crimson' : ''}`}
+                      style={{ fontSize: 11, padding: '5px 8px' }}
+                      onClick={() => setShowBannedList((v) => !v)}
+                    >
+                      🚫 Đã Ban ({bannedAdminTargets.length})
+                    </button>
                   </div>
+                  {showBannedList && (
+                    <div style={{ background: '#0b0e19', border: '2px solid #6b2434', padding: 8, display: 'grid', gap: 6, maxHeight: 150, overflowY: 'auto' }}>
+                      <div style={{ fontSize: 11, color: '#ff8ea3', fontWeight: 700 }}>
+                        Danh Sách Đã Phong Ấn ({bannedAdminTargets.length}) — Tài khoản vẫn giữ nguyên trong DB:
+                      </div>
+                      {bannedAdminTargets.length === 0 ? (
+                        <div style={{ fontSize: 11, color: '#7f8db0' }}>Chưa có tài khoản nào bị phong ấn.</div>
+                      ) : (
+                        bannedAdminTargets.map((a) => (
+                          <div
+                            key={a.id}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 8,
+                              flexWrap: 'wrap',
+                              background: '#13182a',
+                              border: '1px solid #39243a',
+                              padding: '5px 8px',
+                            }}
+                          >
+                            <div style={{ fontSize: 11, color: '#d7e0f5' }}>
+                              <span style={{ color: '#ffd978', fontWeight: 700 }}>{a.name}</span> (@{a.username}) ·{' '}
+                              <span style={{ color: a.permaBanned ? '#ff5268' : '#ff9d52', fontWeight: 700 }}>
+                                {a.permaBanned ? '☠ BAN VĨNH VIỄN (IP)' : '🚫 TẠM BAN'}
+                              </span>
+                              {a.lastIp ? <span style={{ color: '#8da2cc' }}> · IP: {a.lastIp}</span> : null}
+                              {a.banReason ? <div style={{ color: '#9ca8c9', fontSize: 10 }}>Lý do: {a.banReason}</div> : null}
+                            </div>
+                            <button
+                              className="px-btn px-btn-jade"
+                              style={{ fontSize: 11, padding: '4px 8px' }}
+                              onClick={() => onSend({ type: 'admin_ban', targetAccountId: a.id, banned: false })}
+                            >
+                              🔓 Mở Ban & Gỡ IP
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: 6 }}>
                     <label style={{ fontSize: 11, color: '#9aa8c7' }}>
@@ -1518,34 +1576,105 @@ export const GameModals: React.FC<Props> = ({
                       </div>
 
                       {targetAcc.id !== self.id && (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                          <input
-                            type="text"
-                            value={banReason}
-                            onChange={(e) => setBanReason(e.target.value)}
-                            placeholder="Lý do Kick / Ban..."
-                            style={{ flex: 1, minWidth: 150, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 8px', fontSize: 12 }}
-                          />
-                          <button
-                            className={`px-btn ${targetAcc.muted ? 'px-btn-jade' : ''}`}
-                            onClick={() => onSend({ type: 'admin_mute', targetAccountId: targetAcc.id, muted: !targetAcc.muted })}
-                          >
-                            {targetAcc.muted ? '🔊 Mở Chat' : '🔇 Cấm Chat'}
-                          </button>
-                          {targetAcc.online && (
+                        <div style={{ display: 'grid', gap: 6 }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                            <input
+                              type="text"
+                              value={banReason}
+                              onChange={(e) => setBanReason(e.target.value)}
+                              placeholder="Lý do Kick / Ban..."
+                              style={{ flex: 1, minWidth: 150, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 8px', fontSize: 12 }}
+                            />
                             <button
-                              className="px-btn"
-                              onClick={() => onSend({ type: 'admin_kick', targetAccountId: targetAcc.id, reason: banReason })}
+                              className={`px-btn ${targetAcc.muted ? 'px-btn-jade' : ''}`}
+                              onClick={() => onSend({ type: 'admin_mute', targetAccountId: targetAcc.id, muted: !targetAcc.muted })}
                             >
-                              👢 Kick
+                              {targetAcc.muted ? '🔊 Mở Chat' : '🔇 Cấm Chat'}
                             </button>
+                            {targetAcc.online && (
+                              <button
+                                className="px-btn"
+                                onClick={() => onSend({ type: 'admin_kick', targetAccountId: targetAcc.id, reason: banReason })}
+                              >
+                                👢 Kick
+                              </button>
+                            )}
+                            <button
+                              className={`px-btn ${targetAcc.banned ? 'px-btn-jade' : 'px-btn-crimson'}`}
+                              onClick={() => {
+                                onSend({ type: 'admin_ban', targetAccountId: targetAcc.id, banned: !targetAcc.banned, reason: banReason });
+                                setPermaConfirm(null);
+                                if (!targetAcc.banned) setGiftTargetId('');
+                              }}
+                            >
+                              {targetAcc.banned ? '🔓 Giải Phong Ấn (Unban)' : '🚫 Ban Tài Khoản'}
+                            </button>
+                            {targetAcc.role !== 'admin' && !targetAcc.banned && (
+                              <button
+                                className="px-btn px-btn-crimson"
+                                style={{ borderColor: '#ff2f55', background: '#4a0d1c', color: '#ffd4dc' }}
+                                onClick={() => setPermaConfirm({ id: targetAcc.id, step: 1 })}
+                              >
+                                ☠ Ban Vĩnh Viễn (IP)
+                              </button>
+                            )}
+                          </div>
+                          {permaConfirm?.id === targetAcc.id && (
+                            <div
+                              style={{
+                                background: permaConfirm.step === 2 ? '#2b0914' : '#1f0c18',
+                                border: `2px solid ${permaConfirm.step === 2 ? '#ff2f55' : '#d96b38'}`,
+                                padding: '8px 10px',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 8,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <div style={{ fontSize: 11, color: permaConfirm.step === 2 ? '#ffb3c1' : '#ffd59e', flex: 1, minWidth: 220 }}>
+                                {permaConfirm.step === 1
+                                  ? `⚠ Xác nhận lần 1/2: Bạn muốn Ban VĨNH VIỄN ${targetAcc.name} (@${targetAcc.username}) & khóa IP (${targetAcc.lastIp || 'sẽ khóa IP gần nhất'}) — chặn tạo acc mới?`
+                                  : `🚨 Xác nhận lần 2/2 (CUỐI CÙNG): Phong ấn vĩnh viễn tài khoản & IP này ngay bây giờ? Tài khoản không bị xóa khỏi DB và sẽ chuyển sang mục "Đã Ban".`}
+                              </div>
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                <button
+                                  className="px-btn"
+                                  style={{ fontSize: 11, padding: '4px 8px' }}
+                                  onClick={() => setPermaConfirm(null)}
+                                >
+                                  Hủy
+                                </button>
+                                {permaConfirm.step === 1 ? (
+                                  <button
+                                    className="px-btn px-btn-gold"
+                                    style={{ fontSize: 11, padding: '4px 10px' }}
+                                    onClick={() => setPermaConfirm({ id: targetAcc.id, step: 2 })}
+                                  >
+                                    Tiếp tục (1/2) ➔
+                                  </button>
+                                ) : (
+                                  <button
+                                    className="px-btn px-btn-crimson"
+                                    style={{ fontSize: 11, padding: '4px 10px', borderColor: '#ff2f55' }}
+                                    onClick={() => {
+                                      onSend({
+                                        type: 'admin_ban',
+                                        targetAccountId: targetAcc.id,
+                                        banned: true,
+                                        perma: true,
+                                        reason: banReason,
+                                      });
+                                      setPermaConfirm(null);
+                                      setGiftTargetId('');
+                                    }}
+                                  >
+                                    ☠ XÁC NHẬN BAN VĨNH VIỄN (2/2)
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                           )}
-                          <button
-                            className={`px-btn ${targetAcc.banned ? 'px-btn-jade' : 'px-btn-crimson'}`}
-                            onClick={() => onSend({ type: 'admin_ban', targetAccountId: targetAcc.id, banned: !targetAcc.banned, reason: banReason })}
-                          >
-                            {targetAcc.banned ? '🔓 Giải Phong Ấn (Unban)' : '🚫 Ban Tài Khoản'}
-                          </button>
                         </div>
                       )}
                     </div>

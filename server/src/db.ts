@@ -18,6 +18,8 @@ db.exec(`
     role TEXT NOT NULL DEFAULT 'player',
     is_guest INTEGER NOT NULL DEFAULT 0,
     banned INTEGER NOT NULL DEFAULT 0,
+    perma_banned INTEGER NOT NULL DEFAULT 0,
+    last_ip TEXT NOT NULL DEFAULT '',
     ban_reason TEXT NOT NULL DEFAULT '',
     muted INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
@@ -87,6 +89,13 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS banned_ips (
+    ip TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS chat_history (
     id TEXT PRIMARY KEY,
     channel TEXT NOT NULL,
@@ -105,6 +114,8 @@ for (const sql of [
   `ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'player';`,
   `ALTER TABLE accounts ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE accounts ADD COLUMN banned INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE accounts ADD COLUMN perma_banned INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE accounts ADD COLUMN last_ip TEXT NOT NULL DEFAULT '';`,
   `ALTER TABLE accounts ADD COLUMN ban_reason TEXT NOT NULL DEFAULT '';`,
   `ALTER TABLE accounts ADD COLUMN muted INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN skin_id TEXT NOT NULL DEFAULT 'male_thanhvan';`,

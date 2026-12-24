@@ -15,16 +15,34 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+function extractIp(req: express.Request): string {
+  const cf = req.headers['cf-connecting-ip'];
+  const xff = req.headers['x-forwarded-for'];
+  const raw =
+    (typeof cf === 'string' && cf) ||
+    (typeof xff === 'string' && xff.split(',')[0]) ||
+    req.socket?.remoteAddress ||
+    req.ip ||
+    '';
+  return String(raw).trim().replace(/^::ffff:/, '');
+}
+
+function getBannedIpRecord(ip: string): { ip: string; reason: string } | undefined {
+  if (!ip) return undefined;
+  return db.prepare('SELECT ip, reason FROM banned_ips WHERE ip = ?').get(ip) as { ip: string; reason: string } | undefined;
+}
+
 function saveSession(token: string, accountId: string) {
   db.prepare('INSERT OR REPLACE INTO sessions (token, account_id, created_at) VALUES (?, ?, ?)').run(token, accountId, Date.now());
 }
 
-function getSessionAccountId(token: string): string | null {
+function getSessionAccountId(token: string, clientIp = ''): string | null {
   if (!token) return null;
   const row = db
-    .prepare('SELECT s.account_id, a.banned FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ?')
-    .get(token) as { account_id: string; banned?: number } | undefined;
+    .prepare('SELECT s.account_id, a.banned, a.role FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ?')
+    .get(token) as { account_id: string; banned?: number; role?: string } | undefined;
   if (!row || row.banned) return null;
+  if (row.role !== 'admin' && getBannedIpRecord(clientIp)) return null;
   return row.account_id;
 }
 
@@ -34,10 +52,14 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/auth/session', (req, res) => {
   const token = String(req.query.token || '');
-  const accountId = getSessionAccountId(token);
+  const clientIp = extractIp(req);
+  const accountId = getSessionAccountId(token, clientIp);
   if (!accountId) {
     res.status(401).json({ valid: false });
     return;
+  }
+  if (clientIp) {
+    db.prepare('UPDATE accounts SET last_ip = ? WHERE id = ?').run(clientIp, accountId);
   }
   res.json({ valid: true, accountId });
 });
@@ -54,6 +76,12 @@ app.get('/api/auth/status', (_req, res) => {
 });
 
 app.post('/api/auth/register', (req, res) => {
+  const clientIp = extractIp(req);
+  const ipBan = getBannedIpRecord(clientIp);
+  if (ipBan) {
+    res.status(403).json({ error: `IP của bạn đã bị Ban Vĩnh Viễn (${ipBan.reason || 'Khóa IP'}) — không thể tạo tài khoản mới!` });
+    return;
+  }
   const { username, password, displayName, skinId, weaponId } = req.body || {};
   const uname = String(username || '').trim().toLowerCase();
   const pwd = String(password || '');
@@ -78,12 +106,13 @@ app.post('/api/auth/register', (req, res) => {
 
   const id = crypto.randomUUID();
   const now = Date.now();
-  db.prepare('INSERT INTO accounts (id, username, password_hash, display_name, role, is_guest, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)').run(
+  db.prepare('INSERT INTO accounts (id, username, password_hash, display_name, role, is_guest, last_ip, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)').run(
     id,
     uname,
     hashPassword(pwd),
     dname,
     role,
+    clientIp,
     now,
     now
   );
@@ -95,6 +124,8 @@ app.post('/api/auth/register', (req, res) => {
 });
 
 app.post('/api/auth/login', (req, res) => {
+  const clientIp = extractIp(req);
+  const ipBan = getBannedIpRecord(clientIp);
   const { username, password } = req.body || {};
   const uname = String(username || '').trim().toLowerCase();
   const pwd = String(password || '');
@@ -108,6 +139,13 @@ app.post('/api/auth/login', (req, res) => {
     res.status(403).json({ error: `Tài khoản đã bị Admin phong ấn: ${row.ban_reason || 'Vi phạm quy tắc'}` });
     return;
   }
+  if (ipBan && row.role !== 'admin') {
+    res.status(403).json({ error: `IP của bạn đã bị Ban Vĩnh Viễn (${ipBan.reason || 'Khóa IP'}) cho đến khi được mở ban!` });
+    return;
+  }
+  if (clientIp) {
+    db.prepare('UPDATE accounts SET last_ip = ? WHERE id = ?').run(clientIp, row.id);
+  }
 
   const token = crypto.randomUUID();
   saveSession(token, row.id);
@@ -115,6 +153,12 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 app.post('/api/auth/guest', (req, res) => {
+  const clientIp = extractIp(req);
+  const ipBan = getBannedIpRecord(clientIp);
+  if (ipBan) {
+    res.status(403).json({ error: `IP của bạn đã bị Ban Vĩnh Viễn (${ipBan.reason || 'Khóa IP'}) — không thể tạo tài khoản mới!` });
+    return;
+  }
   const { displayName, preset, skinId, weaponId } = req.body || {};
   const suffix = Math.floor(100 + Math.random() * 899);
   const dname = String(displayName || '').trim().slice(0, 18) || (preset === 'lampham' ? 'Lâm Phàm' : `Đạo Hữu ${suffix}`);
@@ -124,12 +168,13 @@ app.post('/api/auth/guest', (req, res) => {
   const uname = `guest_${id.slice(0, 10)}`;
   const now = Date.now();
 
-  db.prepare('INSERT INTO accounts (id, username, password_hash, display_name, role, is_guest, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)').run(
+  db.prepare('INSERT INTO accounts (id, username, password_hash, display_name, role, is_guest, last_ip, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)').run(
     id,
     uname,
     hashPassword(id),
     dname,
     'player',
+    clientIp,
     now,
     now
   );
@@ -154,11 +199,19 @@ world.start();
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
   const token = url.searchParams.get('token') || '';
-  const accountId = getSessionAccountId(token);
+  const cf = req.headers['cf-connecting-ip'];
+  const xff = req.headers['x-forwarded-for'];
+  const wsIp = String((typeof cf === 'string' && cf) || (typeof xff === 'string' && xff.split(',')[0]) || req.socket?.remoteAddress || '')
+    .trim()
+    .replace(/^::ffff:/, '');
+  const accountId = getSessionAccountId(token, wsIp);
 
   if (!accountId) {
     ws.close(4001, 'Unauthorized');
     return;
+  }
+  if (wsIp) {
+    db.prepare('UPDATE accounts SET last_ip = ? WHERE id = ?').run(wsIp, accountId);
   }
 
   world.addPlayer(accountId, ws);

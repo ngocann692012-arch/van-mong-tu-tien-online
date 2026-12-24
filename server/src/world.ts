@@ -543,7 +543,7 @@ export class GameWorld {
   private getAdminAccountSummaries(): AdminPlayerSummary[] {
     const rows = db
       .prepare(`
-        SELECT a.id, a.username, c.name, a.role, a.banned, a.ban_reason as banReason, a.muted,
+        SELECT a.id, a.username, c.name, a.role, a.banned, a.perma_banned as permaBanned, a.last_ip as lastIp, a.ban_reason as banReason, a.muted,
                c.realm_id as realmId, c.weapon_id as weaponId, c.skin_id as skinId, c.unlocked_skins_json as unlockedSkinsJson,
                c.spirit_stones as spiritStones, c.immortal_jade as immortalJade,
                c.combat_power as combatPower, c.pvp_kills as pvpKills,
@@ -584,6 +584,8 @@ export class GameWorld {
         x: live ? live.x : r.x,
         y: live ? live.y : r.y,
         banned: Boolean(r.banned),
+        permaBanned: Boolean(r.permaBanned),
+        lastIp: r.lastIp || '',
         banReason: r.banReason || '',
         muted: live ? live.muted : Boolean(r.muted),
         unlockedSkins,
@@ -1623,25 +1625,73 @@ export class GameWorld {
 
       case 'admin_ban': {
         if (p.role !== 'admin' || msg.targetAccountId === p.id) return;
-        const reason = String(msg.reason || 'Vi phạm quy tắc tông môn').trim().slice(0, 80);
+        const targetAcc = db.prepare('SELECT id, username, role, last_ip FROM accounts WHERE id = ?').get(msg.targetAccountId) as
+          | { id: string; username: string; role: string; last_ip?: string }
+          | undefined;
+        if (!targetAcc || targetAcc.role === 'admin') return;
+        const reason = String(msg.reason || (msg.perma ? 'Ban vĩnh viễn (Khóa IP)' : 'Vi phạm quy tắc tông môn')).trim().slice(0, 80);
         const bannedInt = msg.banned ? 1 : 0;
-        db.prepare('UPDATE accounts SET banned = ?, ban_reason = ? WHERE id = ?').run(bannedInt, msg.banned ? reason : '', msg.targetAccountId);
+        const permaInt = msg.banned && msg.perma ? 1 : 0;
+        db.prepare('UPDATE accounts SET banned = ?, perma_banned = ?, ban_reason = ? WHERE id = ?').run(
+          bannedInt,
+          permaInt,
+          msg.banned ? reason : '',
+          msg.targetAccountId
+        );
         if (msg.banned) {
           db.prepare('DELETE FROM sessions WHERE account_id = ?').run(msg.targetAccountId);
-          const targetLive = this.players.get(msg.targetAccountId);
-          if (targetLive) {
-            this.send(targetLive.ws, { type: 'kicked', reason: `Tài khoản đã bị Admin phong ấn: ${reason}` });
-            try {
-              targetLive.ws.close(4003, 'Banned');
-            } catch {
-              // ignore
+          const kickIds = new Set<string>([msg.targetAccountId]);
+          if (msg.perma && targetAcc.last_ip) {
+            db.prepare('INSERT OR REPLACE INTO banned_ips (ip, account_id, reason, created_at) VALUES (?, ?, ?, ?)').run(
+              targetAcc.last_ip,
+              msg.targetAccountId,
+              reason,
+              now
+            );
+            const sameIpRows = db
+              .prepare("SELECT id FROM accounts WHERE last_ip = ? AND role != 'admin'")
+              .all(targetAcc.last_ip) as { id: string }[];
+            for (const sr of sameIpRows) {
+              kickIds.add(sr.id);
+              db.prepare('DELETE FROM sessions WHERE account_id = ?').run(sr.id);
             }
-            this.players.delete(msg.targetAccountId);
           }
-          this.pushChat('system', 'sys', 'Hệ Thống', 'PHONG ẤN', '#ff5268', `Admin ${p.name} đã phong ấn tài khoản (${reason}).`);
-          this.send(p.ws, { type: 'toast', text: 'Đã Ban tài khoản thành công!', tone: 'gold' });
+          for (const kid of kickIds) {
+            const targetLive = this.players.get(kid);
+            if (targetLive) {
+              this.send(targetLive.ws, {
+                type: 'kicked',
+                reason: msg.perma ? `IP / Tài khoản đã bị Ban Vĩnh Viễn: ${reason}` : `Tài khoản đã bị Admin phong ấn: ${reason}`,
+              });
+              try {
+                targetLive.ws.close(4003, 'Banned');
+              } catch {
+                // ignore
+              }
+              this.players.delete(kid);
+            }
+          }
+          this.pushChat(
+            'system',
+            'sys',
+            'Hệ Thống',
+            msg.perma ? 'BAN VĨNH VIỄN' : 'PHONG ẤN',
+            '#ff5268',
+            `Admin ${p.name} đã ${msg.perma ? 'ban vĩnh viễn & khóa IP' : 'phong ấn'} tài khoản (${reason}).`
+          );
+          this.send(p.ws, {
+            type: 'toast',
+            text: msg.perma
+              ? `☠ Đã Ban Vĩnh Viễn & Khóa IP${targetAcc.last_ip ? ` (${targetAcc.last_ip})` : ''}!`
+              : 'Đã Ban tài khoản thành công!',
+            tone: 'gold',
+          });
         } else {
-          this.send(p.ws, { type: 'toast', text: 'Đã gỡ phong ấn (Unban) tài khoản!', tone: 'info' });
+          db.prepare('DELETE FROM banned_ips WHERE account_id = ?').run(msg.targetAccountId);
+          if (targetAcc.last_ip) {
+            db.prepare('DELETE FROM banned_ips WHERE ip = ?').run(targetAcc.last_ip);
+          }
+          this.send(p.ws, { type: 'toast', text: 'Đã mở ban & gỡ khóa IP (Unban) tài khoản!', tone: 'info' });
         }
         this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
         this.send(p.ws, { type: 'admin_accounts', accounts: this.getAdminAccountSummaries() });
