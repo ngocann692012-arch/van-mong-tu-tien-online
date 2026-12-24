@@ -83,6 +83,7 @@ export const HudOverlay: React.FC<Props> = ({
   const [chatTab, setChatTab] = useState<ChatChannel>('world');
   const [chatInput, setChatInput] = useState('');
   const [unread, setUnread] = useState(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [nowTick, setNowTick] = useState(Date.now());
   const [isFs, setIsFs] = useState(isFullscreenActive);
   const [vp, setVp] = useState({
@@ -144,12 +145,17 @@ export const HudOverlay: React.FC<Props> = ({
       : n >= 1000
       ? `${(n / 1000).toFixed(1)}K`
       : String(n);
-  const formatCompact = (n: number) =>
-    n >= 1_000_000
-      ? `${(n / 1_000_000).toFixed(1)}M`
-      : n >= 10_000
-      ? `${(n / 1000).toFixed(1)}K`
-      : n.toLocaleString('en-US');
+  const formatCompact = (n: number) => {
+    const abs = Math.abs(n);
+    if (abs >= 1e21) return `${(n / 1e21).toFixed(1)}Sx`;
+    if (abs >= 1e18) return `${(n / 1e18).toFixed(1)}Qi`;
+    if (abs >= 1e15) return `${(n / 1e15).toFixed(1)}Qa`;
+    if (abs >= 1e12) return `${(n / 1e12).toFixed(1)}T`;
+    if (abs >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
+    if (abs >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+    if (abs >= 10_000) return `${(n / 1e3).toFixed(1)}K`;
+    return n.toLocaleString('en-US');
+  };
   const latestWorldChat = chats[chats.length - 1];
   const filteredChats = chats.filter((c) => (chatTab === 'world' ? c.channel === 'world' || c.channel === 'system' : c.channel === chatTab));
 
@@ -194,13 +200,13 @@ export const HudOverlay: React.FC<Props> = ({
         className="px-box px-box-gold"
         style={{
           position: 'absolute',
-          top: isMobile ? 8 : 12,
-          left: isMobile ? 8 : 12,
-          width: isCompactPortrait ? 'min(162px, 42vw)' : isShortLandscape ? 255 : isMobile ? 260 : 342,
-          padding: isCompactPortrait ? '5px 6px' : isMobile ? '6px 8px' : '10px 12px',
+          top: isMobile ? 6 : 12,
+          left: isMobile ? 6 : 12,
+          width: isCompactPortrait ? 'min(156px, 43vw)' : isShortLandscape ? 216 : isMobile ? 226 : 342,
+          padding: isCompactPortrait ? '4px 6px' : isMobile ? '5px 7px' : '10px 12px',
           pointerEvents: 'auto',
           display: 'flex',
-          gap: isCompactPortrait ? 5 : isMobile ? 7 : 10,
+          gap: isCompactPortrait ? 5 : isMobile ? 6 : 10,
           alignItems: 'center',
         }}
       >
@@ -373,43 +379,43 @@ export const HudOverlay: React.FC<Props> = ({
           className="px-box"
           style={{
             position: 'absolute',
-            top: isCompactPortrait ? 124 : isShortLandscape ? 134 : 96,
-            left: isMobile ? 8 : 12,
-            padding: isShortLandscape ? '3px 6px' : isMobile ? '4px 6px' : '5px 8px',
+            top: isCompactPortrait ? 78 : isShortLandscape ? 78 : isMobile ? 82 : 96,
+            left: isMobile ? 6 : 12,
+            padding: isMobile ? '2px 5px' : '5px 8px',
             borderColor: '#ff5c7a',
             background: 'rgba(38, 10, 24, 0.92)',
             display: 'flex',
             alignItems: 'center',
-            gap: 5,
+            gap: isMobile ? 4 : 5,
             pointerEvents: 'auto',
             zIndex: 16,
           }}
         >
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#ffd56b' }}>👑 ADMIN</span>
+          <span style={{ fontSize: isMobile ? 10 : 11, fontWeight: 700, color: '#ffd56b' }}>{isMobile ? '👑' : '👑 ADMIN'}</span>
           <button
             className={`px-btn ${activeModal === 'admin' ? 'px-btn-gold' : 'px-btn-crimson'}`}
-            style={{ padding: '2px 7px', fontSize: 11 }}
+            style={{ padding: isMobile ? '2px 5px' : '2px 7px', fontSize: isMobile ? 10 : 11 }}
             onClick={() => {
               sfx.click();
               onOpenModal(activeModal === 'admin' ? null : 'admin');
             }}
           >
-            Quyền Năng
+            {isMobile ? 'Admin' : 'Quyền Năng'}
           </button>
           <button
             className={`px-btn ${self.godMode ? 'px-btn-jade' : ''}`}
-            style={{ padding: '2px 7px', fontSize: 11 }}
+            style={{ padding: isMobile ? '2px 5px' : '2px 7px', fontSize: isMobile ? 10 : 11 }}
             onClick={() => {
               sfx.skill('hothe');
               onAdminQuickToggleGod?.();
             }}
             title="Bật/Tắt Bất Tử & Không Hồi Chiêu"
           >
-            {self.godMode ? 'Bất Tử: ON' : 'Bất Tử'}
+            {self.godMode ? (isMobile ? 'Bất Tử' : 'Bất Tử: ON') : 'Bất Tử'}
           </button>
           <button
             className="px-btn px-btn-gold"
-            style={{ padding: '2px 7px', fontSize: 11 }}
+            style={{ padding: isMobile ? '2px 5px' : '2px 7px', fontSize: isMobile ? 10 : 11 }}
             onClick={() => {
               sfx.skill('danhoi');
               onAdminQuickHealAll?.();
@@ -435,15 +441,15 @@ export const HudOverlay: React.FC<Props> = ({
         title={questDone ? 'Bấm để nhận thưởng nhiệm vụ!' : 'Bấm để Ngự Kiếm tới khu vực nhiệm vụ'}
         style={{
           position: 'absolute',
-          top: isCompactPortrait ? 78 : isShortLandscape ? 8 : isMobile ? 76 : 12,
+          top: isCompactPortrait ? 76 : isShortLandscape ? 6 : isMobile ? 76 : 12,
           left: isShortLandscape ? '48%' : '50%',
           transform: 'translateX(-50%)',
           padding: isShortLandscape ? '3px 8px' : isMobile ? '4px 10px' : '8px 20px',
           textAlign: 'center',
           pointerEvents: 'auto',
           cursor: 'pointer',
-          minWidth: isCompactPortrait ? 185 : isShortLandscape ? 160 : 255,
-          maxWidth: isShortLandscape ? 'calc(100vw - 560px)' : '90vw',
+          minWidth: isCompactPortrait ? 175 : isShortLandscape ? 148 : 255,
+          maxWidth: isShortLandscape ? 'calc(100vw - 470px)' : '90vw',
         }}
       >
         <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 14, fontWeight: 700, color: '#f5c451', letterSpacing: 0.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -458,34 +464,64 @@ export const HudOverlay: React.FC<Props> = ({
       <div
         style={{
           position: 'absolute',
-          top: isMobile ? 8 : 12,
-          right: isMobile ? 8 : 12,
+          top: isMobile ? 6 : 12,
+          right: isMobile ? 6 : 12,
           display: 'flex',
           alignItems: 'flex-start',
           gap: isMobile ? 5 : 10,
           pointerEvents: 'auto',
+          zIndex: 22,
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: isMobile ? 4 : 6 }}>
           {/* Currencies Row */}
-          <div style={{ display: 'flex', gap: isMobile ? 4 : 8 }}>
+          <div style={{ display: 'flex', gap: isMobile ? 4 : 8, alignItems: 'center' }}>
             <div className="px-box px-box-indigo" style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 8, padding: isMobile ? '3px 6px' : '6px 10px' }}>
-              <PixelIcon name="linhthach" size={isMobile ? 14 : 18} />
+              <PixelIcon name="linhthach" size={isMobile ? 13 : 18} />
               <span style={{ fontSize: isMobile ? 11 : 15, fontWeight: 700 }}>
-                {isCompactPortrait && self.spiritStones >= 1000
-                  ? `${(self.spiritStones / 1000).toFixed(1)}K`
-                  : self.spiritStones.toLocaleString('en-US')}
+                {isMobile ? formatCompact(self.spiritStones) : self.spiritStones.toLocaleString('en-US')}
               </span>
             </div>
 
             <div className="px-box px-box-indigo" style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 8, padding: isMobile ? '3px 6px' : '6px 10px' }}>
-              <PixelIcon name="tienngoc" size={isMobile ? 14 : 18} />
-              <span style={{ fontSize: isMobile ? 11 : 15, fontWeight: 700 }}>{self.immortalJade.toLocaleString('en-US')}</span>
+              <PixelIcon name="tienngoc" size={isMobile ? 13 : 18} />
+              <span style={{ fontSize: isMobile ? 11 : 15, fontWeight: 700 }}>
+                {isMobile ? formatCompact(self.immortalJade) : self.immortalJade.toLocaleString('en-US')}
+              </span>
             </div>
           </div>
 
-          {/* Action Pills: Hồ Sơ, Điểm Danh, BXH, Đan x2, Tụ Linh, Cài đặt */}
-          <div style={{ display: 'flex', gap: isCompactPortrait ? 2 : isMobile ? 3 : 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {isMobile ? (
+            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+              <button
+                className={`px-btn ${mobileMenuOpen || questDone ? 'px-btn-gold' : ''}`}
+                style={{ padding: '3px 8px', fontSize: 10, borderColor: '#f5c451', position: 'relative' }}
+                onClick={() => {
+                  sfx.click();
+                  setMobileMenuOpen((v) => !v);
+                }}
+              >
+                {mobileMenuOpen ? '✕ Đóng Menu' : '☰ Tính Năng'}
+                {questDone && !mobileMenuOpen && (
+                  <span style={{ marginLeft: 4, color: '#52e8b8', fontWeight: 700 }}>●</span>
+                )}
+              </button>
+              <button
+                className={`px-btn ${activeModal === 'settings' ? 'px-btn-gold' : ''}`}
+                style={{ padding: '3px 7px', fontSize: 10, borderColor: '#5d6b8f' }}
+                onClick={() => {
+                  sfx.click();
+                  setMobileMenuOpen(false);
+                  onOpenModal(activeModal === 'settings' ? null : 'settings');
+                }}
+                title="Cài Đặt"
+              >
+                ⚙
+              </button>
+            </div>
+          ) : (
+            /* Action Pills (Desktop): Hồ Sơ, Điểm Danh, BXH, Đan x2, Tụ Linh, Cài đặt */
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <button
               className={`px-btn ${activeModal === 'profile' ? 'px-btn-gold' : ''}`}
               style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 9px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#7ab8ff', color: '#a8d4ff', whiteSpace: 'nowrap' }}
@@ -562,6 +598,7 @@ export const HudOverlay: React.FC<Props> = ({
               Cài đặt
             </button>
           </div>
+          )}
         </div>
 
         {/* PIXEL MINIMAP */}
@@ -634,16 +671,122 @@ export const HudOverlay: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* LEFT MENU DOCK (horizontal row under top card on short landscape mobile so it never hits joystick!) */}
+      {/* MOBILE COLLAPSIBLE MENU DRAWER (keeps mobile screen clean!) */}
+      {isMobile && mobileMenuOpen && (
+        <div
+          className="px-box px-box-gold"
+          style={{
+            position: 'absolute',
+            top: 64,
+            right: 6,
+            width: 'min(308px, calc(100vw - 12px))',
+            padding: 8,
+            pointerEvents: 'auto',
+            zIndex: 35,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: 5,
+            background: 'rgba(10, 14, 28, 0.96)',
+          }}
+        >
+          {[...leftMenus, ...rightMenus].map((m) => (
+            <button
+              key={m.id}
+              className={`px-btn ${activeModal === m.id ? 'px-btn-gold' : ''}`}
+              style={{ padding: '6px 4px', fontSize: 10, flexDirection: 'column', gap: 3, position: 'relative' }}
+              onClick={() => {
+                sfx.click();
+                setMobileMenuOpen(false);
+                onOpenModal(activeModal === m.id ? null : m.id);
+              }}
+            >
+              <PixelIcon name={m.icon} size={15} />
+              <span>{m.label}</span>
+              {m.id === 'nhiemvu' && questDone && (
+                <span style={{ position: 'absolute', top: 2, right: 4, color: '#52e8b8', fontSize: 10 }}>●</span>
+              )}
+            </button>
+          ))}
+          <button
+            className={`px-btn ${activeModal === 'profile' ? 'px-btn-gold' : ''}`}
+            style={{ padding: '6px 4px', fontSize: 10, borderColor: '#7ab8ff', color: '#a8d4ff' }}
+            onClick={() => {
+              sfx.click();
+              setMobileMenuOpen(false);
+              onOpenModal(activeModal === 'profile' ? null : 'profile');
+            }}
+          >
+            Hồ Sơ
+          </button>
+          <button
+            className={`px-btn ${activeModal === 'daily' ? 'px-btn-gold' : ''}`}
+            style={{ padding: '6px 4px', fontSize: 10, borderColor: '#58e396', color: '#96ffe0' }}
+            onClick={() => {
+              sfx.click();
+              setMobileMenuOpen(false);
+              onOpenModal(activeModal === 'daily' ? null : 'daily');
+            }}
+          >
+            Phúc Lợi
+          </button>
+          <button
+            className={`px-btn ${activeModal === 'leaderboard' ? 'px-btn-gold' : ''}`}
+            style={{ padding: '6px 4px', fontSize: 10, borderColor: '#c48bff', color: '#e1c4ff' }}
+            onClick={() => {
+              sfx.click();
+              setMobileMenuOpen(false);
+              onOpenModal(activeModal === 'leaderboard' ? null : 'leaderboard');
+            }}
+          >
+            BXH
+          </button>
+          <button
+            className={`px-btn ${doublePillLeft > 0 ? 'px-btn-purple' : ''}`}
+            style={{ padding: '6px 4px', fontSize: 10, borderColor: '#b876ff' }}
+            onClick={() => {
+              sfx.click();
+              setMobileMenuOpen(false);
+              onUseQuickPill();
+            }}
+          >
+            {doublePillLeft > 0 ? `x2(${doublePillLeft}s)` : 'Đan x2'}
+          </button>
+          <button
+            className={`px-btn ${tuLinhLeft > 0 ? 'px-btn-jade' : ''}`}
+            style={{ padding: '6px 4px', fontSize: 10, borderColor: '#3ec79a', color: '#8cf5cf' }}
+            onClick={() => {
+              sfx.click();
+              setMobileMenuOpen(false);
+              onActivateTuLinh();
+            }}
+          >
+            {tuLinhLeft > 0 ? `TL(${tuLinhLeft}s)` : 'Tụ Linh'}
+          </button>
+          <button
+            className="px-btn"
+            style={{ padding: '6px 4px', fontSize: 10, borderColor: '#5d6b8f' }}
+            onClick={() => {
+              sfx.click();
+              setMobileMenuOpen(false);
+              onOpenModal('map');
+            }}
+          >
+            Bản Đồ
+          </button>
+        </div>
+      )}
+
+      {/* LEFT MENU DOCK (Desktop only) */}
+      {!isMobile && (
       <div
         style={{
           position: 'absolute',
-          left: isMobile ? 8 : 12,
-          top: isShortLandscape ? 94 : isMobile ? '42%' : '50%',
-          transform: isShortLandscape ? 'none' : 'translateY(-50%)',
+          left: 12,
+          top: '50%',
+          transform: 'translateY(-50%)',
           display: 'flex',
-          flexDirection: isShortLandscape ? 'row' : 'column',
-          gap: isShortLandscape ? 4 : isMobile ? 5 : 10,
+          flexDirection: 'column',
+          gap: 10,
           pointerEvents: 'auto',
         }}
       >
@@ -656,29 +799,31 @@ export const HudOverlay: React.FC<Props> = ({
               onOpenModal(activeModal === m.id ? null : m.id);
             }}
             style={{
-              width: isShortLandscape ? 43 : 76,
-              height: isShortLandscape ? 36 : 68,
+              width: 76,
+              height: 68,
               flexDirection: 'column',
-              padding: isShortLandscape ? '2px 3px' : 4,
+              padding: 4,
               gap: 1,
             }}
           >
-            <PixelIcon name={m.icon} size={isShortLandscape ? 13 : isMobile ? 16 : 24} />
-            <span style={{ fontSize: isShortLandscape ? 8 : 12 }}>{m.label}</span>
+            <PixelIcon name={m.icon} size={24} />
+            <span style={{ fontSize: 12 }}>{m.label}</span>
           </button>
         ))}
       </div>
+      )}
 
-      {/* RIGHT MENU DOCK */}
+      {/* RIGHT MENU DOCK (Desktop only) */}
+      {!isMobile && (
       <div
         style={{
           position: 'absolute',
-          right: isMobile ? 8 : 12,
-          top: isShortLandscape ? 64 : isMobile ? '40%' : '44%',
-          transform: isShortLandscape ? 'none' : 'translateY(-50%)',
+          right: 12,
+          top: '44%',
+          transform: 'translateY(-50%)',
           display: 'flex',
-          flexDirection: isShortLandscape ? 'row' : 'column',
-          gap: isShortLandscape ? 4 : isMobile ? 5 : 10,
+          flexDirection: 'column',
+          gap: 10,
           pointerEvents: 'auto',
         }}
       >
@@ -691,18 +836,19 @@ export const HudOverlay: React.FC<Props> = ({
               onOpenModal(activeModal === m.id ? null : m.id);
             }}
             style={{
-              width: isShortLandscape ? 44 : 76,
-              height: isShortLandscape ? 36 : 68,
+              width: 76,
+              height: 68,
               flexDirection: 'column',
-              padding: isShortLandscape ? '2px 3px' : 4,
+              padding: 4,
               gap: 1,
             }}
           >
-            <PixelIcon name={m.icon} size={isShortLandscape ? 13 : isMobile ? 16 : 24} />
-            <span style={{ fontSize: isShortLandscape ? 8 : 12 }}>{m.label}</span>
+            <PixelIcon name={m.icon} size={24} />
+            <span style={{ fontSize: 12 }}>{m.label}</span>
           </button>
         ))}
       </div>
+      )}
 
       {/* MOBILE VIRTUAL JOYSTICK */}
       {showJoystick && (
@@ -1019,92 +1165,99 @@ export const HudOverlay: React.FC<Props> = ({
               pointerEvents: 'none',
             }}
           >
-            {/* Hoạ Sect: Freehand Brush Mode + Ink Color Palette! */}
-            {self.weaponId === 'hoa' && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  right: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  pointerEvents: 'auto',
-                  background: 'rgba(10, 14, 26, 0.9)',
-                  border: `2px solid ${brushDrawActive ? '#4de8c2' : '#354166'}`,
-                  padding: '3px 6px',
-                }}
-              >
-                <button
-                  className={`px-btn ${brushDrawActive ? 'px-btn-jade' : 'px-btn-gold'}`}
-                  onClick={() => {
-                    sfx.click();
-                    onToggleBrushDraw();
-                  }}
-                  title="Bật chế độ vẽ tự do trên bản đồ (Phím B)"
-                  style={{ padding: isMobile ? '3px 7px' : '4px 9px', fontSize: isMobile ? 10 : 11, gap: 4 }}
-                >
-                  <PixelIcon name="brush" size={13} />
-                  <span>{brushDrawActive ? 'VẼ: BẬT' : 'BÚT VẼ'}</span>
-                </button>
-                {inkPalette.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    onClick={() => {
-                      sfx.click();
-                      onChangeInkColor(col);
-                      if (!brushDrawActive) onToggleBrushDraw();
-                    }}
-                    title="Chọn màu mực"
-                    style={{
-                      width: isMobile ? 16 : 18,
-                      height: isMobile ? 16 : 18,
-                      background: col,
-                      border: inkColor === col ? '2px solid #fff' : '2px solid #4a5880',
-                      cursor: 'pointer',
-                      padding: 0,
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-
-            {/* Compact NGỰ KIẾM & TỰ TU toggles */}
+            {/* Stacked Top-Right of Skill Cluster: Brush Bar (Hoạ) + NGỰ KIẾM & TỰ TU (never overlap!) */}
             <div
               style={{
                 position: 'absolute',
-                top: self.weaponId === 'hoa' ? (isShortLandscape ? 26 : 34) : 0,
+                top: self.weaponId === 'hoa' && isShortLandscape ? -14 : 0,
                 right: 0,
                 display: 'flex',
-                gap: isShortLandscape ? 4 : 6,
-                pointerEvents: 'auto',
+                flexDirection: 'column',
+                alignItems: 'flex-end',
+                gap: 4,
+                pointerEvents: 'none',
               }}
             >
-              <button
-                className={`px-btn ${self.autoCultivate ? 'px-btn-jade' : ''}`}
-                onClick={() => {
-                  sfx.click();
-                  onToggleAuto();
-                }}
-                title="Tự Động Tu Luyện & Đánh Quái (C)"
-                style={{ padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11 }}
-              >
-                {self.autoCultivate ? 'TỰ TU: BẬT' : 'TỰ TU: TẮT'}
-              </button>
+              {self.weaponId === 'hoa' && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    pointerEvents: 'auto',
+                    background: 'rgba(10, 14, 26, 0.9)',
+                    border: `2px solid ${brushDrawActive ? '#4de8c2' : '#354166'}`,
+                    padding: '2px 5px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <button
+                    className={`px-btn ${brushDrawActive ? 'px-btn-jade' : 'px-btn-gold'}`}
+                    onClick={() => {
+                      sfx.click();
+                      onToggleBrushDraw();
+                    }}
+                    title="Bật chế độ vẽ tự do trên bản đồ (Phím B)"
+                    style={{ padding: isMobile ? '2px 6px' : '4px 9px', fontSize: isMobile ? 10 : 11, gap: 4 }}
+                  >
+                    <PixelIcon name="brush" size={12} />
+                    <span>{brushDrawActive ? 'VẼ: BẬT' : 'BÚT VẼ'}</span>
+                  </button>
+                  {inkPalette.map((col) => (
+                    <button
+                      key={col}
+                      type="button"
+                      onClick={() => {
+                        sfx.click();
+                        onChangeInkColor(col);
+                        if (!brushDrawActive) onToggleBrushDraw();
+                      }}
+                      title="Chọn màu mực"
+                      style={{
+                        width: isMobile ? 15 : 18,
+                        height: isMobile ? 15 : 18,
+                        background: col,
+                        border: inkColor === col ? '2px solid #fff' : '2px solid #4a5880',
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
 
-              <button
-                className={`px-btn ${self.flying ? 'px-btn-jade' : 'px-btn-gold'}`}
-                onClick={() => {
-                  sfx.ngukiem();
-                  onToggleFly();
+              <div
+                style={{
+                  display: 'flex',
+                  gap: isShortLandscape ? 4 : 6,
+                  pointerEvents: 'auto',
                 }}
-                title="Ngự Kiếm Phi Hành (Space)"
-                style={{ padding: isShortLandscape ? '2px 6px' : isMobile ? '3px 8px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, gap: 4 }}
               >
-                <PixelIcon name="ngukiem" size={isShortLandscape ? 11 : 14} />
-                <span>{self.flying ? 'ĐANG BAY' : 'NGỰ KIẾM'}</span>
-              </button>
+                <button
+                  className={`px-btn ${self.autoCultivate ? 'px-btn-jade' : ''}`}
+                  onClick={() => {
+                    sfx.click();
+                    onToggleAuto();
+                  }}
+                  title="Tự Động Tu Luyện & Đánh Quái (C)"
+                  style={{ padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11 }}
+                >
+                  {self.autoCultivate ? 'TỰ TU: BẬT' : 'TỰ TU: TẮT'}
+                </button>
+
+                <button
+                  className={`px-btn ${self.flying ? 'px-btn-jade' : 'px-btn-gold'}`}
+                  onClick={() => {
+                    sfx.ngukiem();
+                    onToggleFly();
+                  }}
+                  title="Ngự Kiếm Phi Hành (Space)"
+                  style={{ padding: isShortLandscape ? '2px 6px' : isMobile ? '3px 8px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, gap: 4 }}
+                >
+                  <PixelIcon name="ngukiem" size={isShortLandscape ? 11 : 14} />
+                  <span>{self.flying ? 'ĐANG BAY' : 'NGỰ KIẾM'}</span>
+                </button>
+              </div>
             </div>
 
             {/* 4 Fanned Weapon-Specific Skill Buttons */}
