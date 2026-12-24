@@ -658,7 +658,7 @@ export class GameWorldDO extends DurableObject<Env> {
         server.send(JSON.stringify(initMsg));
       }
 
-      await this.ctx.storage.setAlarm(Date.now() + 900);
+      await this.ctx.storage.setAlarm(Date.now() + 1500);
       return new Response(null, { status: 101, webSocket: client });
     }
 
