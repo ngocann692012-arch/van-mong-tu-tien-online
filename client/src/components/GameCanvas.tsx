@@ -882,7 +882,7 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       const isMovingNow = Math.hypot(vx, vy) > 2;
-      const syncDue = isMovingNow ? now - lastNetSync >= 65 : isMovingNow !== lastSentMoving || (now - lastNetSync >= 140 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
+      const syncDue = isMovingNow ? now - lastNetSync >= 180 : isMovingNow !== lastSentMoving || (now - lastNetSync >= 260 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
       if (syncDue && (isMovingNow || lastSentMoving || Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2)) {
         lastNetSync = now;
         lastSentMoving = isMovingNow;
