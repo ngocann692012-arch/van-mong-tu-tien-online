@@ -1887,10 +1887,20 @@ export class GameWorld {
         const targetAcc = db.prepare('SELECT id, username, role, last_ip FROM accounts WHERE id = ?').get(msg.targetAccountId) as
           | { id: string; username: string; role: string; last_ip?: string }
           | undefined;
-        if (!targetAcc || targetAcc.role === 'admin') return;
+        if (!targetAcc) return;
+        if (msg.banned && targetAcc.role === 'admin') {
+          this.send(p.ws, { type: 'toast', text: 'Admin luôn miễn nhiễm với lệnh BAN!', tone: 'error' });
+          return;
+        }
         const reason = String(msg.reason || (msg.perma ? 'Ban vĩnh viễn (Khóa IP)' : 'Vi phạm quy tắc tông môn')).trim().slice(0, 80);
         const bannedInt = msg.banned ? 1 : 0;
         const permaInt = msg.banned && msg.perma ? 1 : 0;
+        const adminSharesIp = Boolean(
+          msg.banned &&
+            msg.perma &&
+            targetAcc.last_ip &&
+            db.prepare("SELECT id FROM accounts WHERE last_ip = ? AND role = 'admin' LIMIT 1").get(targetAcc.last_ip)
+        );
         db.prepare('UPDATE accounts SET banned = ?, perma_banned = ?, ban_reason = ? WHERE id = ?').run(
           bannedInt,
           permaInt,
@@ -1900,7 +1910,7 @@ export class GameWorld {
         if (msg.banned) {
           db.prepare('DELETE FROM sessions WHERE account_id = ?').run(msg.targetAccountId);
           const kickIds = new Set<string>([msg.targetAccountId]);
-          if (msg.perma && targetAcc.last_ip) {
+          if (msg.perma && targetAcc.last_ip && !adminSharesIp) {
             db.prepare('INSERT OR REPLACE INTO banned_ips (ip, account_id, reason, created_at) VALUES (?, ?, ?, ?)').run(
               targetAcc.last_ip,
               msg.targetAccountId,
@@ -1920,7 +1930,11 @@ export class GameWorld {
             if (targetLive) {
               this.send(targetLive.ws, {
                 type: 'kicked',
-                reason: msg.perma ? `IP / Tài khoản đã bị Ban Vĩnh Viễn: ${reason}` : `Tài khoản đã bị Admin phong ấn: ${reason}`,
+                reason: msg.perma
+                  ? adminSharesIp
+                    ? `Tài khoản đã bị Ban Vĩnh Viễn: ${reason}`
+                    : `IP / Tài khoản đã bị Ban Vĩnh Viễn: ${reason}`
+                  : `Tài khoản đã bị Admin phong ấn: ${reason}`,
               });
               try {
                 targetLive.ws.close(4003, 'Banned');
@@ -1936,12 +1950,14 @@ export class GameWorld {
             'Hệ Thống',
             msg.perma ? 'BAN VĨNH VIỄN' : 'PHONG ẤN',
             '#ff5268',
-            `Admin ${p.name} đã ${msg.perma ? 'ban vĩnh viễn & khóa IP' : 'phong ấn'} tài khoản (${reason}).`
+            `Admin ${p.name} đã ${msg.perma ? (adminSharesIp ? 'ban vĩnh viễn riêng tài khoản' : 'ban vĩnh viễn & khóa IP') : 'phong ấn'} tài khoản (${reason}).`
           );
           this.send(p.ws, {
             type: 'toast',
             text: msg.perma
-              ? `☠ Đã Ban Vĩnh Viễn & Khóa IP${targetAcc.last_ip ? ` (${targetAcc.last_ip})` : ''}!`
+              ? adminSharesIp
+                ? '☠ Đã Ban Vĩnh Viễn riêng tài khoản (không khóa IP vì trùng IP Admin)!'
+                : `☠ Đã Ban Vĩnh Viễn & Khóa IP${targetAcc.last_ip ? ` (${targetAcc.last_ip})` : ''}!`
               : 'Đã Ban tài khoản thành công!',
             tone: 'gold',
           });

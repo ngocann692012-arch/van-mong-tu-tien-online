@@ -2217,12 +2217,17 @@ export class GameWorldDO extends DurableObject<Env> {
           .exec<{ role: string; last_ip: string }>('SELECT role, last_ip FROM accounts WHERE id = ?', msg.targetAccountId)
           .toArray()[0];
         if (!targetInfo) return;
-        if (msg.banned && msg.perma && targetInfo.role === 'admin') {
-          this.sendToPlayer(p.id, { type: 'toast', text: 'Không thể ban vĩnh viễn tài khoản Admin!', tone: 'error' });
+        if (msg.banned && targetInfo.role === 'admin') {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Admin luôn miễn nhiễm với lệnh BAN!', tone: 'error' });
           return;
         }
         const reason = String(msg.reason || 'Vi phạm quy tắc tông môn').trim().slice(0, 80);
         const isPerma = Boolean(msg.banned && msg.perma);
+        const adminSharesIp = Boolean(
+          isPerma &&
+            targetInfo.last_ip &&
+            sql.exec<{ id: string }>("SELECT id FROM accounts WHERE last_ip = ? AND role = 'admin' LIMIT 1", targetInfo.last_ip).toArray().length > 0
+        );
         sql.exec(
           'UPDATE accounts SET banned = ?, perma_banned = ?, ban_reason = ? WHERE id = ?',
           msg.banned ? 1 : 0,
@@ -2235,7 +2240,9 @@ export class GameWorldDO extends DurableObject<Env> {
           this.sendToPlayer(msg.targetAccountId, {
             type: 'kicked',
             reason: isPerma
-              ? `Tài khoản & IP đã bị Admin phong ấn VĨNH VIỄN: ${reason}`
+              ? adminSharesIp
+                ? `Tài khoản đã bị Admin phong ấn VĨNH VIỄN: ${reason}`
+                : `Tài khoản & IP đã bị Admin phong ấn VĨNH VIỄN: ${reason}`
               : `Tài khoản đã bị Admin phong ấn: ${reason}`,
           });
           for (const tws of this.ctx.getWebSockets(`acc:${msg.targetAccountId}`)) {
@@ -2246,7 +2253,7 @@ export class GameWorldDO extends DurableObject<Env> {
             }
           }
           this.players.delete(msg.targetAccountId);
-          if (isPerma && targetInfo.last_ip) {
+          if (isPerma && targetInfo.last_ip && !adminSharesIp) {
             sql.exec(
               'INSERT OR REPLACE INTO banned_ips (ip, account_id, reason, created_at) VALUES (?, ?, ?, ?)',
               targetInfo.last_ip,
@@ -2279,12 +2286,18 @@ export class GameWorldDO extends DurableObject<Env> {
             isPerma ? 'BAN VĨNH VIỄN' : 'PHONG ẤN',
             '#ff5268',
             isPerma
-              ? `Admin ${p.name} đã phong ấn VĨNH VIỄN (ban IP) một tài khoản (${reason}).`
+              ? adminSharesIp
+                ? `Admin ${p.name} đã phong ấn VĨNH VIỄN một tài khoản (${reason}).`
+                : `Admin ${p.name} đã phong ấn VĨNH VIỄN (ban IP) một tài khoản (${reason}).`
               : `Admin ${p.name} đã phong ấn tài khoản (${reason}).`
           );
           this.sendToPlayer(p.id, {
             type: 'toast',
-            text: isPerma ? 'Đã Ban Vĩnh Viễn & phong ấn IP!' : 'Đã Ban tài khoản thành công!',
+            text: isPerma
+              ? adminSharesIp
+                ? 'Đã Ban Vĩnh Viễn riêng tài khoản (không khoá IP vì trùng IP Admin)!'
+                : 'Đã Ban Vĩnh Viễn & phong ấn IP!'
+              : 'Đã Ban tài khoản thành công!',
             tone: 'gold',
           });
         } else {
