@@ -194,12 +194,12 @@ export const GameModals: React.FC<Props> = ({
                 <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                   <div style={{ width: 72, height: 72, background: '#172038', border: `2px solid ${self.skinId === 'admin_yui' ? '#ff78c8' : '#f5c451'}`, overflow: 'hidden', flexShrink: 0 }}>
                     {self.skinId === 'admin_yui' ? (
-                      <img src="/assets/sprites/yui_portrait.png" alt="Yui" style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
+                      <img src="/assets/sprites/yui_portrait.png?v=2" alt="Yui" style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
                     ) : (
                       <div
                         style={{
                           width: 56, height: 56, transform: 'scale(1.4)', transformOrigin: 'top center', marginLeft: 8,
-                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)', backgroundRepeat: 'no-repeat',
+                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)', backgroundRepeat: 'no-repeat',
                           backgroundPosition: `0px -${skinRow * 56}px`, imageRendering: 'pixelated',
                         }}
                       />
@@ -342,12 +342,12 @@ export const GameModals: React.FC<Props> = ({
                   <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'center' }}>
                     <div style={{ width: 68, height: 68, background: '#172038', border: `2px solid ${inspectedPlayer.skinId === 'admin_yui' ? '#ff78c8' : inspectedPlayer.role === 'admin' ? '#ff5c7a' : '#3ec79a'}`, overflow: 'hidden', flexShrink: 0 }}>
                       {inspectedPlayer.skinId === 'admin_yui' ? (
-                        <img src="/assets/sprites/yui_portrait.png" alt="Yui" style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
+                        <img src="/assets/sprites/yui_portrait.png?v=2" alt="Yui" style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
                       ) : (
                         <div
                           style={{
                             width: 56, height: 56, transform: 'scale(1.35)', transformOrigin: 'top center', marginLeft: 6,
-                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)', backgroundRepeat: 'no-repeat',
+                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)', backgroundRepeat: 'no-repeat',
                             backgroundPosition: `0px -${pSkinRow * 56}px`, imageRendering: 'pixelated',
                           }}
                         />
@@ -724,7 +724,7 @@ export const GameModals: React.FC<Props> = ({
                         {isSpecial ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px 8px' }}>
                             <img
-                              src="/assets/sprites/yui_portrait.png"
+                              src="/assets/sprites/yui_portrait.png?v=2"
                               alt={sk.label}
                               style={{ width: 48, height: 48, imageRendering: 'pixelated', border: '2px solid #ff9ec4' }}
                             />
@@ -733,7 +733,7 @@ export const GameModals: React.FC<Props> = ({
                                 width: 56,
                                 height: 56,
                                 transform: 'scale(0.95)',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',
@@ -756,7 +756,7 @@ export const GameModals: React.FC<Props> = ({
                                 height: 56,
                                 transform: 'scale(0.85)',
                                 margin: '-4px 0',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',

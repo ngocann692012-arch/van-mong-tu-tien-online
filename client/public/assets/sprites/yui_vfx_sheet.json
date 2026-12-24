@@ -1,0 +1,41 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "sprites": {
+    "music_circle": {
+      "col": 0,
+      "w": 48,
+      "h": 31
+    },
+    "equalizer": {
+      "col": 1,
+      "w": 42,
+      "h": 48
+    },
+    "notes": {
+      "col": 2,
+      "w": 48,
+      "h": 37
+    },
+    "music_staff": {
+      "col": 3,
+      "w": 48,
+      "h": 34
+    },
+    "star": {
+      "col": 4,
+      "w": 37,
+      "h": 48
+    },
+    "sakura_branch": {
+      "col": 5,
+      "w": 48,
+      "h": 28
+    },
+    "guitar_slash": {
+      "col": 6,
+      "w": 34,
+      "h": 48
+    }
+  }
+}

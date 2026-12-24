@@ -7,7 +7,7 @@ import json
 import math
 import os
 from PIL import Image, ImageDraw
-from build_yui_skin import build_yui_portrait, draw_yui_frame
+from build_yui_skin import build_yui_portrait, build_yui_vfx_sheet, draw_yui_frame
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, "client", "public", "assets", "sprites")
@@ -751,9 +751,10 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     build_cultivator_sheet()
     build_yui_portrait(OUT_DIR)
+    build_yui_vfx_sheet(OUT_DIR)
     build_entities_sheet()
     build_vfx_sheet()
-    print("7-skin (incl. Admin Yui K-ON!) 4-dir pixel spritesheets built successfully!")
+    print("7-skin (incl. 1:1 Traced Admin Yui K-ON! + VFX) built successfully!")
 
 
 if __name__ == "__main__":

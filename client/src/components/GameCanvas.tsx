@@ -613,9 +613,10 @@ export const GameCanvas: React.FC<Props> = ({
           mPvp.skyBackdrop,
           ...mPvp.islands.map((i: { file: string }) => i.file),
           ...(mPvp.occluders || []).map((o: { file: string }) => o.file),
-          '/assets/sprites/cultivator_sheet.png',
+          '/assets/sprites/cultivator_sheet.png?v=2',
           '/assets/sprites/entities_sheet.png',
           '/assets/sprites/vfx_sheet.png',
+          '/assets/sprites/yui_vfx_sheet.png?v=2',
         ];
         await Promise.all(urls.map(loadImage));
       } catch (err) {
@@ -1064,9 +1065,10 @@ export const GameCanvas: React.FC<Props> = ({
 
       renderables.sort((a, b) => a.y - b.y);
 
-      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png');
+      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=2');
       const entImg = imgCache.get('/assets/sprites/entities_sheet.png');
       const vfxImg = imgCache.get('/assets/sprites/vfx_sheet.png');
+      const yuiVfxImg = imgCache.get('/assets/sprites/yui_vfx_sheet.png?v=2');
 
       for (const item of renderables) {
         if (item.kind === 'occluder') {
@@ -1367,7 +1369,7 @@ export const GameCanvas: React.FC<Props> = ({
       const pNow = performance.now();
       vfxListRef.current = vfxListRef.current.filter((v) => {
         const elapsed = (pNow - v.startedAt) / 1000;
-        const alive = renderUniqueSkillVfx(ctx, v, elapsed);
+        const alive = renderUniqueSkillVfx(ctx, v, elapsed, yuiVfxImg);
         if (!alive) return false;
         // Layer crisp 128x128 sheet accents for shared classic bursts when applicable
         if (vfxImg && vfxMeta && v.casterSkinId !== 'admin_yui') {

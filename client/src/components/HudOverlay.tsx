@@ -208,7 +208,7 @@ export const HudOverlay: React.FC<Props> = ({
         >
           {self.skinId === 'admin_yui' ? (
             <img
-              src="/assets/sprites/yui_portrait.png"
+              src="/assets/sprites/yui_portrait.png?v=2"
               alt="Yui"
               style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }}
             />
@@ -221,7 +221,7 @@ export const HudOverlay: React.FC<Props> = ({
                 transformOrigin: 'top center',
                 marginLeft: isCompactPortrait ? -8 : isMobile ? -4 : 6,
                 marginTop: 0,
-                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)',
+                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)',
                 backgroundRepeat: 'no-repeat',
                 backgroundPosition: `0px -${skinRow * 56}px`,
                 imageRendering: 'pixelated',

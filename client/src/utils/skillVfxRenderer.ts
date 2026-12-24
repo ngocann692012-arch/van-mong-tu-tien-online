@@ -237,7 +237,28 @@ function drawJaggedLightning(
   ctx.restore();
 }
 
-function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number) {
+function drawYuiSprite(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | undefined,
+  col: number,
+  x: number,
+  y: number,
+  size: number,
+  rot = 0,
+  additive = true
+) {
+  if (!img || !img.complete || img.naturalWidth === 0) return false;
+  ctx.save();
+  if (additive) ctx.globalCompositeOperation = 'lighter';
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(x), Math.round(y));
+  if (rot !== 0) ctx.rotate(rot);
+  ctx.drawImage(img, col * 64, 0, 64, 64, Math.round(-size / 2), Math.round(-size / 2), Math.round(size), Math.round(size));
+  ctx.restore();
+  return true;
+}
+
+function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, yuiVfxImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.72 ? 1 : Math.max(0.08, (1 - prog) / 0.28);
   const PINK_HOT = '#ff5eb8';
@@ -247,43 +268,37 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // 1) Basic Guitar Strum (Crescent slash + flying music notes + sakura petals)
+  // 1) Basic Guitar Strum (Exact 1:1 Traced Guitar Slash Crescent + Traced Notes!)
   if (sid.startsWith('basic_')) {
     const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
     const tx = v.tx ?? v.x + Math.cos(ang) * 165;
     const ty = v.ty ?? v.y + Math.sin(ang) * 165;
     const fly = clamp01(prog * 1.45);
     const cx = v.x + (tx - v.x) * fly;
-    const cy = v.y - 24 + (ty - v.y) * fly;
+    const cy = v.y - 26 + (ty - v.y) * fly;
 
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    // Crescent Giita strum wave
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    ctx.strokeStyle = PINK_HOT;
-    ctx.lineWidth = 10 * (1 - prog * 0.5);
-    ctx.beginPath();
-    ctx.arc(-8, 0, 32, -1.05, 1.05);
-    ctx.stroke();
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(-4, 0, 30, -0.85, 0.85);
-    ctx.stroke();
-    ctx.restore();
-
-    drawPixelNote(ctx, cx + 10, cy - 14 - prog * 18, 2.2, PINK_HOT, fly > 0.45);
-    drawPixelNote(ctx, cx - 12, cy + 8 - prog * 12, 1.8, GOLD, false);
+    if (!drawYuiSprite(ctx, yuiVfxImg, 6, cx, cy, 82 + prog * 18, ang, false)) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
+      ctx.strokeStyle = PINK_HOT;
+      ctx.lineWidth = 10 * (1 - prog * 0.5);
+      ctx.beginPath();
+      ctx.arc(-8, 0, 32, -1.05, 1.05);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawYuiSprite(ctx, yuiVfxImg, 2, cx + 10, cy - 18 - prog * 22, 54, 0, true);
     for (let i = 0; i < 4; i++) {
       const pa = ang + (i - 1.5) * 0.5;
-      drawPixelSakuraPetal(ctx, cx + Math.cos(pa) * 26, cy + Math.sin(pa) * 20, prog * 5 + i, 3.5, PINK_SOFT);
+      drawPixelSakuraPetal(ctx, cx + Math.cos(pa) * 28, cy + Math.sin(pa) * 22, prog * 5 + i, 3.5, PINK_SOFT);
     }
     ctx.restore();
     return;
   }
 
-  // 2) Skill s1 (Concert Equalizer Shield & Note Ground Seal + Dash Petal Trail)
+  // 2) Skill s1 (Exact 1:1 Traced Music Circle #0 + Audio Equalizer #1 + Sakura Dash Trail)
   if (
     sid === 'kiem_dot' ||
     sid === 'thiet_bo_sam' ||
@@ -293,7 +308,6 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'dap_phong_bo' ||
     sid === 'phong_quyen_van'
   ) {
-    // Sakura petal dash trail if caster moved
     if (v.tx !== undefined && v.ty !== undefined && Math.hypot(v.x - v.tx, v.y - v.ty) > 25) {
       for (let i = 0; i < 6; i++) {
         const f = i / 5;
@@ -302,26 +316,14 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
         drawPixelSakuraPetal(ctx, px, py - 24 + Math.sin(i * 2 + prog * 8) * 10, i + prog * 4, 4, PINK_HOT);
       }
     }
-    // Note magic circle on ground (#1 from sheet!)
-    drawGroundRuneArray(ctx, v.x, v.y, 76, prog * Math.PI * 2, PINK_HOT, 6, alpha * 0.9);
-    // Vertical Concert Equalizer Bars rising around Yui (#2 from sheet!)
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let b = 0; b < 9; b++) {
-      const bx = v.x - 44 + b * 11;
-      const barH = 18 + Math.abs(Math.sin(prog * 14 + b * 0.85)) * 46 * (1 - prog * 0.3);
-      ctx.fillStyle = b % 2 === 0 ? PINK_HOT : '#b876ff';
-      ctx.fillRect(Math.round(bx), Math.round(v.y - barH - 6), 6, Math.round(barH));
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(Math.round(bx + 1), Math.round(v.y - barH - 8), 4, 5);
-    }
-    ctx.restore();
-    drawPixelNote(ctx, v.x, v.y - 42 - prog * 28, 2.8, PINK_SOFT, true);
+    drawGroundRuneArray(ctx, v.x, v.y, 82, prog * Math.PI * 2, PINK_HOT, 6, alpha * 0.85);
+    drawYuiSprite(ctx, yuiVfxImg, 0, v.x, v.y - 12, 118 + prog * 18, 0, true);
+    drawYuiSprite(ctx, yuiVfxImg, 1, v.x, v.y - 42 - Math.sin(prog * Math.PI) * 14, 108, 0, true);
     ctx.restore();
     return;
   }
 
-  // 3) Skill s3 (Sakura Branch Bloom + Rising Music Notes Heal — #3 & #6 from sheet!)
+  // 3) Skill s3 (Exact 1:1 Traced Sakura Branch #5 + Floating Notes #2 + Heal Aura)
   if (
     sid === 'thanh_tam_kiem' ||
     sid === 'huyet_chien' ||
@@ -331,44 +333,15 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'cam_lo_tien' ||
     sid === 'xuan_phong_hoa_vu'
   ) {
-    drawGroundRuneArray(ctx, v.x, v.y, 88, prog * 2.4, PINK_SOFT, 8, alpha * 0.85);
-    // Blooming Sakura Branch curving up right behind/beside caster
-    ctx.save();
-    const grow = Math.min(1, prog * 2.1);
-    const bx0 = v.x - 56;
-    const by0 = v.y + 4;
-    const bx1 = bx0 + 108 * grow;
-    const by1 = by0 - 82 * grow;
-    ctx.strokeStyle = '#5c3448';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(bx0, by0);
-    ctx.quadraticCurveTo(bx0 + 42 * grow, by0 - 52 * grow, bx1, by1);
-    ctx.stroke();
-    // Blossoms along branch
-    for (let k = 1; k <= 6; k++) {
-      const f = (k / 6) * grow;
-      const fx = bx0 + (bx1 - bx0) * f + (k % 2 === 0 ? 8 : -8);
-      const fy = by0 + (by1 - by0) * f - Math.sin(f * Math.PI) * 14;
-      ctx.fillStyle = PINK_SOFT;
-      ctx.fillRect(Math.round(fx - 7), Math.round(fy - 7), 14, 14);
-      ctx.fillStyle = PINK_HOT;
-      ctx.fillRect(Math.round(fx - 3), Math.round(fy - 3), 6, 6);
-      ctx.fillStyle = GOLD;
-      ctx.fillRect(Math.round(fx - 1), Math.round(fy - 1), 3, 3);
-    }
-    ctx.restore();
-    // Ascending crisp musical notes + gentle falling sakura petals
-    for (let n = 0; n < 5; n++) {
-      const nx = v.x + Math.cos(n * 1.4 + prog * 3) * 42;
-      const ny = v.y - 16 - ((prog * 95 + n * 22) % 95);
-      drawPixelNote(ctx, nx, ny, 2.0, n % 2 === 0 ? PINK_HOT : GOLD, n % 2 === 1);
-    }
+    drawGroundRuneArray(ctx, v.x, v.y, 92, prog * 2.4, PINK_SOFT, 8, alpha * 0.85);
+    drawYuiSprite(ctx, yuiVfxImg, 5, v.x + 8, v.y - 36, 128 + prog * 14, -0.08 + prog * 0.12, false);
+    drawYuiSprite(ctx, yuiVfxImg, 2, v.x - 18, v.y - 44 - prog * 36, 72, 0, true);
+    drawYuiSprite(ctx, yuiVfxImg, 2, v.x + 28, v.y - 30 - prog * 44, 62, 0.15, true);
     ctx.restore();
     return;
   }
 
-  // 4) Skill s2 (Curved Musical Staff Wave + Glowing Spotlight Pillar — #4 from sheet!)
+  // 4) Skill s2 (Exact 1:1 Traced Music Staff Wave #3 + Spotlight Beam + Star Burst #4)
   if (
     sid === 'thien_loi_kiem' ||
     sid === 'liet_dia_tram' ||
@@ -382,76 +355,40 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     const sy = v.ty ?? v.y;
     const ex = v.x;
     const ey = v.y;
-    drawGroundRuneArray(ctx, ex, ey, Math.min(130, v.radius || 110), prog * 5, PINK_HOT, 8, alpha);
-    // Flowing 4-line neon musical staff ribbon sweeping along attack
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let line = -1; line <= 2; line++) {
-      ctx.strokeStyle = line % 2 === 0 ? PINK_HOT : '#c98aff';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      for (let s = 0; s <= 12; s++) {
-        const t = (s / 12) * Math.min(1, prog * 1.6);
-        const px = sx + (ex - sx) * t;
-        const py = sy - 26 + (ey - sy) * t + Math.sin(t * Math.PI * 2 + prog * 8) * 18 + line * 6;
-        if (s === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-    // Vertical spotlight pillar & bursting star at impact!
-    if (prog > 0.2) {
-      drawSkyBeam(ctx, ex, ey, 44, 240, PINK_HOT, (prog - 0.2) / 0.8);
-      drawPixelStar(ctx, ex, ey - 32, 26 + prog * 28, GOLD, prog * 3);
-    }
-    for (let i = 0; i < 4; i++) {
-      const f = clamp01(prog * 1.4 - i * 0.12);
-      const nx = sx + (ex - sx) * f;
-      const ny = sy - 26 + (ey - sy) * f + Math.sin(f * Math.PI * 2 + prog * 8) * 18;
-      drawPixelNote(ctx, nx, ny, 2.2, i % 2 === 0 ? '#ffffff' : GOLD, i % 2 === 0);
+    const ang = Math.atan2(ey - sy, ex - sx);
+    const fly = clamp01(prog * 1.45);
+    const mx = sx + (ex - sx) * fly;
+    const my = sy - 26 + (ey - sy) * fly;
+    drawGroundRuneArray(ctx, ex, ey, Math.min(132, v.radius || 110), prog * 5, PINK_HOT, 8, alpha);
+    drawYuiSprite(ctx, yuiVfxImg, 3, mx, my, 124, Math.max(-0.5, Math.min(0.5, ang * 0.4)), true);
+    if (prog > 0.22) {
+      drawSkyBeam(ctx, ex, ey, 44, 240, PINK_HOT, (prog - 0.22) / 0.78);
+      drawYuiSprite(ctx, yuiVfxImg, 4, ex, ey - 32, 94 + prog * 38, prog * 1.5, true);
     }
     ctx.restore();
     return;
   }
 
-  // 5) Ultimate s4 (Fuwa Fuwa Encore! Giant Star Seal + Concert Equalizer Pillars + Sakura Tempest — #5!)
+  // 5) Ultimate s4 (Fuwa Fuwa Encore! Giant Traced Star #4 + Equalizer #1 + Music Staff #3 + Sakura Branch #5!)
   const rad = Math.min(340, v.radius || 280);
-  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.72, prog * Math.PI * 2.5, PINK_HOT, 10, alpha);
+  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.74, prog * Math.PI * 2.5, PINK_HOT, 10, alpha);
   drawGroundRuneArray(ctx, v.x, v.y, rad * 0.44, -prog * Math.PI * 3.5, GOLD, 6, alpha);
+  drawSkyBeam(ctx, v.x, v.y, 70, 310, PINK_HOT, prog);
 
-  // Towering glowing Concert Equalizer Beams pulsing vertically
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const beamCount = 10;
-  for (let i = 0; i < beamCount; i++) {
-    const a = (i * Math.PI * 2) / beamCount + prog * 1.5;
-    const bx = v.x + Math.cos(a) * rad * 0.56;
-    const by = v.y + Math.sin(a) * rad * 0.26;
-    const bh = 95 + Math.abs(Math.sin(prog * 16 + i)) * 135;
-    const bGrad = ctx.createLinearGradient(bx, by, bx, by - bh);
-    bGrad.addColorStop(0, i % 2 === 0 ? PINK_HOT : '#b876ff');
-    bGrad.addColorStop(0.55, PINK_SOFT);
-    bGrad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = bGrad;
-    ctx.fillRect(Math.round(bx - 7), Math.round(by - bh), 14, Math.round(bh));
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(bx - 2), Math.round(by - bh * 0.78), 4, Math.round(bh * 0.78));
-  }
-  ctx.restore();
+  // Orbiting 1:1 traced Equalizer, Music Staff, Sakura Branch & Notes!
+  drawYuiSprite(ctx, yuiVfxImg, 1, v.x - 74, v.y - 36, 118, 0, true);
+  drawYuiSprite(ctx, yuiVfxImg, 1, v.x + 74, v.y - 36, 118, 0, true);
+  drawYuiSprite(ctx, yuiVfxImg, 4, v.x, v.y - 68, 138 + Math.sin(prog * Math.PI) * 44, prog * Math.PI * 1.2, true);
+  drawYuiSprite(ctx, yuiVfxImg, 3, v.x - 82 * prog, v.y - 52, 116, -0.25, true);
+  drawYuiSprite(ctx, yuiVfxImg, 3, v.x + 82 * prog, v.y - 52, 116, 0.25, true);
+  drawYuiSprite(ctx, yuiVfxImg, 5, v.x, v.y + 12, 132, 0, false);
 
-  // Giant Rotating Concert Star overhead (#5 from sheet!)
-  const starScale = 44 + Math.sin(prog * Math.PI) * 34;
-  drawPixelStar(ctx, v.x, v.y - 68, starScale, PINK_HOT, prog * Math.PI * 1.8);
-  drawPixelStar(ctx, v.x, v.y - 68, starScale * 0.58, GOLD, -prog * Math.PI * 2.2);
-
-  // Orbiting Sakura Blossoms & Notes swirling around full concert stage
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI * 2) / 12 + prog * 4.5;
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI * 2) / 10 + prog * 4.2;
     const ox = v.x + Math.cos(a) * rad * (0.35 + 0.45 * prog);
     const oy = v.y - 26 + Math.sin(a) * rad * 0.28 - prog * 35;
     if (i % 3 === 0) {
-      drawPixelNote(ctx, ox, oy, 2.3, i % 2 === 0 ? GOLD : PINK_SOFT, true);
+      drawPixelNote(ctx, ox, oy, 2.2, i % 2 === 0 ? GOLD : PINK_SOFT, true);
     } else {
       drawPixelSakuraPetal(ctx, ox, oy, a * 2, 4.5, i % 2 === 0 ? PINK_HOT : PINK_SOFT);
     }
@@ -459,14 +396,19 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
   ctx.restore();
 }
 
-export function renderUniqueSkillVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, elapsedSec: number) {
+export function renderUniqueSkillVfx(
+  ctx: CanvasRenderingContext2D,
+  v: ActiveVfx,
+  elapsedSec: number,
+  yuiVfxImg?: HTMLImageElement
+) {
   const dur = getVfxDuration(v);
   if (elapsedSec >= dur) return false;
   const prog = clamp01(elapsedSec / dur);
 
   // Admin K-ON! Yui exclusive animations across every skill & basic attack!
   if (v.casterSkinId === 'admin_yui' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
-    renderYuiConcertVfx(ctx, v, prog);
+    renderYuiConcertVfx(ctx, v, prog, yuiVfxImg);
     return true;
   }
 
