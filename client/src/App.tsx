@@ -167,6 +167,8 @@ export function App() {
                   sfx.thienKiep((v.radius || 0) >= 240);
                 } else if (v.casterSkinId === 'admin_yui') {
                   sfx.yuiGuitar(v.skillId || v.kind);
+                } else if (v.casterSkinId === 'special_thanhhuyen') {
+                  sfx.thanhHuyen(v.skillId || v.kind);
                 }
               }
             }
@@ -474,7 +476,7 @@ export function App() {
         onToggleFly={() => sendMsg({ type: 'toggle_fly' })}
         onToggleAuto={() => sendMsg({ type: 'toggle_auto' })}
         onToggleMeditate={() => sendMsg({ type: 'toggle_meditate' })}
-        onBreakthrough={() => sendMsg({ type: 'breakthrough' })}
+        onBreakthrough={() => setActiveModal('breakthrough')}
         onActivateTuLinh={() => sendMsg({ type: 'activate_tulinh_buff' })}
         onSendChat={(channel: ChatChannel, text: string) => sendMsg({ type: 'chat', channel, text })}
         onNavigateToZone={handleNavigateToZone}
@@ -485,6 +487,7 @@ export function App() {
         modal={activeModal}
         self={self}
         players={players}
+        entities={entities}
         inspectedPlayer={players.find((p) => p.id === inspectedPlayerId) || null}
         sects={sects}
         market={market}

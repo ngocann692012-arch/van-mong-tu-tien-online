@@ -16,13 +16,16 @@ import {
   WEAPONS,
   WORLD_HEIGHT,
   WORLD_WIDTH,
+  type SkinId,
   type WorldId,
   clampToNearestWalkable,
+  computeBreakthroughChance,
   getWeaponDef,
   getZoneAtPoint,
   isPointWalkable,
   isTitleUnlocked,
   resolveAllowedSkin,
+  rollBreakthroughFailureTier,
 } from '../../shared/gameData';
 import {
   type CombatActor,
@@ -215,6 +218,7 @@ export class GameWorldDO extends DurableObject<Env> {
       "ALTER TABLE characters ADD COLUMN treasures_opened INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE characters ADD COLUMN weapon_level INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE characters ADD COLUMN tribulation_buff_until INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE characters ADD COLUMN unlocked_skins_json TEXT NOT NULL DEFAULT '[]'",
     ];
     for (const m of migrations) {
       try {
@@ -510,12 +514,22 @@ export class GameWorldDO extends DurableObject<Env> {
 
     const worldId: WorldId = row.world_id === 'pvp' ? 'pvp' : 'sect';
     const role: UserRole = acc.role === 'admin' ? 'admin' : 'player';
+    let unlockedSkins: SkinId[] = [];
+    try {
+      const parsed = JSON.parse(row.unlocked_skins_json || '[]');
+      if (Array.isArray(parsed)) unlockedSkins = parsed.filter((x): x is SkinId => SKINS.some((s) => s.id === x));
+    } catch {
+      unlockedSkins = [];
+    }
 
     const player: OnlinePlayer = {
       id: accountId,
       name: row.name,
       role,
-      skinId: resolveAllowedSkin(row.skin_id, role),
+      skinId: resolveAllowedSkin(row.skin_id, role, unlockedSkins),
+      unlockedSkins,
+      deviationKind: 'none',
+      deviationUntil: 0,
       weaponId: WEAPONS.some((w) => w.id === row.weapon_id) ? row.weapon_id : 'kiem',
       worldId,
       realmId: row.realm_id,
@@ -666,11 +680,15 @@ export class GameWorldDO extends DurableObject<Env> {
     p.hp = Math.min(p.hp, p.maxHp);
     p.mp = Math.min(p.mp, p.maxMp);
 
-    const effectiveAtk = Math.round(realm.baseAtk * (1 + atkBonusPct / 100));
+    const activeDeviation = (p.deviationUntil || 0) > now ? p.deviationKind : 'none';
+    const tauHoaAtkMult = activeDeviation === 'tau_hoa' ? 1.35 : 1;
+    const injuredQiMult = activeDeviation === 'injured' ? 0.8 : 1;
+
+    const effectiveAtk = Math.round(realm.baseAtk * (1 + atkBonusPct / 100) * tauHoaAtkMult);
     const wDef = getWeaponDef(p.weaponId);
     p.atk = effectiveAtk;
     p.critChance = Number(Math.min(0.75, wDef.basicAttack.critChance + p.realmId * 0.006 + (p.weaponLevel || 0) * 0.01).toFixed(3));
-    p.qiPerSec = Math.round(realm.qiPerSec * (1 + qiBonusPct / 100));
+    p.qiPerSec = Math.max(1, Math.round(realm.qiPerSec * (1 + qiBonusPct / 100) * injuredQiMult));
     p.qiMultiplier = Number(mult.toFixed(1));
     p.combatPower = Math.round(p.maxHp * 1.8 + p.maxMp * 1.4 + effectiveAtk * 32 + (p.realmId + 1) * 450 + (p.weaponLevel || 0) * 380 + (p.petId ? 1200 : 0));
   }
@@ -683,7 +701,8 @@ export class GameWorldDO extends DurableObject<Env> {
       const pet = PETS.find((x) => x.id === p.petId);
       if (pet) atkBonusPct += pet.atkBonusPct;
     }
-    return Math.round(realm.baseAtk * (1 + atkBonusPct / 100));
+    const activeDev = (p.deviationUntil || 0) > Date.now() ? p.deviationKind : 'none';
+    return Math.round(realm.baseAtk * (1 + atkBonusPct / 100) * (activeDev === 'tau_hoa' ? 1.35 : 1));
   }
 
   private persistPlayer(p: OnlinePlayer) {
@@ -695,12 +714,13 @@ export class GameWorldDO extends DurableObject<Env> {
         active_quest_id = ?, quest_progress = ?, sect_id = ?,
         double_pill_until = ?, tu_linh_buff_until = ?, tribulation_buff_until = ?, pvp_kills = ?, combat_power = ?, god_mode = ?,
         title_id = ?, bio = ?, last_checkin_day = ?, checkin_streak = ?,
-        beasts_killed = ?, pills_crafted = ?, treasures_opened = ?, weapon_level = ?, updated_at = ?
+        beasts_killed = ?, pills_crafted = ?, treasures_opened = ?, weapon_level = ?, unlocked_skins_json = ?, updated_at = ?
       WHERE account_id = ?`,
       p.name, p.skinId, p.weaponId, p.worldId, p.realmId, p.tuVi, p.hp, p.mp, p.spiritStones, p.immortalJade,
       p.x, p.y, JSON.stringify(p.inventory), JSON.stringify(p.gongfa), JSON.stringify(p.ownedPets), p.petId,
       p.activeQuestId, p.questProgress, p.sectId, p.doublePillUntil, p.tuLinhBuffUntil, p.tribulationBuffUntil, p.pvpKills, p.combatPower, p.godMode ? 1 : 0,
       p.titleId, p.bio, p.lastCheckinDay, p.checkinStreak, p.beastsKilled, p.pillsCrafted, p.treasuresOpened, p.weaponLevel || 0,
+      JSON.stringify(p.unlockedSkins || []),
       Date.now(), p.id
     );
   }
@@ -714,7 +734,10 @@ export class GameWorldDO extends DurableObject<Env> {
       hp: Math.round(p.hp), maxHp: p.maxHp, mp: Math.round(p.mp), maxMp: p.maxMp,
       atk: p.atk, critChance: p.critChance,
       combatPower: p.combatPower, pvpKills: p.pvpKills, beastsKilled: p.beastsKilled, pillsCrafted: p.pillsCrafted,
-      treasuresOpened: p.treasuresOpened, weaponLevel: p.weaponLevel || 0, petId: p.petId, sectName: p.sectName, gongfa: p.gongfa, moveSeq: p.moveSeq,
+      treasuresOpened: p.treasuresOpened, weaponLevel: p.weaponLevel || 0, petId: p.petId, sectName: p.sectName, gongfa: p.gongfa,
+      deviationKind: (p.deviationUntil || 0) > Date.now() ? p.deviationKind : 'none',
+      deviationUntil: (p.deviationUntil || 0) > Date.now() ? p.deviationUntil : 0,
+      moveSeq: p.moveSeq,
     };
   }
 
@@ -723,6 +746,7 @@ export class GameWorldDO extends DurableObject<Env> {
       ...this.toPublic(p),
       tuVi: Math.round(p.tuVi), maxTuVi: p.maxTuVi, spiritStones: p.spiritStones, immortalJade: p.immortalJade,
       qiPerSec: p.qiPerSec, qiMultiplier: p.qiMultiplier, doublePillUntil: p.doublePillUntil, tuLinhBuffUntil: p.tuLinhBuffUntil, tribulationBuffUntil: p.tribulationBuffUntil,
+      unlockedSkins: p.unlockedSkins || [],
       inventory: p.inventory, ownedPets: p.ownedPets, activeQuestId: p.activeQuestId,
       questProgress: p.questProgress, lastCheckinDay: p.lastCheckinDay, checkinStreak: p.checkinStreak, muted: p.muted,
       cooldowns: p.cooldowns,
@@ -771,7 +795,7 @@ export class GameWorldDO extends DurableObject<Env> {
   private getAdminAccountSummaries(): AdminPlayerSummary[] {
     const rows = this.ctx.storage.sql.exec<any>(`
       SELECT a.id, a.username, c.name, a.role, a.banned, a.ban_reason as banReason, a.muted,
-             c.realm_id as realmId, c.weapon_id as weaponId, c.skin_id as skinId,
+             c.realm_id as realmId, c.weapon_id as weaponId, c.skin_id as skinId, c.unlocked_skins_json as unlockedSkinsJson,
              c.spirit_stones as spiritStones, c.immortal_jade as immortalJade,
              c.combat_power as combatPower, c.pvp_kills as pvpKills, c.world_id as worldId, c.x, c.y
       FROM accounts a JOIN characters c ON c.account_id = a.id
@@ -779,6 +803,17 @@ export class GameWorldDO extends DurableObject<Env> {
     `).toArray();
     return rows.map((r) => {
       const live = this.players.get(r.id);
+      let unlockedSkins: SkinId[] = [];
+      if (live) {
+        unlockedSkins = live.unlockedSkins || [];
+      } else {
+        try {
+          const parsed = JSON.parse(r.unlockedSkinsJson || '[]');
+          if (Array.isArray(parsed)) unlockedSkins = parsed;
+        } catch {
+          unlockedSkins = [];
+        }
+      }
       return {
         id: r.id,
         username: r.username,
@@ -786,7 +821,7 @@ export class GameWorldDO extends DurableObject<Env> {
         role: r.role === 'admin' ? 'admin' : 'player',
         realmId: live ? live.realmId : r.realmId,
         weaponId: WEAPONS.some((w) => w.id === (live ? live.weaponId : r.weaponId)) ? (live ? live.weaponId : r.weaponId) : 'kiem',
-        skinId: resolveAllowedSkin(live ? live.skinId : r.skinId, r.role),
+        skinId: resolveAllowedSkin(live ? live.skinId : r.skinId, r.role, unlockedSkins),
         spiritStones: live ? live.spiritStones : r.spiritStones,
         immortalJade: live ? live.immortalJade : r.immortalJade,
         combatPower: live ? live.combatPower : (r.combatPower || 0),
@@ -798,6 +833,7 @@ export class GameWorldDO extends DurableObject<Env> {
         banned: Boolean(r.banned),
         banReason: r.banReason || '',
         muted: live ? live.muted : Boolean(r.muted),
+        unlockedSkins,
       };
     });
   }
@@ -938,8 +974,9 @@ export class GameWorldDO extends DurableObject<Env> {
       case 'change_skin': {
         const found = SKINS.find((s) => s.id === msg.skinId);
         if (!found) return;
-        if (found.adminOnly && p.role !== 'admin') {
-          this.sendToPlayer(p.id, { type: 'toast', text: 'Ngoại hình K-ON! · Yui chỉ dành riêng cho Admin!', tone: 'error' });
+        const canUse = !found.adminOnly || p.role === 'admin' || (p.unlockedSkins || []).includes(found.id);
+        if (!canUse) {
+          this.sendToPlayer(p.id, { type: 'toast', text: `Ngoại hình ${found.label} cần được Admin ban tặng mới có thể dùng!`, tone: 'error' });
           return;
         }
         p.skinId = found.id;
@@ -1167,8 +1204,21 @@ export class GameWorldDO extends DurableObject<Env> {
           if (p.inventory[reqItemId] <= 0) delete p.inventory[reqItemId];
         }
 
-        const buffBonus = p.tribulationBuffUntil > now ? 0.2 : 0;
-        const finalRate = Math.min(0.95, realm.breakthroughRate + buffBonus);
+        let choice = msg.choice;
+        if (choice === 'pha_chuong' && p.role !== 'admin') {
+          if (p.spiritStones < 250) {
+            choice = 'dao_tam';
+          } else {
+            p.spiritStones -= 250;
+          }
+        }
+        const finalRate = computeBreakthroughChance({
+          baseRate: realm.breakthroughRate,
+          hasHoKiepBuff: p.tribulationBuffUntil > now,
+          choice,
+          qteScore: msg.qteScore,
+          dangerContext: Boolean(msg.dangerContext),
+        });
         const success = p.role === 'admin' || Math.random() <= finalRate;
 
         this.pendingVfx.push({
@@ -1183,6 +1233,8 @@ export class GameWorldDO extends DurableObject<Env> {
         p.breakthroughAnimUntil = now + 1500;
         if (success) {
           p.tribulationBuffUntil = 0;
+          p.deviationKind = 'none';
+          p.deviationUntil = 0;
           p.realmId += 1;
           p.tuVi = 0;
           this.computeStats(p, now);
@@ -1196,18 +1248,77 @@ export class GameWorldDO extends DurableObject<Env> {
             color: '#f5c451',
             kind: 'system',
           });
-          this.sendToPlayer(p.id, { type: 'toast', text: `Vượt Thiên Kiếp thành công! Tấn thăng ${nextRealm.name}!`, tone: 'gold' });
+          this.sendToPlayer(p.id, { type: 'toast', text: `Vượt Thiên Kiếp thành công (${Math.round(finalRate * 100)}%)! Tấn thăng ${nextRealm.name}!`, tone: 'gold' });
           this.pushChat('system', 'sys', 'Thiên Kiếp', 'ĐỘ KIẾP', '#f5c451', `Thiên Kiếp giáng thế! ${p.name} đã độ kiếp thành công lên ${nextRealm.name}!`);
           this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
         } else {
-          p.tuVi = Math.round(realm.maxTuVi * 0.85);
-          p.hp = Math.max(80, Math.round(p.hp * 0.75));
-          this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 45, text: 'THIÊN KIẾP TẢN KHÍ!', color: '#ff6b7a', kind: 'crit' });
-          this.sendToPlayer(p.id, {
-            type: 'toast',
-            text: `Độ kiếp thất bại (tỉ lệ ${Math.round(finalRate * 100)}%)! Chỉ tổn hao 15% Tu Vi — dùng Hộ Kiếp Đan (+20%) rồi thử lại!`,
-            tone: 'error',
+          const failTier = rollBreakthroughFailureTier({
+            isMajor: Boolean(realm.isMajorBreakthrough),
+            choice,
+            qteScore: msg.qteScore,
+            dangerContext: Boolean(msg.dangerContext),
           });
+          if (failTier === 'bao_the') {
+            p.tuVi = Math.round(realm.maxTuVi * 0.72);
+            p.hp = Math.max(40, Math.round(p.maxHp * 0.18));
+            p.deviationKind = 'bao_the';
+            p.deviationUntil = now + 35000;
+            if (p.realmId > 0 && !REALMS[p.realmId - 1]?.isMajorBreakthrough && p.realmId % 3 !== 0) {
+              p.realmId -= 1;
+              this.computeStats(p, now);
+            }
+            if (this.entities.length < 32) {
+              const bx = Math.min(WORLD_WIDTH - 120, p.x + 88);
+              const by = p.y;
+              this.entities.push({
+                id: `tamma_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+                worldId: p.worldId,
+                kind: 'demon_beast',
+                name: `Tâm Ma · ${p.name}`,
+                zoneId: getZoneAtPoint(bx, by, p.worldId).id,
+                x: bx,
+                y: by,
+                hp: Math.max(1800, Math.round(p.maxHp * 2.2)),
+                maxHp: Math.max(1800, Math.round(p.maxHp * 2.2)),
+                respawnAt: 0,
+                hitFlashUntil: 0,
+              });
+            }
+            this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'thien_kiep', x: p.x, y: p.y, color: '#ff385c', radius: 260 });
+            this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 45, text: 'BẠO THỂ · TÂM MA XUẤT THẾ!', color: '#ff385c', kind: 'crit' });
+            this.sendToPlayer(p.id, {
+              type: 'toast',
+              text: 'Bạo Thể / Tâm Ma phản phệ! Tổn hao kinh mạch nặng & Tâm Ma Hóa Thân vừa hiện hình bên cạnh — hãy tiêu diệt nó!',
+              tone: 'error',
+            });
+            this.pushChat('system', 'sys', 'Thiên Kiếp', 'TÂM MA', '#ff385c', `${p.name} đột phá thất bại dính Bạo Thể, triệu hồi Tâm Ma Hóa Thân tại ${getZoneAtPoint(p.x, p.y, p.worldId).name}!`);
+          } else if (failTier === 'tau_hoa') {
+            p.tuVi = Math.round(realm.maxTuVi * 0.8);
+            p.hp = Math.max(80, Math.round(p.hp * 0.55));
+            p.deviationKind = 'tau_hoa';
+            p.deviationUntil = now + 45000;
+            this.computeStats(p, now);
+            this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dao_whirl', x: p.x, y: p.y, color: '#ff385c', radius: 220 });
+            this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 45, text: 'TẨU HỎA NHẬP MA (+35% CÔNG)!', color: '#ff5277', kind: 'crit' });
+            this.sendToPlayer(p.id, {
+              type: 'toast',
+              text: 'Tẩu Hỏa Nhập Ma (45s)! Công pháp biến dị tăng +35% Công nhưng liên tục thiêu đốt Khí Huyết!',
+              tone: 'error',
+            });
+            this.pushChat('system', 'sys', 'Thiên Kiếp', 'TẨU HỎA', '#ff5277', `${p.name} xung quan thất bại rơi vào trạng thái Tẩu Hỏa Nhập Ma!`);
+          } else {
+            p.tuVi = Math.round(realm.maxTuVi * 0.85);
+            p.hp = Math.max(80, Math.round(p.hp * 0.65));
+            p.deviationKind = 'injured';
+            p.deviationUntil = now + 25000;
+            this.computeStats(p, now);
+            this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 45, text: 'KINH MẠCH TỔN THƯƠNG!', color: '#ff8a6b', kind: 'crit' });
+            this.sendToPlayer(p.id, {
+              type: 'toast',
+              text: `Thất bại nhẹ (${Math.round(finalRate * 100)}%)! Tổn thương kinh mạch 25s (-20% tốc độ tụ khí) & hao 15% Tu Vi.`,
+              tone: 'error',
+            });
+          }
         }
         this.persistPlayer(p);
         break;
@@ -1638,6 +1749,64 @@ export class GameWorldDO extends DurableObject<Env> {
         }
         break;
       }
+      case 'admin_grant_skin': {
+        if (p.role !== 'admin') return;
+        const skin = SKINS.find((s) => s.id === msg.skinId);
+        if (!skin) return;
+        const tl = this.players.get(msg.targetAccountId);
+        if (tl) {
+          const list = new Set<SkinId>(tl.unlockedSkins || []);
+          if (msg.grant) {
+            list.add(skin.id);
+            if (msg.equipNow !== false) tl.skinId = skin.id;
+          } else {
+            list.delete(skin.id);
+            if (tl.skinId === skin.id && tl.role !== 'admin') tl.skinId = 'male_thanhvan';
+          }
+          tl.unlockedSkins = Array.from(list);
+          this.persistPlayer(tl);
+          if (msg.grant) {
+            this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: tl.x, y: tl.y, casterSkinId: skin.id });
+            this.sendToPlayer(tl.id, { type: 'toast', text: `👑 Admin ${p.name} đã ban tặng Skin Đặc Biệt: ${skin.label}!`, tone: 'gold' });
+            this.pushChat('system', 'sys', 'Hệ Thống', 'BAN SKIN', skin.accent, `Đạo Tổ ${p.name} đã ban tặng ngoại hình đặc biệt [${skin.label}] cho ${tl.name}!`);
+            this.sendToPlayer(p.id, { type: 'toast', text: `Đã ban skin ${skin.label} cho ${tl.name}!`, tone: 'gold' });
+          } else {
+            this.sendToPlayer(tl.id, { type: 'toast', text: `Admin đã thu hồi skin ${skin.label}.`, tone: 'info' });
+            this.sendToPlayer(p.id, { type: 'toast', text: `Đã thu hồi skin ${skin.label} của ${tl.name}.`, tone: 'info' });
+          }
+        } else {
+          const rows = sql.exec<{ name: string; skin_id: string; unlocked_skins_json: string }>(
+            'SELECT name, skin_id, unlocked_skins_json FROM characters WHERE account_id = ?',
+            msg.targetAccountId
+          ).toArray();
+          if (rows.length > 0) {
+            let arr: SkinId[] = [];
+            try { arr = JSON.parse(rows[0].unlocked_skins_json || '[]'); } catch { arr = []; }
+            const set = new Set<SkinId>(arr);
+            let nextSkinId = rows[0].skin_id;
+            if (msg.grant) {
+              set.add(skin.id);
+              if (msg.equipNow !== false) nextSkinId = skin.id;
+            } else {
+              set.delete(skin.id);
+              if (nextSkinId === skin.id) nextSkinId = 'male_thanhvan';
+            }
+            sql.exec(
+              'UPDATE characters SET unlocked_skins_json = ?, skin_id = ? WHERE account_id = ?',
+              JSON.stringify(Array.from(set)),
+              nextSkinId,
+              msg.targetAccountId
+            );
+            this.sendToPlayer(p.id, {
+              type: 'toast',
+              text: msg.grant ? `Đã ban skin ${skin.label} cho ${rows[0].name} (offline)!` : `Đã thu hồi skin ${skin.label} (offline)!`,
+              tone: 'gold',
+            });
+          }
+        }
+        ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries() }));
+        break;
+      }
       case 'admin_spawn_event': {
         if (p.role !== 'admin') return;
         if (msg.eventType === 'treasure') {
@@ -1871,7 +2040,13 @@ export class GameWorldDO extends DurableObject<Env> {
       if (now - p.lastQiGrantAt >= 1000) {
         p.lastQiGrantAt = now;
         const westHealing = p.worldId === 'pvp' && p.x <= 850 && p.y >= 920 && p.y <= 1160;
-        p.hp = Math.min(p.maxHp, p.hp + Math.max(5, Math.round(p.maxHp * (westHealing ? 0.08 : 0.01))));
+        if (p.deviationKind === 'tau_hoa' && (p.deviationUntil || 0) > now && !p.godMode && Math.floor(now / 1000) % 3 === 0) {
+          const burn = Math.max(12, Math.round(p.maxHp * 0.04));
+          p.hp = Math.max(Math.round(p.maxHp * 0.15), p.hp - burn);
+          this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 46, text: `-${burn} Tẩu Hỏa`, color: '#ff385c', kind: 'dmg' });
+        } else {
+          p.hp = Math.min(p.maxHp, p.hp + Math.max(5, Math.round(p.maxHp * (westHealing ? 0.08 : 0.01))));
+        }
         p.mp = Math.min(p.maxMp, p.mp + Math.max(5, Math.round(p.maxMp * (westHealing ? 0.1 : 0.03))));
         if (p.meditating || p.autoCultivate) {
           const gained = Math.max(1, Math.round(p.qiPerSec * p.qiMultiplier));

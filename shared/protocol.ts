@@ -1,4 +1,4 @@
-import type { SkillSlotId, SkinId, VfxKind, WeaponId, WorldId } from './gameData.js';
+import type { BreakthroughChoice, SkillSlotId, SkinId, VfxKind, WeaponId, WorldId } from './gameData.js';
 
 export type ChatChannel = 'world' | 'sect' | 'party' | 'system';
 export type FacingDir = 'down' | 'up' | 'left' | 'right';
@@ -40,6 +40,8 @@ export interface PlayerPublicState {
   petId: 'crane' | 'fox' | null;
   sectName: string | null;
   gongfa: Record<string, number>;
+  deviationKind?: 'none' | 'injured' | 'tau_hoa' | 'bao_the';
+  deviationUntil?: number;
   moveSeq?: number;
 }
 
@@ -75,6 +77,7 @@ export interface AdminPlayerSummary {
   banned: boolean;
   banReason: string;
   muted: boolean;
+  unlockedSkins?: SkinId[];
 }
 
 export interface PlayerPrivateState extends PlayerPublicState {
@@ -87,6 +90,7 @@ export interface PlayerPrivateState extends PlayerPublicState {
   doublePillUntil: number;
   tuLinhBuffUntil: number;
   tribulationBuffUntil: number;
+  unlockedSkins: SkinId[];
   inventory: Record<string, number>;
   ownedPets: ('crane' | 'fox')[];
   activeQuestId: string;
@@ -193,7 +197,7 @@ export type ClientMessage =
   | { type: 'cast_skill'; skillId: SkillSlotId | 'hothe' | 'loiphap' | 'danhoi' | 'vankiem'; targetX?: number; targetY?: number; aimAngle?: number }
   | { type: 'draw_ink'; points: { x: number; y: number }[]; color: string; attack?: boolean }
   | { type: 'interact'; entityId: string }
-  | { type: 'breakthrough' }
+  | { type: 'breakthrough'; choice?: BreakthroughChoice; qteScore?: number; dangerContext?: boolean }
   | { type: 'use_item'; itemId: string }
   | { type: 'craft_pill'; recipeId: string }
   | { type: 'upgrade_gongfa'; gongfaId: string }
@@ -221,6 +225,7 @@ export type ClientMessage =
   | { type: 'admin_kick'; targetAccountId: string; reason?: string }
   | { type: 'admin_mute'; targetAccountId: string; muted: boolean }
   | { type: 'admin_grant_pet'; targetAccountId: string; petId: 'crane' | 'fox' }
+  | { type: 'admin_grant_skin'; targetAccountId: string; skinId: SkinId; grant: boolean; equipNow?: boolean }
   | { type: 'admin_spawn_event'; eventType: 'treasure' | 'boss' }
   | { type: 'admin_heal_all' };
 

@@ -221,6 +221,11 @@ class CultivationAudio {
     this.tone(480, 820, 0.12, 'square', 0.05);
   }
 
+  error() {
+    this.unlockAndStartBgm();
+    this.tone(190, 120, 0.16, 'sawtooth', 0.075, 0);
+  }
+
   pickup() {
     this.unlockAndStartBgm();
     this.tone(740, 740, 0.07, 'triangle', 0.055, 0);
@@ -275,6 +280,29 @@ class CultivationAudio {
     // Melodic riff burst
     [440, 554.37, 659.25, 880].forEach((f, idx) => {
       this.tone(f, f, 0.2, 'sawtooth', 0.045, idx * 0.045);
+    });
+  }
+
+  thanhHuyen(skillId?: string) {
+    this.unlockAndStartBgm();
+    if (!skillId || skillId.startsWith('basic_')) {
+      // Crisp jade blade chime + wind shimmer
+      this.tone(987.77, 1479.98, 0.16, 'triangle', 0.065, 0);
+      this.noise(0.12, 2900, 2.0, 0.055, 0.02);
+      return;
+    }
+    if (skillId.includes('van_kiem') || skillId.includes('loan_vu') || skillId.includes('trieu_phuong') || skillId.includes('luu_tinh') || skillId.includes('giang_son') || skillId.includes('tien_vu') || skillId.includes('cuong_phien')) {
+      // Thanh Long Jade Dragon roar + celestial guzheng sweep
+      this.noise(0.45, 900, 0.8, 0.14, 0);
+      this.tone(164.81, 82.41, 0.42, 'sawtooth', 0.09, 0.02);
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+        this.tone(f, f * 1.01, 0.36, 'triangle', 0.058, idx * 0.045);
+      });
+      return;
+    }
+    // Ethereal jade lotus chime cascade
+    [587.33, 783.99, 1174.66].forEach((f, idx) => {
+      this.tone(f, f, 0.24, 'sine', 0.06, idx * 0.05);
     });
   }
 }

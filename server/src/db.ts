@@ -122,6 +122,7 @@ for (const sql of [
   `ALTER TABLE characters ADD COLUMN treasures_opened INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN weapon_level INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN tribulation_buff_until INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN unlocked_skins_json TEXT NOT NULL DEFAULT '[]';`,
 ]) {
   try {
     db.exec(sql);

@@ -10,6 +10,7 @@ export type ModalId =
   | 'profile'
   | 'inspect'
   | 'daily'
+  | 'breakthrough'
   | 'tuluyen'
   | 'congphap'
   | 'luyendan'
@@ -139,9 +140,11 @@ export const HudOverlay: React.FC<Props> = ({
   const latestWorldChat = chats[chats.length - 1];
   const filteredChats = chats.filter((c) => (chatTab === 'world' ? c.channel === 'world' || c.channel === 'system' : c.channel === chatTab));
 
+  const skinDef = SKINS.find((s) => s.id === self.skinId) || SKINS[0];
   const skinRow = Math.max(0, SKINS.findIndex((s) => s.id === self.skinId));
   const doublePillLeft = Math.max(0, Math.ceil((self.doublePillUntil - nowTick) / 1000));
   const tuLinhLeft = Math.max(0, Math.ceil((self.tuLinhBuffUntil - nowTick) / 1000));
+  const devLeft = Math.max(0, Math.ceil(((self.deviationUntil || 0) - nowTick) / 1000));
 
   const submitChat = (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,15 +204,15 @@ export const HudOverlay: React.FC<Props> = ({
             height: isCompactPortrait ? 40 : isMobile ? 48 : 68,
             flexShrink: 0,
             background: '#172038',
-            border: `2px solid ${self.skinId === 'admin_yui' ? '#ff78c8' : '#f5c451'}`,
+            border: `2px solid ${skinDef.portraitUrl ? skinDef.accent : '#f5c451'}`,
             cursor: 'pointer',
             overflow: 'hidden',
           }}
         >
-          {self.skinId === 'admin_yui' ? (
+          {skinDef.portraitUrl ? (
             <img
-              src="/assets/sprites/yui_portrait.png?v=2"
-              alt="Yui"
+              src={skinDef.portraitUrl}
+              alt={skinDef.label}
               style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }}
             />
           ) : (
@@ -221,7 +224,7 @@ export const HudOverlay: React.FC<Props> = ({
                 transformOrigin: 'top center',
                 marginLeft: isCompactPortrait ? -8 : isMobile ? -4 : 6,
                 marginTop: 0,
-                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)',
+                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)',
                 backgroundRepeat: 'no-repeat',
                 backgroundPosition: `0px -${skinRow * 56}px`,
                 imageRendering: 'pixelated',
@@ -324,11 +327,30 @@ export const HudOverlay: React.FC<Props> = ({
                 sfx.click();
                 onBreakthrough();
               }}
-              title="Đột Phá cảnh giới khi Tu Vi đạt 100%"
+              title="Mở Thử Thách Đột Phá (Vấn Đạo Tâm & QTE Xung Quan)"
             >
               Đột Phá
             </button>
           </div>
+          {devLeft > 0 && self.deviationKind && self.deviationKind !== 'none' && (
+            <div
+              style={{
+                marginTop: 3,
+                fontSize: 10,
+                fontWeight: 700,
+                padding: '1px 6px',
+                border: `1px solid ${self.deviationKind === 'injured' ? '#ff9f6b' : '#ff4770'}`,
+                background: self.deviationKind === 'injured' ? 'rgba(92,42,20,0.85)' : 'rgba(96,12,42,0.9)',
+                color: self.deviationKind === 'injured' ? '#ffd1a8' : '#ff99b8',
+              }}
+            >
+              {self.deviationKind === 'tau_hoa'
+                ? `🔥 TẨU HỎA (+35% Công · ${devLeft}s)`
+                : self.deviationKind === 'bao_the'
+                ? `💀 BẠO THỂ PHẢN PHỆ (${devLeft}s)`
+                : `💔 Kinh Mạch Tổn Thương (${devLeft}s)`}
+            </div>
+          )}
         </div>
       </div>
 

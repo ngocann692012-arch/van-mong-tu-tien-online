@@ -237,6 +237,45 @@ function drawJaggedLightning(
   ctx.restore();
 }
 
+export interface SpecialVfxSheets {
+  yui?: HTMLImageElement;
+  thanhHuyen?: HTMLImageElement;
+}
+
+function drawSheetSprite(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | undefined,
+  cellSize: number,
+  col: number,
+  x: number,
+  y: number,
+  size: number,
+  rot = 0,
+  additive = true,
+  flipX = false
+) {
+  if (!img || !img.complete || img.naturalWidth === 0) return false;
+  ctx.save();
+  if (additive) ctx.globalCompositeOperation = 'lighter';
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(x), Math.round(y));
+  if (rot !== 0) ctx.rotate(rot);
+  if (flipX) ctx.scale(-1, 1);
+  ctx.drawImage(
+    img,
+    col * cellSize,
+    0,
+    cellSize,
+    cellSize,
+    Math.round(-size / 2),
+    Math.round(-size / 2),
+    Math.round(size),
+    Math.round(size)
+  );
+  ctx.restore();
+  return true;
+}
+
 function drawYuiSprite(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement | undefined,
@@ -247,15 +286,128 @@ function drawYuiSprite(
   rot = 0,
   additive = true
 ) {
-  if (!img || !img.complete || img.naturalWidth === 0) return false;
+  return drawSheetSprite(ctx, img, 64, col, x, y, size, rot, additive, false);
+}
+
+function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, thImg?: HTMLImageElement) {
+  const sid = v.skillId || '';
+  const alpha = prog < 0.74 ? 1 : Math.max(0.08, (1 - prog) / 0.26);
+  const JADE_HOT = '#61afb1';
+  const JADE_BRIGHT = '#a9eedf';
+  const SILVER = '#d8ccf0';
+
   ctx.save();
-  if (additive) ctx.globalCompositeOperation = 'lighter';
-  ctx.imageSmoothingEnabled = false;
-  ctx.translate(Math.round(x), Math.round(y));
-  if (rot !== 0) ctx.rotate(rot);
-  ctx.drawImage(img, col * 64, 0, 64, 64, Math.round(-size / 2), Math.round(-size / 2), Math.round(size), Math.round(size));
+  ctx.globalAlpha = alpha;
+
+  // 1) Basic Attack: Ngọc Ảnh Trảm (col 6 jade_slash + col 2 jade_ribbon + jade petals)
+  if (sid.startsWith('basic_')) {
+    const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
+    const tx = v.tx ?? v.x + Math.cos(ang) * 180;
+    const ty = v.ty ?? v.y + Math.sin(ang) * 180;
+    const fly = clamp01(prog * 1.45);
+    const cx = v.x + (tx - v.x) * fly;
+    const cy = v.y - 26 + (ty - v.y) * fly;
+
+    drawSheetSprite(ctx, thImg, 80, 6, cx, cy, 94 + prog * 24, ang, true);
+    drawSheetSprite(ctx, thImg, 80, 2, cx - Math.cos(ang) * 26, cy - Math.sin(ang) * 26, 84, ang, true);
+    drawFourPointSparkle(ctx, cx, cy, 7, JADE_BRIGHT);
+    ctx.restore();
+    return;
+  }
+
+  // 2) s1 Shield / Dash: Thiên Hoàn Bích Ngọc (col 4 halo_seal + col 0 jade_lotus_ring)
+  if (
+    sid === 'kiem_dot' ||
+    sid === 'thiet_bo_sam' ||
+    sid === 'long_thuong_bich' ||
+    sid === 'thuan_di_phap_tran' ||
+    sid === 'mac_thuan_gioi' ||
+    sid === 'dap_phong_bo' ||
+    sid === 'phong_quyen_van'
+  ) {
+    if (v.tx !== undefined && v.ty !== undefined && Math.hypot(v.x - v.tx, v.y - v.ty) > 25) {
+      drawSheetSprite(ctx, thImg, 80, 2, (v.x + v.tx) / 2, (v.y + v.ty) / 2 - 22, 118, Math.atan2(v.y - v.ty, v.x - v.tx), true);
+    }
+    drawGroundRuneArray(ctx, v.x, v.y, 88, prog * Math.PI * 2, JADE_HOT, 8, alpha * 0.9);
+    drawSheetSprite(ctx, thImg, 80, 0, v.x, v.y - 6, 128 + prog * 18, 0, true);
+    drawSheetSprite(ctx, thImg, 80, 4, v.x, v.y - 44, 112 + Math.sin(prog * Math.PI) * 22, prog * 0.6, true);
+    ctx.restore();
+    return;
+  }
+
+  // 3) s3 Heal: Ngọc Lộ Liên Hoa (col 0 jade_lotus_ring + col 1 jade_pillars + col 5 lotus_petals)
+  if (
+    sid === 'thanh_tam_kiem' ||
+    sid === 'huyet_chien' ||
+    sid === 'chien_hon' ||
+    sid === 'tu_nguyen_hoan' ||
+    sid === 'tay_mac_hoi_xuan' ||
+    sid === 'cam_lo_tien' ||
+    sid === 'xuan_phong_hoa_vu'
+  ) {
+    drawGroundRuneArray(ctx, v.x, v.y, 96, prog * 2.2, JADE_BRIGHT, 8, alpha * 0.9);
+    drawSheetSprite(ctx, thImg, 80, 1, v.x, v.y - 46, 140, 0, true);
+    drawSheetSprite(ctx, thImg, 80, 0, v.x, v.y - 4, 124, 0, true);
+    drawSheetSprite(ctx, thImg, 80, 5, v.x, v.y - 44 - prog * 36, 118, prog * 0.5, true);
+    ctx.restore();
+    return;
+  }
+
+  // 4) s2 Burst / Pierce: Thanh Long Xuất Uyên (col 3 thanh_long + col 2 jade_ribbon + emerald sky pillar)
+  if (
+    sid === 'thien_loi_kiem' ||
+    sid === 'liet_dia_tram' ||
+    sid === 'pha_quan_dot_kich' ||
+    sid === 'cuu_tieu_thien_loi' ||
+    sid === 'than_long_xuat_thuy' ||
+    sid === 'tam_lien_tien' ||
+    sid === 'long_quyen_phong'
+  ) {
+    const sx = v.tx ?? v.x - 130;
+    const sy = v.ty ?? v.y;
+    const ex = v.x;
+    const ey = v.y;
+    const fly = clamp01(prog * 1.4);
+    const dx = sx + (ex - sx) * fly;
+    const dy = sy - 30 + (ey - sy) * fly - Math.sin(fly * Math.PI) * 34;
+    const facingRight = ex >= sx;
+
+    drawGroundRuneArray(ctx, ex, ey, Math.min(138, v.radius || 115), prog * 4.5, JADE_HOT, 8, alpha);
+    drawSheetSprite(ctx, thImg, 80, 2, (sx + dx) / 2, (sy + dy) / 2 - 12, 132, Math.atan2(ey - sy, ex - sx), true);
+    drawSheetSprite(ctx, thImg, 80, 3, dx, dy, 148 + prog * 24, 0, true, facingRight);
+    if (prog > 0.22) {
+      drawSkyBeam(ctx, ex, ey, 48, 250, JADE_BRIGHT, (prog - 0.22) / 0.78);
+      drawSheetSprite(ctx, thImg, 80, 0, ex, ey - 8, 126, 0, true);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 5) Ultimate s4: Thanh Long Ngọc Ảnh · Cửu Thiên (Dual Dragons + Giant Halo Seal + Jade Pillars + Lotus Bloom!)
+  const rad = Math.min(350, v.radius || 300);
+  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.76, prog * Math.PI * 2.4, JADE_HOT, 10, alpha);
+  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.46, -prog * Math.PI * 3.2, SILVER, 8, alpha);
+  drawSkyBeam(ctx, v.x, v.y, 76, 330, JADE_BRIGHT, prog);
+
+  // Sacred Halo Seal & Rising Jade Pillars
+  drawSheetSprite(ctx, thImg, 80, 4, v.x, v.y - 74, 152 + Math.sin(prog * Math.PI) * 38, prog * 1.1, true);
+  drawSheetSprite(ctx, thImg, 80, 1, v.x - 82, v.y - 44, 138, 0, true);
+  drawSheetSprite(ctx, thImg, 80, 1, v.x + 82, v.y - 44, 138, 0, true);
+  drawSheetSprite(ctx, thImg, 80, 0, v.x, v.y + 4, 162, 0, true);
+
+  // Dual soaring Thanh Long dragons orbiting around Thanh Huyền!
+  for (let d = 0; d < 2; d++) {
+    const a = prog * Math.PI * 3.2 + d * Math.PI;
+    const lx = v.x + Math.cos(a) * rad * (0.34 + 0.34 * prog);
+    const ly = v.y - 42 + Math.sin(a) * rad * 0.24 - prog * 28;
+    drawSheetSprite(ctx, thImg, 80, 3, lx, ly, 156, 0, true, Math.sin(a) < 0);
+  }
+  // Swirling Lotus Petals
+  for (let p = 0; p < 4; p++) {
+    const a = prog * 4 + (p * Math.PI) / 2;
+    drawSheetSprite(ctx, thImg, 80, 5, v.x + Math.cos(a) * rad * 0.56, v.y - 26 + Math.sin(a) * rad * 0.25, 92, a, true);
+  }
   ctx.restore();
-  return true;
 }
 
 function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, yuiVfxImg?: HTMLImageElement) {
@@ -400,15 +552,19 @@ export function renderUniqueSkillVfx(
   ctx: CanvasRenderingContext2D,
   v: ActiveVfx,
   elapsedSec: number,
-  yuiVfxImg?: HTMLImageElement
+  sheets?: SpecialVfxSheets
 ) {
   const dur = getVfxDuration(v);
   if (elapsedSec >= dur) return false;
   const prog = clamp01(elapsedSec / dur);
 
-  // Admin K-ON! Yui exclusive animations across every skill & basic attack!
+  // Special Skins exclusive animations across every skill & basic attack!
   if (v.casterSkinId === 'admin_yui' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
-    renderYuiConcertVfx(ctx, v, prog, yuiVfxImg);
+    renderYuiConcertVfx(ctx, v, prog, sheets?.yui);
+    return true;
+  }
+  if (v.casterSkinId === 'special_thanhhuyen' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
+    renderThanhHuyenVfx(ctx, v, prog, sheets?.thanhHuyen);
     return true;
   }
 

@@ -1,0 +1,41 @@
+{
+  "frameWidth": 80,
+  "frameHeight": 80,
+  "sprites": {
+    "jade_lotus_ring": {
+      "col": 0,
+      "w": 70,
+      "h": 50
+    },
+    "jade_pillars": {
+      "col": 1,
+      "w": 62,
+      "h": 70
+    },
+    "jade_ribbon": {
+      "col": 2,
+      "w": 70,
+      "h": 58
+    },
+    "thanh_long": {
+      "col": 3,
+      "w": 70,
+      "h": 58
+    },
+    "halo_seal": {
+      "col": 4,
+      "w": 51,
+      "h": 70
+    },
+    "lotus_petals": {
+      "col": 5,
+      "w": 70,
+      "h": 42
+    },
+    "jade_slash": {
+      "col": 6,
+      "w": 46,
+      "h": 70
+    }
+  }
+}

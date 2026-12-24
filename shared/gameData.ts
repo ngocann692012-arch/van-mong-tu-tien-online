@@ -699,7 +699,8 @@ export type SkinId =
   | 'female_bachlien'
   | 'female_hoadao'
   | 'female_huyennu'
-  | 'admin_yui';
+  | 'admin_yui'
+  | 'special_thanhhuyen';
 
 export interface SkinDef {
   id: SkinId;
@@ -708,6 +709,8 @@ export interface SkinDef {
   row: number;
   accent: string;
   adminOnly?: boolean;
+  portraitUrl?: string;
+  tagline?: string;
 }
 
 export const SKINS: SkinDef[] = [
@@ -717,14 +720,104 @@ export const SKINS: SkinDef[] = [
   { id: 'female_bachlien', label: 'Nữ · Bạch Liên', gender: 'female', row: 3, accent: '#58e3c4' },
   { id: 'female_hoadao', label: 'Nữ · Hoa Đào', gender: 'female', row: 4, accent: '#f282a8' },
   { id: 'female_huyennu', label: 'Nữ · Tử Hà', gender: 'female', row: 5, accent: '#b876ff' },
-  { id: 'admin_yui', label: 'K-ON! · Yui (Admin)', gender: 'female', row: 6, accent: '#ff78c8', adminOnly: true },
+  {
+    id: 'admin_yui',
+    label: 'K-ON! · Yui (Đặc Biệt)',
+    gender: 'female',
+    row: 6,
+    accent: '#ff78c8',
+    adminOnly: true,
+    portraitUrl: '/assets/sprites/yui_portrait.png?v=3',
+    tagline: 'Hoạt ảnh Guitar Giita · Sóng Âm Equalizer & Hoa Anh Đào',
+  },
+  {
+    id: 'special_thanhhuyen',
+    label: 'Thanh Huyền · Dạ Ngọc',
+    gender: 'male',
+    row: 7,
+    accent: '#61afb1',
+    adminOnly: true,
+    portraitUrl: '/assets/sprites/thanhhuyen_portrait.png?v=3',
+    tagline: 'Thanh Long Ngọc Ảnh · Liên Hoa Bích Ngọc & Thiên Hoàn',
+  },
 ];
 
-export function resolveAllowedSkin(requestedSkinId: unknown, role?: string | null): SkinId {
+export const SPECIAL_SKIN_IDS: SkinId[] = SKINS.filter((s) => s.adminOnly).map((s) => s.id);
+
+export function resolveAllowedSkin(
+  requestedSkinId: unknown,
+  role?: string | null,
+  unlockedSkins?: readonly string[] | null
+): SkinId {
   const found = SKINS.find((s) => s.id === requestedSkinId);
   if (!found) return 'male_thanhvan';
-  if (found.adminOnly && role !== 'admin') return 'male_thanhvan';
+  if (found.adminOnly && role !== 'admin' && !(unlockedSkins && unlockedSkins.includes(found.id))) {
+    return 'male_thanhvan';
+  }
   return found.id;
+}
+
+export type BreakthroughChoice = 'dao_tam' | 'pha_chuong' | 'ma_khi';
+export type BreakthroughFailTier = 'minor_fail' | 'tau_hoa' | 'bao_the';
+
+export function computeBreakthroughChance(params: {
+  baseRate: number;
+  hasHoKiepBuff: boolean;
+  choice?: BreakthroughChoice;
+  qteScore?: number;
+  dangerContext?: boolean;
+}): number {
+  let rate = params.baseRate;
+  if (params.hasHoKiepBuff) rate += 0.2;
+  if (params.choice === 'dao_tam') rate += 0.1;
+  else if (params.choice === 'pha_chuong') rate += 0.18;
+  else if (params.choice === 'ma_khi') rate += 0.22;
+
+  if (typeof params.qteScore === 'number') {
+    const sc = Math.max(0, Math.min(100, params.qteScore));
+    if (sc >= 85) rate += params.dangerContext ? 0.25 : 0.2;
+    else if (sc >= 55) rate += 0.1;
+    else if (sc < 35) rate -= 0.1;
+  }
+  return Math.max(0.15, Math.min(0.96, rate));
+}
+
+export function rollBreakthroughFailureTier(params: {
+  isMajor: boolean;
+  choice?: BreakthroughChoice;
+  qteScore?: number;
+  dangerContext?: boolean;
+}): BreakthroughFailTier {
+  const sc = typeof params.qteScore === 'number' ? params.qteScore : 60;
+  // Mượn Ma Khí or botching QTE badly under pressure drastically spikes Tẩu Hỏa / Bạo Thể risk!
+  let baoTheChance = params.isMajor ? 0.28 : 0.08;
+  let tauHoaChance = params.isMajor ? 0.42 : 0.28;
+
+  if (params.choice === 'ma_khi') {
+    baoTheChance += 0.25;
+    tauHoaChance += 0.35;
+  } else if (params.choice === 'dao_tam') {
+    baoTheChance *= 0.4;
+    tauHoaChance *= 0.55;
+  } else if (params.choice === 'pha_chuong') {
+    baoTheChance *= 0.55;
+    tauHoaChance *= 0.7;
+  }
+
+  if (sc < 35) {
+    baoTheChance += 0.22;
+    tauHoaChance += 0.2;
+  } else if (sc >= 80) {
+    baoTheChance *= 0.5;
+  }
+  if (params.dangerContext) {
+    tauHoaChance += 0.12;
+  }
+
+  const r = Math.random();
+  if (r < baoTheChance) return 'bao_the';
+  if (r < baoTheChance + tauHoaChance) return 'tau_hoa';
+  return 'minor_fail';
 }
 
 export interface RealmDef {

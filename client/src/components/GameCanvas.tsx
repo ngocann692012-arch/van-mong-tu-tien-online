@@ -462,6 +462,22 @@ export const GameCanvas: React.FC<Props> = ({
           const py = v.y;
           ringsRef.current.push({ x: px, y: py, maxRadius: isUlt ? 210 : 95, color: '#ff5eb8', life: 0, maxLife: isUlt ? 0.65 : 0.38 });
           spawnBursts(px, py - 24, isUlt ? 34 : 14, ['#ff5eb8', '#ffb8e6', '#ffe27a', '#ffffff'], isUlt ? 260 : 185, 80);
+        } else if (v.casterSkinId === 'special_thanhhuyen' && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
+          const isUlt =
+            v.kind === 'vankiem' ||
+            v.kind === 'dao_whirl' ||
+            v.kind === 'thuong_barrage' ||
+            v.kind === 'phap_meteor' ||
+            v.kind === 'cung_rain' ||
+            v.kind === 'quat_tornado' ||
+            v.skillId === 'giang_son_nhu_hoa';
+          shakeRef.current = {
+            amp: isUlt ? 11 : 4.5,
+            flashAlpha: isUlt ? 0.16 : 0.04,
+            flashColor: '#a9eedf',
+          };
+          ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isUlt ? 230 : 105, color: '#61afb1', life: 0, maxLife: isUlt ? 0.7 : 0.4 });
+          spawnBursts(v.x, v.y - 26, isUlt ? 34 : 14, ['#a9eedf', '#61afb1', '#d8ccf0', '#ffffff'], isUlt ? 270 : 190, 60);
         } else if (v.kind === 'loiphap') {
           shakeRef.current = { amp: 9, flashAlpha: 0.22, flashColor: '#bfe6ff' };
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 115, color: '#8ce2ff', life: 0, maxLife: 0.42 });
@@ -613,10 +629,11 @@ export const GameCanvas: React.FC<Props> = ({
           mPvp.skyBackdrop,
           ...mPvp.islands.map((i: { file: string }) => i.file),
           ...(mPvp.occluders || []).map((o: { file: string }) => o.file),
-          '/assets/sprites/cultivator_sheet.png?v=2',
+          '/assets/sprites/cultivator_sheet.png?v=3',
           '/assets/sprites/entities_sheet.png',
           '/assets/sprites/vfx_sheet.png',
-          '/assets/sprites/yui_vfx_sheet.png?v=2',
+          '/assets/sprites/yui_vfx_sheet.png?v=3',
+          '/assets/sprites/thanhhuyen_vfx_sheet.png?v=3',
         ];
         await Promise.all(urls.map(loadImage));
       } catch (err) {
@@ -790,19 +807,24 @@ export const GameCanvas: React.FC<Props> = ({
       shk.amp *= Math.pow(0.015, dt);
       shk.flashAlpha = Math.max(0, shk.flashAlpha - dt * 2.2);
 
-      // Flying sword trail particles while Ngự Kiếm + Sakura footsteps for Yui
-      if ((curSelf.flying && Math.random() < 0.55) || (curSelf.skinId === 'admin_yui' && (Math.abs(vx) > 8 || Math.abs(vy) > 8) && Math.random() < 0.38)) {
-        const isYui = curSelf.skinId === 'admin_yui';
+      // Flying sword trail particles while Ngự Kiếm + Special Skin footsteps (Yui sakura / Thanh Huyền jade)
+      const isYuiSelf = curSelf.skinId === 'admin_yui';
+      const isThSelf = curSelf.skinId === 'special_thanhhuyen';
+      if ((curSelf.flying && Math.random() < 0.55) || ((isYuiSelf || isThSelf) && (Math.abs(vx) > 8 || Math.abs(vy) > 8) && Math.random() < 0.38)) {
         burstsRef.current.push({
           x: lp.x + (lp.facing === 'right' ? -14 : 14) + (Math.random() * 14 - 7),
           y: lp.y - 4 + (Math.random() * 8 - 4),
-          vx: -vx * 0.15 + (isYui ? (Math.random() * 24 - 12) : 0),
+          vx: -vx * 0.15 + (isYuiSelf || isThSelf ? (Math.random() * 24 - 12) : 0),
           vy: -vy * 0.15,
-          size: isYui ? 5 : 4,
-          color: isYui ? (Math.random() > 0.35 ? '#ffb8e6' : '#ffe27a') : (Math.random() > 0.4 ? '#8ce2ff' : '#72ffe0'),
+          size: isYuiSelf || isThSelf ? 5 : 4,
+          color: isYuiSelf
+            ? (Math.random() > 0.35 ? '#ffb8e6' : '#ffe27a')
+            : isThSelf
+            ? (Math.random() > 0.35 ? '#a9eedf' : '#c3b6d0')
+            : (Math.random() > 0.4 ? '#8ce2ff' : '#72ffe0'),
           life: 0,
-          maxLife: isYui ? 0.55 : 0.35,
-          gravity: isYui ? 16 : -20,
+          maxLife: isYuiSelf || isThSelf ? 0.55 : 0.35,
+          gravity: isYuiSelf ? 16 : -20,
         });
       }
 
@@ -1065,10 +1087,11 @@ export const GameCanvas: React.FC<Props> = ({
 
       renderables.sort((a, b) => a.y - b.y);
 
-      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=2');
+      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=3');
       const entImg = imgCache.get('/assets/sprites/entities_sheet.png');
       const vfxImg = imgCache.get('/assets/sprites/vfx_sheet.png');
-      const yuiVfxImg = imgCache.get('/assets/sprites/yui_vfx_sheet.png?v=2');
+      const yuiVfxImg = imgCache.get('/assets/sprites/yui_vfx_sheet.png?v=3');
+      const thVfxImg = imgCache.get('/assets/sprites/thanhhuyen_vfx_sheet.png?v=3');
 
       for (const item of renderables) {
         if (item.kind === 'occluder') {
@@ -1236,21 +1259,55 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.restore();
 
             if (p.skinId === 'admin_yui') {
-              // Giita is drawn directly in Yui's pixel sprites for cast/meditate/ngukiem; float subtle sakura glints!
               const petX = p.x + Math.sin(tSec * 2.4 + p.x * 0.02) * 18;
               const petY = visualY - 30 + hoverY + Math.cos(tSec * 3.1) * 8;
               ctx.fillStyle = '#ffb8e6';
               ctx.fillRect(Math.round(petX), Math.round(petY), 4, 3);
               ctx.fillStyle = '#ffe27a';
               ctx.fillRect(Math.round(p.x - 16 - Math.sin(tSec * 2.1) * 8), Math.round(visualY - 18 + hoverY), 3, 3);
+            } else if (p.skinId === 'special_thanhhuyen') {
+              const jadeX = p.x + Math.cos(tSec * 2.6 + p.x * 0.02) * 20;
+              const jadeY = visualY - 34 + hoverY + Math.sin(tSec * 3.2) * 9;
+              ctx.fillStyle = '#a9eedf';
+              ctx.fillRect(Math.round(jadeX), Math.round(jadeY), 4, 4);
+              ctx.fillStyle = '#d8ccf0';
+              ctx.fillRect(Math.round(p.x - 18 + Math.sin(tSec * 2.2) * 7), Math.round(visualY - 22 + hoverY), 3, 4);
             } else {
               drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec, p.weaponLevel || 0);
             }
 
+            if ((p.deviationUntil || 0) > Date.now() && (p.deviationKind === 'tau_hoa' || p.deviationKind === 'bao_the')) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              const pulse = 0.5 + 0.4 * Math.sin(tSec * 12);
+              ctx.strokeStyle = p.deviationKind === 'bao_the' ? `rgba(255, 56, 92, ${pulse})` : `rgba(218, 66, 255, ${pulse})`;
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.ellipse(p.x, visualY + 4, 34, 14, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              for (let fl = 0; fl < 3; fl++) {
+                const fx = p.x + Math.sin(tSec * 7 + fl * 2.1) * 18;
+                const fy = visualY - 10 - ((tSec * 45 + fl * 18) % 44);
+                ctx.fillStyle = fl % 2 === 0 ? '#ff385c' : '#c37dff';
+                ctx.fillRect(Math.round(fx - 3), Math.round(fy), 6, 8);
+              }
+              ctx.restore();
+            }
+
             if (p.shieldUntil > Date.now()) {
               ctx.save();
-              ctx.strokeStyle = p.skinId === 'admin_yui' ? 'rgba(255, 130, 204, 0.9)' : 'rgba(96, 255, 208, 0.85)';
-              ctx.fillStyle = p.skinId === 'admin_yui' ? 'rgba(255, 130, 204, 0.14)' : 'rgba(62, 199, 154, 0.14)';
+              ctx.strokeStyle =
+                p.skinId === 'admin_yui'
+                  ? 'rgba(255, 130, 204, 0.9)'
+                  : p.skinId === 'special_thanhhuyen'
+                  ? 'rgba(169, 238, 223, 0.92)'
+                  : 'rgba(96, 255, 208, 0.85)';
+              ctx.fillStyle =
+                p.skinId === 'admin_yui'
+                  ? 'rgba(255, 130, 204, 0.14)'
+                  : p.skinId === 'special_thanhhuyen'
+                  ? 'rgba(97, 175, 177, 0.16)'
+                  : 'rgba(62, 199, 154, 0.14)';
               ctx.lineWidth = 3;
               ctx.beginPath();
               ctx.arc(p.x, visualY - 38 + hoverY, 44, 0, Math.PI * 2);
@@ -1369,10 +1426,10 @@ export const GameCanvas: React.FC<Props> = ({
       const pNow = performance.now();
       vfxListRef.current = vfxListRef.current.filter((v) => {
         const elapsed = (pNow - v.startedAt) / 1000;
-        const alive = renderUniqueSkillVfx(ctx, v, elapsed, yuiVfxImg);
+        const alive = renderUniqueSkillVfx(ctx, v, elapsed, { yui: yuiVfxImg, thanhHuyen: thVfxImg });
         if (!alive) return false;
         // Layer crisp 128x128 sheet accents for shared classic bursts when applicable
-        if (vfxImg && vfxMeta && v.casterSkinId !== 'admin_yui') {
+        if (vfxImg && vfxMeta && v.casterSkinId !== 'admin_yui' && v.casterSkinId !== 'special_thanhhuyen') {
           const info = vfxMeta.effects?.[v.kind];
           if (info && (v.kind === 'vankiem' || v.kind === 'dotpha')) {
             const fw = vfxMeta.frameWidth || 128;

@@ -37,6 +37,12 @@
       "label": "K-ON! · Yui (Admin)",
       "gender": "female",
       "adminOnly": true
+    },
+    {
+      "id": "special_thanhhuyen",
+      "label": "Thanh Huyền · Dạ Ngọc",
+      "gender": "male",
+      "adminOnly": true
     }
   ],
   "animations": {

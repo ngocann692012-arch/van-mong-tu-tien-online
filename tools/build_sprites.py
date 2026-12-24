@@ -8,6 +8,11 @@ import math
 import os
 from PIL import Image, ImageDraw
 from build_yui_skin import build_yui_portrait, build_yui_vfx_sheet, draw_yui_frame
+from build_thanhhuyen_skin import (
+    build_thanhhuyen_portrait,
+    build_thanhhuyen_vfx_sheet,
+    draw_thanhhuyen_frame,
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, "client", "public", "assets", "sprites")
@@ -113,6 +118,20 @@ SKINS = {
         "band": (245, 202, 82, 255),
         "sash": (255, 146, 204, 255),
         "aura": (255, 146, 204, 220),
+    },
+    "special_thanhhuyen": {
+        "gender": "male",
+        "label": "Thanh Huyền · Dạ Ngọc",
+        "adminOnly": True,
+        "hair": (195, 182, 208, 255),
+        "hair_hi": (244, 246, 252, 255),
+        "robe": (41, 62, 83, 255),
+        "robe_dark": (28, 36, 56, 255),
+        "robe_hi": (97, 175, 177, 255),
+        "inner": (241, 227, 226, 255),
+        "band": (175, 219, 218, 255),
+        "sash": (63, 133, 145, 255),
+        "aura": (132, 236, 222, 225),
     },
 }
 
@@ -491,6 +510,8 @@ def build_cultivator_sheet():
             for f in range(count):
                 if sname == "admin_yui":
                     tile = draw_yui_frame(anim_name, direction, f)
+                elif sname == "special_thanhhuyen":
+                    tile = draw_thanhhuyen_frame(anim_name, direction, f)
                 else:
                     tile = draw_cultivator_frame(anim_name, direction, f, pal)
                 sheet.alpha_composite(tile, dest=((col + f) * W, row * H))
@@ -752,9 +773,11 @@ def main():
     build_cultivator_sheet()
     build_yui_portrait(OUT_DIR)
     build_yui_vfx_sheet(OUT_DIR)
+    build_thanhhuyen_portrait(OUT_DIR)
+    build_thanhhuyen_vfx_sheet(OUT_DIR)
     build_entities_sheet()
     build_vfx_sheet()
-    print("7-skin (incl. 1:1 Traced Admin Yui K-ON! + VFX) built successfully!")
+    print("8-skin (incl. 1:1 Traced Yui + Thanh Huyền · Dạ Ngọc + VFX) built successfully!")
 
 
 if __name__ == "__main__":

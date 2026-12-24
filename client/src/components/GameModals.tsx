@@ -30,14 +30,17 @@ import type {
   PlayerPrivateState,
   PlayerPublicState,
   SectInfo,
+  WorldEntityState,
 } from '../../../shared/protocol';
 import type { ModalId } from './HudOverlay';
+import { BreakthroughTrialModal } from './BreakthroughTrialModal';
 import { sfx } from '../utils/sfx';
 
 interface Props {
   modal: ModalId;
   self: PlayerPrivateState;
   players: PlayerPublicState[];
+  entities: WorldEntityState[];
   inspectedPlayer: PlayerPublicState | null;
   sects: SectInfo[];
   market: MarketListing[];
@@ -64,6 +67,7 @@ export const GameModals: React.FC<Props> = ({
   modal,
   self,
   players,
+  entities,
   inspectedPlayer,
   sects,
   market,
@@ -106,8 +110,10 @@ export const GameModals: React.FC<Props> = ({
   const [giftRealmId, setGiftRealmId] = useState<number>(12);
   const [broadcastText, setBroadcastText] = useState<string>('');
   const [banReason, setBanReason] = useState<string>('Vi phạm quy tắc Sơn Môn');
+  const [inlineBreakthrough, setInlineBreakthrough] = useState(false);
 
   useEffect(() => {
+    setInlineBreakthrough(false);
     if (modal === 'profile') {
       setProfileName(self.name);
       setProfileBio(self.bio || '');
@@ -125,6 +131,7 @@ export const GameModals: React.FC<Props> = ({
     profile: 'HỒ SƠ ĐẠO HỮU · CHỈ SỐ & TUỲ CHỈNH',
     inspect: `HỒ SƠ ĐẠO HỮU: ${inspectedPlayer?.name || 'Đạo Hữu'}`,
     daily: 'ĐIỂM DANH HÀNG NGÀY · PHÚC LỢI 7 NGÀY',
+    breakthrough: '⚡ THỬ THÁCH ĐỘT PHÁ · VẤN ĐẠO TÂM & THIÊN KIẾP',
     tuluyen: 'TU LUYỆN & CẢNH GIỚI',
     congphap: 'TÀNG KINH CÁC · CÔNG PHÁP',
     luyendan: 'LUYỆN ĐAN CÁC · ĐAN LÔ',
@@ -183,23 +190,28 @@ export const GameModals: React.FC<Props> = ({
 
         {/* Body */}
         <div style={{ overflowY: 'auto', flex: 1, paddingRight: 4 }}>
+          {modal === 'breakthrough' && (
+            <BreakthroughTrialModal self={self} entities={entities} onSend={onSend} onClose={onClose} />
+          )}
+
           {modal === 'profile' && (() => {
             const wDef = WEAPON_MAP[self.weaponId || 'kiem'] || WEAPONS[0];
             const tDef = TITLE_MAP[self.titleId || 'tan_tu'] || TITLES[0];
+            const skinDef = SKINS.find((s) => s.id === self.skinId) || SKINS[0];
             const skinRow = Math.max(0, SKINS.findIndex((s) => s.id === self.skinId));
             const activePet = PETS.find((p) => p.id === self.petId);
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {/* Character Header Card */}
                 <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <div style={{ width: 72, height: 72, background: '#172038', border: `2px solid ${self.skinId === 'admin_yui' ? '#ff78c8' : '#f5c451'}`, overflow: 'hidden', flexShrink: 0 }}>
-                    {self.skinId === 'admin_yui' ? (
-                      <img src="/assets/sprites/yui_portrait.png?v=2" alt="Yui" style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
+                  <div style={{ width: 72, height: 72, background: '#172038', border: `2px solid ${skinDef.portraitUrl ? skinDef.accent : '#f5c451'}`, overflow: 'hidden', flexShrink: 0 }}>
+                    {skinDef.portraitUrl ? (
+                      <img src={skinDef.portraitUrl} alt={skinDef.label} style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
                     ) : (
                       <div
                         style={{
                           width: 56, height: 56, transform: 'scale(1.4)', transformOrigin: 'top center', marginLeft: 8,
-                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)', backgroundRepeat: 'no-repeat',
+                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)', backgroundRepeat: 'no-repeat',
                           backgroundPosition: `0px -${skinRow * 56}px`, imageRendering: 'pixelated',
                         }}
                       />
@@ -335,19 +347,20 @@ export const GameModals: React.FC<Props> = ({
               const pRealm = REALMS[Math.min(REALMS.length - 1, inspectedPlayer.realmId)];
               const pWeapon = WEAPON_MAP[inspectedPlayer.weaponId || 'kiem'] || WEAPONS[0];
               const pTitle = TITLE_MAP[inspectedPlayer.titleId || 'tan_tu'] || TITLES[0];
+              const pSkinDef = SKINS.find((s) => s.id === inspectedPlayer.skinId) || SKINS[0];
               const pSkinRow = Math.max(0, SKINS.findIndex((s) => s.id === inspectedPlayer.skinId));
               const matchingSect = sects.find((s) => s.name === inspectedPlayer.sectName);
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'center' }}>
-                    <div style={{ width: 68, height: 68, background: '#172038', border: `2px solid ${inspectedPlayer.skinId === 'admin_yui' ? '#ff78c8' : inspectedPlayer.role === 'admin' ? '#ff5c7a' : '#3ec79a'}`, overflow: 'hidden', flexShrink: 0 }}>
-                      {inspectedPlayer.skinId === 'admin_yui' ? (
-                        <img src="/assets/sprites/yui_portrait.png?v=2" alt="Yui" style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
+                    <div style={{ width: 68, height: 68, background: '#172038', border: `2px solid ${pSkinDef.portraitUrl ? pSkinDef.accent : inspectedPlayer.role === 'admin' ? '#ff5c7a' : '#3ec79a'}`, overflow: 'hidden', flexShrink: 0 }}>
+                      {pSkinDef.portraitUrl ? (
+                        <img src={pSkinDef.portraitUrl} alt={pSkinDef.label} style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />
                       ) : (
                         <div
                           style={{
                             width: 56, height: 56, transform: 'scale(1.35)', transformOrigin: 'top center', marginLeft: 6,
-                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)', backgroundRepeat: 'no-repeat',
+                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)', backgroundRepeat: 'no-repeat',
                             backgroundPosition: `0px -${pSkinRow * 56}px`, imageRendering: 'pixelated',
                           }}
                         />
@@ -590,15 +603,15 @@ export const GameModals: React.FC<Props> = ({
                   </button>
                   <button
                     className={`px-btn px-btn-gold ${tuViPct >= 100 ? 'anim-gold-ready' : ''}`}
-                    disabled={tuViPct < 100 || self.realmId >= REALMS.length - 1}
+                    disabled={(tuViPct < 100 && self.role !== 'admin') || self.realmId >= REALMS.length - 1}
                     onClick={() => {
-                      sfx.breakthrough();
-                      onSend({ type: 'breakthrough' });
+                      sfx.click();
+                      setInlineBreakthrough(true);
                     }}
                   >
                     {self.realmId >= REALMS.length - 1
                       ? 'Đạt Đỉnh Hóa Thần'
-                      : `Độ Kiếp → ${nextRealm.name} (${Math.min(95, Math.round((realm.breakthroughRate + ((self.tribulationBuffUntil || 0) > Date.now() ? 0.2 : 0)) * 100))}%)`}
+                      : `⚡ Mở Thử Thách Độ Kiếp → ${nextRealm.name}`}
                   </button>
                   <button
                     className="px-btn"
@@ -611,6 +624,11 @@ export const GameModals: React.FC<Props> = ({
                     Tới Bát Quái Trận (x1.8)
                   </button>
                 </div>
+                {inlineBreakthrough && (
+                  <div style={{ marginTop: 12 }}>
+                    <BreakthroughTrialModal self={self} entities={entities} onSend={onSend} onClose={onClose} />
+                  </div>
+                )}
               </div>
 
               {/* Weapon Tempering / Cường Hóa Vũ Khí */}
@@ -698,10 +716,11 @@ export const GameModals: React.FC<Props> = ({
 
               <div className="px-box px-box-indigo" style={{ padding: 12 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}>
-                  Đổi Ngoại Hình / Skin (Nam & Nữ{self.role === 'admin' ? ' · 🎸 Có Skin Đặc Biệt Admin' : ''})
+                  Đổi Ngoại Hình / Skin (Nam &amp; Nữ
+                  {self.role === 'admin' || (self.unlockedSkins || []).length > 0 ? ' · ✨ Có Skin Đặc Biệt' : ''})
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                  {SKINS.filter((sk) => !sk.adminOnly || self.role === 'admin').map((sk) => {
+                  {SKINS.filter((sk) => !sk.adminOnly || self.role === 'admin' || (self.unlockedSkins || []).includes(sk.id)).map((sk) => {
                     const active = self.skinId === sk.id;
                     const isSpecial = Boolean(sk.adminOnly);
                     return (
@@ -717,34 +736,42 @@ export const GameModals: React.FC<Props> = ({
                           padding: '6px 4px',
                           gap: 3,
                           borderColor: active ? '#f5c451' : sk.accent,
-                          background: isSpecial && !active ? 'linear-gradient(180deg, rgba(84,26,58,0.85), rgba(34,18,46,0.9))' : undefined,
+                          background:
+                            isSpecial && !active
+                              ? sk.id === 'special_thanhhuyen'
+                                ? 'linear-gradient(180deg, rgba(24,58,68,0.88), rgba(18,24,44,0.92))'
+                                : 'linear-gradient(180deg, rgba(84,26,58,0.85), rgba(34,18,46,0.9))'
+                              : undefined,
                           gridColumn: isSpecial ? 'span 3' : undefined,
                         }}
                       >
                         {isSpecial ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px 8px' }}>
-                            <img
-                              src="/assets/sprites/yui_portrait.png?v=2"
-                              alt={sk.label}
-                              style={{ width: 48, height: 48, imageRendering: 'pixelated', border: '2px solid #ff9ec4' }}
-                            />
+                            {sk.portraitUrl && (
+                              <img
+                                src={sk.portraitUrl}
+                                alt={sk.label}
+                                style={{ width: 48, height: 48, imageRendering: 'pixelated', border: `2px solid ${sk.accent}` }}
+                              />
+                            )}
                             <div
                               style={{
                                 width: 56,
                                 height: 56,
                                 transform: 'scale(0.95)',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',
                               }}
                             />
                             <div style={{ textAlign: 'left' }}>
-                              <div style={{ fontSize: 12, fontWeight: 700, color: active ? '#1a1204' : '#ff9ec4' }}>
-                                🎸 {sk.label}
+                              <div style={{ fontSize: 12, fontWeight: 700, color: active ? '#1a1204' : sk.accent }}>
+                                {sk.id === 'special_thanhhuyen' ? '🐉 ' : '🎸 '}
+                                {sk.label}
                               </div>
                               <div style={{ fontSize: 10, opacity: 0.9 }}>
-                                Độc quyền Admin · Hoạt ảnh Guitar &amp; Sóng Âm Hoa Anh Đào
+                                {sk.tagline || 'Ngoại hình đặc biệt · Hoạt ảnh chiêu thức riêng'}
                               </div>
                             </div>
                           </div>
@@ -756,7 +783,7 @@ export const GameModals: React.FC<Props> = ({
                                 height: 56,
                                 transform: 'scale(0.85)',
                                 margin: '-4px 0',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=2)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',
@@ -1373,6 +1400,41 @@ export const GameModals: React.FC<Props> = ({
                       Đặt Cảnh Giới
                     </button>
                   </div>
+
+                  {/* Admin Special Skin Grant / Revoke Controls */}
+                  {targetAcc && (
+                    <div style={{ borderTop: '1px solid #283354', paddingTop: 8, marginTop: 4 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#ff9ec4', marginBottom: 6 }}>
+                        🎭 Ban / Thu Hồi Skin Đặc Biệt cho {targetAcc.name}:
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {SKINS.filter((s) => s.adminOnly).map((sk) => {
+                          const hasSkin = targetAcc.role === 'admin' || (targetAcc.unlockedSkins || []).includes(sk.id);
+                          return (
+                            <button
+                              key={sk.id}
+                              className={`px-btn ${hasSkin ? 'px-btn-crimson' : 'px-btn-jade'}`}
+                              style={{ fontSize: 11, padding: '4px 8px', borderColor: sk.accent }}
+                              onClick={() => {
+                                sfx.pickup();
+                                onSend({
+                                  type: 'admin_grant_skin',
+                                  targetAccountId: targetAcc.id,
+                                  skinId: sk.id,
+                                  grant: !hasSkin,
+                                  equipNow: true,
+                                });
+                              }}
+                            >
+                              {hasSkin
+                                ? `✕ Thu Hồi ${sk.label}`
+                                : `✨ Ban ${sk.label}`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Teleport & Moderation Controls */}
                   {targetAcc && (
