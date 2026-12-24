@@ -1369,7 +1369,7 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.fillStyle = '#d8ccf0';
               ctx.fillRect(Math.round(p.x - 18 + Math.sin(tSec * 2.2) * 7), Math.round(visualY - 22 + hoverY), 3, 4);
             }
-            if ((p.skinId !== 'admin_yui' && p.skinId !== 'special_thanhhuyen') || p.weaponId === 'guitar' || p.weaponId === 'ngoclong') {
+            if (p.skinId !== 'admin_yui' && (p.skinId !== 'special_thanhhuyen' || p.weaponId === 'ngoclong')) {
               drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec, p.weaponLevel || 0);
             }
 
