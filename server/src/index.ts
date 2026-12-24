@@ -20,8 +20,11 @@ function saveSession(token: string, accountId: string) {
 
 function getSessionAccountId(token: string): string | null {
   if (!token) return null;
-  const row = db.prepare('SELECT account_id FROM sessions WHERE token = ?').get(token) as { account_id: string } | undefined;
-  return row ? row.account_id : null;
+  const row = db
+    .prepare('SELECT s.account_id, a.banned FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ?')
+    .get(token) as { account_id: string; banned?: number } | undefined;
+  if (!row || row.banned) return null;
+  return row.account_id;
 }
 
 app.get('/api/health', (_req, res) => {
@@ -98,6 +101,10 @@ app.post('/api/auth/login', (req, res) => {
   const row = db.prepare('SELECT * FROM accounts WHERE username = ?').get(uname) as any;
   if (!row || !verifyPassword(pwd, row.password_hash)) {
     res.status(401).json({ error: 'Sai tài khoản hoặc mật khẩu!' });
+    return;
+  }
+  if (row.banned) {
+    res.status(403).json({ error: `Tài khoản đã bị Admin phong ấn: ${row.ban_reason || 'Vi phạm quy tắc'}` });
     return;
   }
 

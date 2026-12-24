@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PVP_ZONES, QUESTS, REALMS, SKINS, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
+import { PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
 import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState } from '../../../shared/protocol';
 import { PixelIcon } from './PixelIcons';
 import { VirtualJoystick } from './VirtualJoystick';
+import { isFullscreenActive, toggleAppFullscreen } from '../utils/fullscreen';
 import { sfx } from '../utils/sfx';
 
 export type ModalId =
+  | 'profile'
+  | 'inspect'
+  | 'daily'
   | 'tuluyen'
   | 'congphap'
   | 'luyendan'
@@ -79,6 +83,7 @@ export const HudOverlay: React.FC<Props> = ({
   const [chatInput, setChatInput] = useState('');
   const [unread, setUnread] = useState(0);
   const [nowTick, setNowTick] = useState(Date.now());
+  const [isFs, setIsFs] = useState(isFullscreenActive);
   const [vp, setVp] = useState({
     w: typeof window !== 'undefined' ? window.innerWidth : 1280,
     h: typeof window !== 'undefined' ? window.innerHeight : 800,
@@ -90,9 +95,12 @@ export const HudOverlay: React.FC<Props> = ({
 
   useEffect(() => {
     const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    const onFs = () => setIsFs(isFullscreenActive());
     window.addEventListener('resize', onResize);
+    document.addEventListener('fullscreenchange', onFs);
     return () => {
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('fullscreenchange', onFs);
       if (holdAttackRef.current) window.clearInterval(holdAttackRef.current);
     };
   }, []);
@@ -180,13 +188,13 @@ export const HudOverlay: React.FC<Props> = ({
           alignItems: 'center',
         }}
       >
-        {/* Pixel Portrait */}
+        {/* Pixel Portrait -> Opens Profile & Stats */}
         <div
           onClick={() => {
             sfx.click();
-            onOpenModal('tuluyen');
+            onOpenModal('profile');
           }}
-          title="Xem cảnh giới & chỉ số"
+          title="Xem Hồ Sơ, Chỉ Số & Tuỳ Chỉnh Tên"
           style={{
             position: 'relative',
             width: isCompactPortrait ? 40 : isMobile ? 48 : 68,
@@ -233,6 +241,11 @@ export const HudOverlay: React.FC<Props> = ({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: isMobile ? 3 : 6, flexWrap: 'nowrap' }}>
             <span
+              onClick={() => {
+                sfx.click();
+                onOpenModal('profile');
+              }}
+              title="Bấm để xem Hồ Sơ & Đổi Tên"
               style={{
                 fontSize: isCompactPortrait ? 12 : isMobile ? 13 : 16,
                 fontWeight: 700,
@@ -240,6 +253,7 @@ export const HudOverlay: React.FC<Props> = ({
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
+                cursor: 'pointer',
               }}
             >
               {self.name}
@@ -316,9 +330,9 @@ export const HudOverlay: React.FC<Props> = ({
           className="px-box"
           style={{
             position: 'absolute',
-            top: isCompactPortrait ? 124 : isShortLandscape ? 136 : 96,
+            top: isCompactPortrait ? 124 : isShortLandscape ? 134 : 96,
             left: isMobile ? 8 : 12,
-            padding: isMobile ? '4px 6px' : '5px 8px',
+            padding: isShortLandscape ? '3px 6px' : isMobile ? '4px 6px' : '5px 8px',
             borderColor: '#ff5c7a',
             background: 'rgba(38, 10, 24, 0.92)',
             display: 'flex',
@@ -379,20 +393,20 @@ export const HudOverlay: React.FC<Props> = ({
         style={{
           position: 'absolute',
           top: isCompactPortrait ? 78 : isShortLandscape ? 8 : isMobile ? 76 : 12,
-          left: '50%',
+          left: isShortLandscape ? '48%' : '50%',
           transform: 'translateX(-50%)',
-          padding: isMobile ? '4px 10px' : '8px 20px',
+          padding: isShortLandscape ? '3px 8px' : isMobile ? '4px 10px' : '8px 20px',
           textAlign: 'center',
           pointerEvents: 'auto',
           cursor: 'pointer',
-          minWidth: isCompactPortrait ? 185 : isShortLandscape ? 195 : 255,
-          maxWidth: isShortLandscape ? 'calc(100vw - 520px)' : '90vw',
+          minWidth: isCompactPortrait ? 185 : isShortLandscape ? 160 : 255,
+          maxWidth: isShortLandscape ? 'calc(100vw - 560px)' : '90vw',
         }}
       >
-        <div style={{ fontSize: isMobile ? 11 : 14, fontWeight: 700, color: '#f5c451', letterSpacing: 0.4, whiteSpace: 'nowrap' }}>
+        <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 14, fontWeight: 700, color: '#f5c451', letterSpacing: 0.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {currentZone.name} · {currentZone.subtitle.split('·')[0].trim()}
         </div>
-        <div style={{ fontSize: isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap' }}>
+        <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           NV: {activeQuest.title} ({self.questProgress}/{activeQuest.targetCount}) {questDone ? '✓ Nhận!' : ''}
         </div>
       </div>
@@ -427,8 +441,40 @@ export const HudOverlay: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* 3 Compact Action Pills + BXH */}
-          <div style={{ display: 'flex', gap: isCompactPortrait ? 2 : isMobile ? 3 : 6 }}>
+          {/* Action Pills: Hồ Sơ, Điểm Danh, BXH, Đan x2, Tụ Linh, Cài đặt */}
+          <div style={{ display: 'flex', gap: isCompactPortrait ? 2 : isMobile ? 3 : 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button
+              className={`px-btn ${activeModal === 'profile' ? 'px-btn-gold' : ''}`}
+              style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 9px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#7ab8ff', color: '#a8d4ff', whiteSpace: 'nowrap' }}
+              onClick={() => {
+                sfx.click();
+                onOpenModal(activeModal === 'profile' ? null : 'profile');
+              }}
+              title="Hồ Sơ Cá Nhân, Chỉ Số & Tuỳ Chỉnh Tên"
+            >
+              Hồ Sơ
+            </button>
+            <button
+              className={`px-btn ${activeModal === 'daily' ? 'px-btn-gold' : ''}`}
+              style={{
+                position: 'relative',
+                padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 9px',
+                fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12,
+                borderColor: '#58e396',
+                color: '#96ffe0',
+                whiteSpace: 'nowrap',
+              }}
+              onClick={() => {
+                sfx.click();
+                onOpenModal(activeModal === 'daily' ? null : 'daily');
+              }}
+              title="Điểm Danh Nhận Quà Mỗi Ngày"
+            >
+              Phúc Lợi
+              {self.lastCheckinDay !== new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10) && (
+                <span style={{ position: 'absolute', top: -3, right: -3, width: 7, height: 7, background: '#ff5268', border: '1px solid #fff' }} />
+              )}
+            </button>
             <button
               className={`px-btn ${activeModal === 'leaderboard' ? 'px-btn-gold' : ''}`}
               style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 9px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#f5c451', color: '#ffe28a', whiteSpace: 'nowrap' }}
@@ -550,11 +596,11 @@ export const HudOverlay: React.FC<Props> = ({
         style={{
           position: 'absolute',
           left: isMobile ? 8 : 12,
-          top: isShortLandscape ? 88 : isMobile ? '42%' : '50%',
+          top: isShortLandscape ? 94 : isMobile ? '42%' : '50%',
           transform: isShortLandscape ? 'none' : 'translateY(-50%)',
           display: 'flex',
           flexDirection: isShortLandscape ? 'row' : 'column',
-          gap: isMobile ? 5 : 10,
+          gap: isShortLandscape ? 4 : isMobile ? 5 : 10,
           pointerEvents: 'auto',
         }}
       >
@@ -567,15 +613,15 @@ export const HudOverlay: React.FC<Props> = ({
               onOpenModal(activeModal === m.id ? null : m.id);
             }}
             style={{
-              width: isShortLandscape ? 48 : 76,
-              height: isShortLandscape ? 44 : 68,
+              width: isShortLandscape ? 43 : 76,
+              height: isShortLandscape ? 36 : 68,
               flexDirection: 'column',
-              padding: 4,
-              gap: 2,
+              padding: isShortLandscape ? '2px 3px' : 4,
+              gap: 1,
             }}
           >
-            <PixelIcon name={m.icon} size={isMobile ? 16 : 24} />
-            <span style={{ fontSize: isShortLandscape ? 9 : 12 }}>{m.label}</span>
+            <PixelIcon name={m.icon} size={isShortLandscape ? 13 : isMobile ? 16 : 24} />
+            <span style={{ fontSize: isShortLandscape ? 8 : 12 }}>{m.label}</span>
           </button>
         ))}
       </div>
@@ -585,11 +631,11 @@ export const HudOverlay: React.FC<Props> = ({
         style={{
           position: 'absolute',
           right: isMobile ? 8 : 12,
-          top: isShortLandscape ? 78 : isMobile ? '40%' : '44%',
+          top: isShortLandscape ? 64 : isMobile ? '40%' : '44%',
           transform: isShortLandscape ? 'none' : 'translateY(-50%)',
           display: 'flex',
           flexDirection: isShortLandscape ? 'row' : 'column',
-          gap: isMobile ? 5 : 10,
+          gap: isShortLandscape ? 4 : isMobile ? 5 : 10,
           pointerEvents: 'auto',
         }}
       >
@@ -602,15 +648,15 @@ export const HudOverlay: React.FC<Props> = ({
               onOpenModal(activeModal === m.id ? null : m.id);
             }}
             style={{
-              width: isShortLandscape ? 48 : 76,
-              height: isShortLandscape ? 44 : 68,
+              width: isShortLandscape ? 44 : 76,
+              height: isShortLandscape ? 36 : 68,
               flexDirection: 'column',
-              padding: 4,
-              gap: 2,
+              padding: isShortLandscape ? '2px 3px' : 4,
+              gap: 1,
             }}
           >
-            <PixelIcon name={m.icon} size={isMobile ? 16 : 24} />
-            <span style={{ fontSize: isShortLandscape ? 9 : 12 }}>{m.label}</span>
+            <PixelIcon name={m.icon} size={isShortLandscape ? 13 : isMobile ? 16 : 24} />
+            <span style={{ fontSize: isShortLandscape ? 8 : 12 }}>{m.label}</span>
           </button>
         ))}
       </div>
@@ -680,6 +726,22 @@ export const HudOverlay: React.FC<Props> = ({
         >
           <PixelIcon name={sfxEnabled ? 'sound_on' : 'sound_off'} size={isMobile ? 13 : 16} />
         </button>
+        <button
+          className="px-btn"
+          style={{
+            padding: isMobile ? '5px 7px' : '8px 10px',
+            borderColor: isFs ? '#f5c451' : '#5d6b8f',
+            fontSize: isMobile ? 11 : 13,
+            lineHeight: 1,
+          }}
+          onClick={() => {
+            sfx.click();
+            void toggleAppFullscreen().then((active) => setIsFs(active));
+          }}
+          title={isFs ? 'Thoát Toàn Màn Hình' : 'Mở Toàn Màn Hình'}
+        >
+          {isFs ? '🗗' : '⛶'}
+        </button>
       </div>
 
       {/* BOTTOM-CENTER CHAT (DEAD-CENTERED VIA LEFT/RIGHT MARGIN AUTO — NEVER SHIFTS!) */}
@@ -700,7 +762,7 @@ export const HudOverlay: React.FC<Props> = ({
             width: isCompactPortrait
               ? 'calc(100vw - 16px)'
               : isShortLandscape
-                ? 'min(360px, calc(100vw - 410px))'
+                ? 'min(320px, calc(100vw - 440px))'
                 : 'min(480px, calc(100vw - 520px))',
             maxWidth: 480,
             padding: isMobile ? '6px 10px' : '8px 12px',
@@ -810,7 +872,25 @@ export const HudOverlay: React.FC<Props> = ({
             ))}
           </div>
 
-          <form onSubmit={submitChat} style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+          {/* Quick Emote Chips (Pops pixel bubble over player head!) */}
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 }}>
+            {QUICK_EMOTES.map((em) => (
+              <button
+                key={em}
+                type="button"
+                className="px-btn"
+                style={{ padding: '2px 6px', fontSize: 10, borderColor: '#3a4a78', color: '#ffe28a' }}
+                onClick={() => {
+                  sfx.click();
+                  onSendChat(chatTab === 'system' ? 'world' : chatTab, em);
+                }}
+              >
+                {em}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={submitChat} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
             <input
               type="text"
               value={chatInput}
@@ -837,17 +917,17 @@ export const HudOverlay: React.FC<Props> = ({
 
       {/* BOTTOM-RIGHT ERGONOMIC THUMB-ARC SKILL CLUSTER (Mobile Spam-Friendly!) */}
       {(() => {
-        const atkSize = isMobile ? 74 : 88;
-        const skSize = isMobile ? 52 : 62;
-        const radius = isMobile ? 96 : 114;
+        const atkSize = isShortLandscape ? 60 : isMobile ? 74 : 88;
+        const skSize = isShortLandscape ? 44 : isMobile ? 52 : 62;
+        const radius = isShortLandscape ? 76 : isMobile ? 96 : 114;
         const arcLayout: { slot: SkillSlotId; icon: string; angleDeg: number }[] = [
           { slot: 's2', icon: self.weaponId === 'hoa' ? 'brush' : 'loiphap', angleDeg: 174 },
           { slot: 's4', icon: self.weaponId === 'hoa' ? 'brush' : 'vankiem', angleDeg: 145 },
           { slot: 's1', icon: 'hothe', angleDeg: 116 },
           { slot: 's3', icon: 'danhoi', angleDeg: 86 },
         ];
-        const clusterW = radius + skSize + 36;
-        const clusterH = Math.round(atkSize / 2 + radius + skSize / 2 + (self.weaponId === 'hoa' ? 68 : 34));
+        const clusterW = radius + skSize + (isShortLandscape ? 28 : 36);
+        const clusterH = Math.round(atkSize / 2 + radius + skSize / 2 + (self.weaponId === 'hoa' ? (isShortLandscape ? 54 : 68) : isShortLandscape ? 28 : 34));
         const inkPalette = ['#141824', '#ff4d6d', '#ffe28a', '#4de8c2', '#c37dff'];
 
         return (
@@ -916,10 +996,10 @@ export const HudOverlay: React.FC<Props> = ({
             <div
               style={{
                 position: 'absolute',
-                top: self.weaponId === 'hoa' ? 34 : 0,
+                top: self.weaponId === 'hoa' ? (isShortLandscape ? 26 : 34) : 0,
                 right: 0,
                 display: 'flex',
-                gap: 6,
+                gap: isShortLandscape ? 4 : 6,
                 pointerEvents: 'auto',
               }}
             >
@@ -930,7 +1010,7 @@ export const HudOverlay: React.FC<Props> = ({
                   onToggleAuto();
                 }}
                 title="Tự Động Tu Luyện & Đánh Quái (C)"
-                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 10 : 11 }}
+                style={{ padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11 }}
               >
                 {self.autoCultivate ? 'TỰ TU: BẬT' : 'TỰ TU: TẮT'}
               </button>
@@ -942,9 +1022,9 @@ export const HudOverlay: React.FC<Props> = ({
                   onToggleFly();
                 }}
                 title="Ngự Kiếm Phi Hành (Space)"
-                style={{ padding: isMobile ? '3px 8px' : '4px 10px', fontSize: isMobile ? 10 : 11, gap: 4 }}
+                style={{ padding: isShortLandscape ? '2px 6px' : isMobile ? '3px 8px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, gap: 4 }}
               >
-                <PixelIcon name="ngukiem" size={14} />
+                <PixelIcon name="ngukiem" size={isShortLandscape ? 11 : 14} />
                 <span>{self.flying ? 'ĐANG BAY' : 'NGỰ KIẾM'}</span>
               </button>
             </div>

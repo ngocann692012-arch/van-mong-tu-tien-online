@@ -1,19 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ALCHEMY_RECIPES,
+  DAILY_REWARDS,
   GONGFA_LIST,
   ITEMS,
   PETS,
+  PVP_SPAWN,
   PVP_ZONES,
   QUESTS,
   REALMS,
+  SECT_RETURN_SPAWN,
   SKINS,
+  TITLES,
+  TITLE_MAP,
   WEAPONS,
   WEAPON_MAP,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   ZONES,
   getZoneAtPoint,
+  isTitleUnlocked,
 } from '../../../shared/gameData';
 import { PixelIcon } from './PixelIcons';
 import type {
@@ -32,6 +38,7 @@ interface Props {
   modal: ModalId;
   self: PlayerPrivateState;
   players: PlayerPublicState[];
+  inspectedPlayer: PlayerPublicState | null;
   sects: SectInfo[];
   market: MarketListing[];
   leaderboard: LeaderboardEntry[];
@@ -49,6 +56,7 @@ interface Props {
   onLogout: () => void;
   onClose: () => void;
   onSend: (msg: ClientMessage) => void;
+  onInspectPlayer: (id: string) => void;
   onNavigateToZone: (zoneId: string) => void;
 }
 
@@ -56,6 +64,7 @@ export const GameModals: React.FC<Props> = ({
   modal,
   self,
   players,
+  inspectedPlayer,
   sects,
   market,
   leaderboard,
@@ -73,6 +82,7 @@ export const GameModals: React.FC<Props> = ({
   onLogout,
   onClose,
   onSend,
+  onInspectPlayer,
   onNavigateToZone,
 }) => {
   const [bagTab, setBagTab] = useState<'bag' | 'market'>('bag');
@@ -80,6 +90,11 @@ export const GameModals: React.FC<Props> = ({
   const [sellItem, setSellItem] = useState<string>('linh_thao');
   const [sellQty, setSellQty] = useState<number>(5);
   const [sellPrice, setSellPrice] = useState<number>(20);
+
+  // Profile & inspect states
+  const [profileName, setProfileName] = useState(self.name);
+  const [profileBio, setProfileBio] = useState(self.bio || '');
+  const [inspectGiftStones, setInspectGiftStones] = useState(100);
 
   // Admin panel states
   const [giftTargetId, setGiftTargetId] = useState<string>('');
@@ -90,6 +105,14 @@ export const GameModals: React.FC<Props> = ({
   const [giftTuVi, setGiftTuVi] = useState<number>(1000);
   const [giftRealmId, setGiftRealmId] = useState<number>(12);
   const [broadcastText, setBroadcastText] = useState<string>('');
+  const [banReason, setBanReason] = useState<string>('Vi phạm quy tắc Sơn Môn');
+
+  useEffect(() => {
+    if (modal === 'profile') {
+      setProfileName(self.name);
+      setProfileBio(self.bio || '');
+    }
+  }, [modal, self.name, self.bio]);
 
   if (!modal) return null;
 
@@ -99,6 +122,9 @@ export const GameModals: React.FC<Props> = ({
   const tuViPct = Math.min(100, Math.round((self.tuVi / Math.max(1, self.maxTuVi)) * 100));
 
   const titleMap: Record<Exclude<ModalId, null>, string> = {
+    profile: 'HỒ SƠ ĐẠO HỮU · CHỈ SỐ & TUỲ CHỈNH',
+    inspect: `HỒ SƠ ĐẠO HỮU: ${inspectedPlayer?.name || 'Đạo Hữu'}`,
+    daily: 'ĐIỂM DANH HÀNG NGÀY · PHÚC LỢI 7 NGÀY',
     tuluyen: 'TU LUYỆN & CẢNH GIỚI',
     congphap: 'TÀNG KINH CÁC · CÔNG PHÁP',
     luyendan: 'LUYỆN ĐAN CÁC · ĐAN LÔ',
@@ -157,6 +183,319 @@ export const GameModals: React.FC<Props> = ({
 
         {/* Body */}
         <div style={{ overflowY: 'auto', flex: 1, paddingRight: 4 }}>
+          {modal === 'profile' && (() => {
+            const wDef = WEAPON_MAP[self.weaponId || 'kiem'] || WEAPONS[0];
+            const tDef = TITLE_MAP[self.titleId || 'tan_tu'] || TITLES[0];
+            const skinRow = Math.max(0, SKINS.findIndex((s) => s.id === self.skinId));
+            const activePet = PETS.find((p) => p.id === self.petId);
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {/* Character Header Card */}
+                <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div style={{ width: 72, height: 72, background: '#172038', border: '2px solid #f5c451', overflow: 'hidden', flexShrink: 0 }}>
+                    <div
+                      style={{
+                        width: 56, height: 56, transform: 'scale(1.4)', transformOrigin: 'top center', marginLeft: 8,
+                        backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)', backgroundRepeat: 'no-repeat',
+                        backgroundPosition: `0px -${skinRow * 56}px`, imageRendering: 'pixelated',
+                      }}
+                    />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 190 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>{self.name}</span>
+                      <span className="px-tag" style={{ color: tDef.color, borderColor: tDef.color }}>{tDef.name}</span>
+                      <span className="px-tag" style={{ color: realm.badgeColor, borderColor: realm.badgeColor }}>{realm.name}</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#9aa8c7', marginTop: 3 }}>
+                      Môn Phái: <strong style={{ color: wDef.accent }}>{wDef.sectName}</strong> · Vũ Khí: <strong style={{ color: '#ffbe55' }}>{wDef.name}{self.weaponLevel > 0 ? ` +${self.weaponLevel}` : ''}</strong> · Tông Môn: <strong style={{ color: '#58e396' }}>{self.sectName || 'Tán Tu'}</strong>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#ffe28a', fontStyle: 'italic', marginTop: 4 }}>"{self.bio}"</div>
+                  </div>
+                </div>
+
+                {/* Detailed Combat & Cultivation Stats */}
+                <div className="px-box px-box-indigo" style={{ padding: 12 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}>⚔ Bảng Chỉ Số Chi Tiết</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 8, fontSize: 12 }}>
+                    <div style={{ background: '#0b1020', border: '1px solid #283558', padding: '6px 8px' }}>
+                      <div style={{ color: '#9aa8c7' }}>Lực Chiến</div>
+                      <div style={{ color: '#f5c451', fontWeight: 700, fontSize: 15 }}>{self.combatPower.toLocaleString('en-US')}</div>
+                    </div>
+                    <div style={{ background: '#0b1020', border: '1px solid #283558', padding: '6px 8px' }}>
+                      <div style={{ color: '#9aa8c7' }}>Khí Huyết (HP)</div>
+                      <div style={{ color: '#ff6b7a', fontWeight: 700, fontSize: 14 }}>{self.hp.toLocaleString('en-US')} / {self.maxHp.toLocaleString('en-US')}</div>
+                    </div>
+                    <div style={{ background: '#0b1020', border: '1px solid #283558', padding: '6px 8px' }}>
+                      <div style={{ color: '#9aa8c7' }}>Linh Lực (MP)</div>
+                      <div style={{ color: '#62c4ff', fontWeight: 700, fontSize: 14 }}>{self.mp.toLocaleString('en-US')} / {self.maxMp.toLocaleString('en-US')}</div>
+                    </div>
+                    <div style={{ background: '#0b1020', border: '1px solid #283558', padding: '6px 8px' }}>
+                      <div style={{ color: '#9aa8c7' }}>Công Kích & Bạo Kích</div>
+                      <div style={{ color: '#ffb84d', fontWeight: 700, fontSize: 14 }}>{self.atk.toLocaleString('en-US')} · {Math.round((self.critChance || 0.25) * 100)}% Crit</div>
+                    </div>
+                    <div style={{ background: '#0b1020', border: '1px solid #283558', padding: '6px 8px' }}>
+                      <div style={{ color: '#9aa8c7' }}>Tốc Độ Tụ Khí</div>
+                      <div style={{ color: '#52e8b8', fontWeight: 700, fontSize: 14 }}>+{Math.round(self.qiPerSec * self.qiMultiplier)}/s (x{self.qiMultiplier})</div>
+                    </div>
+                    <div style={{ background: '#0b1020', border: '1px solid #283558', padding: '6px 8px' }}>
+                      <div style={{ color: '#9aa8c7' }}>Linh Thú Đồng Hành</div>
+                      <div style={{ color: '#7ee6ff', fontWeight: 700, fontSize: 13 }}>{activePet ? activePet.name : 'Chưa triệu hồi'}</div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 8, fontSize: 12, color: '#c7d3f0' }}>
+                    <span>⚔ PvP Hạ gục: <strong style={{ color: '#ff6b8b' }}>{self.pvpKills}</strong></span>
+                    <span>🐺 Yêu Thú diệt: <strong style={{ color: '#ff9640' }}>{self.beastsKilled}</strong></span>
+                    <span>⚗ Đan đã luyện: <strong style={{ color: '#58e396' }}>{self.pillsCrafted}</strong></span>
+                    <span>🎁 Bảo Rương mở: <strong style={{ color: '#f5c451' }}>{self.treasuresOpened}</strong></span>
+                  </div>
+                </div>
+
+                {/* Customize Name & Bio */}
+                <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451' }}>✏ Tuỳ Chỉnh Đạo Hiệu & Châm Ngôn</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
+                    <label style={{ fontSize: 11, color: '#9aa8c7' }}>
+                      Đạo Hiệu (Tên nhân vật, 2–18 ký tự):
+                      <input
+                        type="text"
+                        maxLength={18}
+                        value={profileName}
+                        onChange={(e) => setProfileName(e.target.value)}
+                        style={{ width: '100%', marginTop: 3, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '6px 8px' }}
+                      />
+                    </label>
+                    <label style={{ fontSize: 11, color: '#9aa8c7' }}>
+                      Đạo Tâm / Châm Ngôn (tối đa 64 ký tự):
+                      <input
+                        type="text"
+                        maxLength={64}
+                        value={profileBio}
+                        onChange={(e) => setProfileBio(e.target.value)}
+                        style={{ width: '100%', marginTop: 3, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '6px 8px' }}
+                      />
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <button
+                      className="px-btn px-btn-gold"
+                      onClick={() => {
+                        sfx.pickup();
+                        onSend({ type: 'update_profile', name: profileName, bio: profileBio });
+                      }}
+                    >
+                      Lưu Đạo Hiệu & Châm Ngôn
+                    </button>
+                  </div>
+                </div>
+
+                {/* Titles Selection */}
+                <div className="px-box px-box-indigo" style={{ padding: 12 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}>🏷 Danh Hiệu Tu Chân (Hiện Trên Đầu Nhân Vật)</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 6 }}>
+                    {TITLES.map((t) => {
+                      const unlocked = isTitleUnlocked(t.id, {
+                        role: self.role, realmId: self.realmId, pillsCrafted: self.pillsCrafted, pvpKills: self.pvpKills, beastsKilled: self.beastsKilled,
+                      });
+                      const equipped = self.titleId === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          disabled={!unlocked}
+                          className={`px-btn ${equipped ? 'px-btn-gold' : ''}`}
+                          style={{
+                            flexDirection: 'column', alignItems: 'flex-start', padding: '6px 8px', gap: 2,
+                            borderColor: equipped ? '#ffe28a' : unlocked ? t.color : '#26304d',
+                            opacity: unlocked ? 1 : 0.48,
+                          }}
+                          onClick={() => {
+                            sfx.click();
+                            onSend({ type: 'update_profile', titleId: t.id });
+                          }}
+                        >
+                          <span style={{ fontSize: 12, fontWeight: 700, color: equipped ? '#1a1204' : t.color }}>{t.name}</span>
+                          <span style={{ fontSize: 10, color: equipped ? '#3a2705' : '#9aa8c7' }}>
+                            {equipped ? '✓ Đang đeo' : unlocked ? 'Bấm để đeo' : t.unlockDesc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {modal === 'inspect' && (
+            inspectedPlayer ? (() => {
+              const pRealm = REALMS[Math.min(REALMS.length - 1, inspectedPlayer.realmId)];
+              const pWeapon = WEAPON_MAP[inspectedPlayer.weaponId || 'kiem'] || WEAPONS[0];
+              const pTitle = TITLE_MAP[inspectedPlayer.titleId || 'tan_tu'] || TITLES[0];
+              const pSkinRow = Math.max(0, SKINS.findIndex((s) => s.id === inspectedPlayer.skinId));
+              const matchingSect = sects.find((s) => s.name === inspectedPlayer.sectName);
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'center' }}>
+                    <div style={{ width: 68, height: 68, background: '#172038', border: `2px solid ${inspectedPlayer.role === 'admin' ? '#ff5c7a' : '#3ec79a'}`, overflow: 'hidden', flexShrink: 0 }}>
+                      <div
+                        style={{
+                          width: 56, height: 56, transform: 'scale(1.35)', transformOrigin: 'top center', marginLeft: 6,
+                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png)', backgroundRepeat: 'no-repeat',
+                          backgroundPosition: `0px -${pSkinRow * 56}px`, imageRendering: 'pixelated',
+                        }}
+                      />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 17, fontWeight: 700, color: '#fff' }}>
+                          {inspectedPlayer.role === 'admin' ? '👑 ' : ''}{inspectedPlayer.name}
+                        </span>
+                        <span className="px-tag" style={{ color: pTitle.color, borderColor: pTitle.color }}>{pTitle.name}</span>
+                        <span className="px-tag" style={{ color: pRealm.badgeColor, borderColor: pRealm.badgeColor }}>{pRealm.name}</span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#9aa8c7', marginTop: 3 }}>
+                        Môn Phái: <strong style={{ color: pWeapon.accent }}>{pWeapon.sectName}</strong> · Tông Môn: <strong style={{ color: '#58e396' }}>{inspectedPlayer.sectName || 'Tán Tu'}</strong>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#ffe28a', fontStyle: 'italic', marginTop: 4 }}>"{inspectedPlayer.bio || 'Nhất niệm thành tiên'}"</div>
+                    </div>
+                  </div>
+
+                  <div className="px-box px-box-indigo" style={{ padding: 12, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: 8, fontSize: 12 }}>
+                    <div><span style={{ color: '#9aa8c7' }}>Lực Chiến:</span> <strong style={{ color: '#f5c451' }}>{inspectedPlayer.combatPower.toLocaleString('en-US')}</strong></div>
+                    <div><span style={{ color: '#9aa8c7' }}>Khí Huyết:</span> <strong style={{ color: '#ff6b7a' }}>{inspectedPlayer.hp}/{inspectedPlayer.maxHp}</strong></div>
+                    <div><span style={{ color: '#9aa8c7' }}>Công Kích:</span> <strong style={{ color: '#ffb84d' }}>{inspectedPlayer.atk || pRealm.baseAtk}</strong></div>
+                    <div><span style={{ color: '#9aa8c7' }}>Bạo Kích:</span> <strong style={{ color: '#ffe28a' }}>{Math.round((inspectedPlayer.critChance || 0.25) * 100)}%</strong></div>
+                    <div><span style={{ color: '#9aa8c7' }}>PvP Hạ gục:</span> <strong style={{ color: '#ff6b8b' }}>{inspectedPlayer.pvpKills}</strong></div>
+                    <div><span style={{ color: '#9aa8c7' }}>Yêu Thú diệt:</span> <strong style={{ color: '#ff9640' }}>{inspectedPlayer.beastsKilled || 0}</strong></div>
+                  </div>
+
+                  <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#58e396' }}>🤝 Giao Lưu Đạo Hữu</div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input
+                        type="number"
+                        min={10}
+                        value={inspectGiftStones}
+                        onChange={(e) => setInspectGiftStones(Math.max(10, Number(e.target.value)))}
+                        style={{ width: 90, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '5px 8px' }}
+                      />
+                      <button
+                        className="px-btn px-btn-gold"
+                        onClick={() => {
+                          sfx.pickup();
+                          onSend({ type: 'send_gift_player', targetAccountId: inspectedPlayer.id, spiritStones: inspectGiftStones });
+                        }}
+                      >
+                        Tặng {inspectGiftStones} Linh Thạch
+                      </button>
+                      {matchingSect && self.sectName !== matchingSect.name && (
+                        <button
+                          className="px-btn px-btn-jade"
+                          onClick={() => {
+                            sfx.click();
+                            onSend({ type: 'sect_join', sectId: matchingSect.id });
+                          }}
+                        >
+                          Vào [{matchingSect.name}]
+                        </button>
+                      )}
+                      {self.worldId !== 'pvp' && (
+                        <button
+                          className="px-btn px-btn-crimson"
+                          onClick={() => {
+                            sfx.ngukiem();
+                            onSend({ type: 'teleport_world', target: 'pvp' });
+                            onClose();
+                          }}
+                        >
+                          ⚔ Mời Tới Đấu Trường PvP
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {self.role === 'admin' && inspectedPlayer.id !== self.id && (
+                    <div className="px-box" style={{ padding: 10, borderColor: '#ff5c7a', background: 'rgba(42, 10, 24, 0.72)' }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#ffd56b', marginBottom: 6 }}>👑 Thần Quyền Admin Nhanh</div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button className="px-btn" onClick={() => { sfx.ngukiem(); onSend({ type: 'admin_teleport', targetPlayerId: inspectedPlayer.id }); onClose(); }}>
+                          Bay Tới
+                        </button>
+                        <button className="px-btn px-btn-jade" onClick={() => { sfx.ngukiem(); onSend({ type: 'admin_teleport_player', targetAccountId: inspectedPlayer.id, toSelf: true }); }}>
+                          Triệu Hồi Về Đây
+                        </button>
+                        <button className="px-btn px-btn-gold" onClick={() => { sfx.pickup(); onSend({ type: 'admin_gift', targetAccountId: inspectedPlayer.id, spiritStones: 2000, immortalJade: 50 }); }}>
+                          +2000 Đá & +50 Ngọc
+                        </button>
+                        <button className="px-btn px-btn-crimson" onClick={() => { onSend({ type: 'admin_ban', targetAccountId: inspectedPlayer.id, banned: true, reason: 'Vi phạm Sơn Môn' }); onClose(); }}>
+                          🚫 Ban
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })() : (
+              <div style={{ color: '#9aa8c7', fontSize: 13 }}>Đạo hữu này hiện đã rời khỏi khu vực hoặc offline.</div>
+            )
+          )}
+
+          {modal === 'daily' && (() => {
+            const today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+            const claimedToday = self.lastCheckinDay === today;
+            const nextDay = (self.checkinStreak % DAILY_REWARDS.length) + 1;
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#f5c451' }}>
+                      Chuỗi Điểm Danh: <span style={{ color: '#58e396' }}>{self.checkinStreak} ngày</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#9aa8c7' }}>
+                      Đăng nhập mỗi ngày nhận Linh Thạch, Tiên Ngọc & Đan Dược quý giá!
+                    </div>
+                  </div>
+                  <button
+                    className={`px-btn ${claimedToday ? '' : 'px-btn-gold anim-gold-ready'}`}
+                    disabled={claimedToday}
+                    onClick={() => {
+                      sfx.breakthrough();
+                      onSend({ type: 'claim_daily' });
+                    }}
+                  >
+                    {claimedToday ? '✓ Đã Nhận Hôm Nay' : `Điểm Danh Ngày ${nextDay}`}
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
+                  {DAILY_REWARDS.map((r) => {
+                    const isNext = !claimedToday && r.day === nextDay;
+                    const isDone = claimedToday ? r.day <= Math.max(1, ((self.checkinStreak - 1) % 7) + 1) : r.day < nextDay;
+                    return (
+                      <div
+                        key={r.day}
+                        className={`px-box ${isNext ? 'px-box-gold' : 'px-box-indigo'}`}
+                        style={{ padding: 10, opacity: isDone ? 0.68 : 1 }}
+                      >
+                        <div style={{ fontSize: 13, fontWeight: 700, color: isNext ? '#ffe28a' : '#7ee6ff', marginBottom: 4 }}>
+                          {r.label} {isDone ? '✓' : isNext ? '★ Hôm Nay' : ''}
+                        </div>
+                        <div style={{ fontSize: 11, color: '#eef3ff' }}>💎 +{r.spiritStones.toLocaleString('en-US')} Linh Thạch</div>
+                        <div style={{ fontSize: 11, color: '#96ffe0' }}>❇ +{r.immortalJade} Tiên Ngọc</div>
+                        <div style={{ fontSize: 11, color: '#f5c451' }}>✦ +{r.tuVi} Tu Vi</div>
+                        {r.itemId && (
+                          <div style={{ fontSize: 11, color: '#ff9ec4', marginTop: 2 }}>
+                            🎁 +{r.qty}x {ITEMS[r.itemId]?.name}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
           {modal === 'tuluyen' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="px-box px-box-indigo" style={{ padding: 12 }}>
@@ -182,6 +521,55 @@ export const GameModals: React.FC<Props> = ({
                   <div className="px-bar-fill" style={{ width: `${tuViPct}%`, background: 'linear-gradient(180deg, #52e8b8 0%, #248a68 100%)' }} />
                 </div>
 
+                {self.realmId < REALMS.length - 1 && (() => {
+                  const reqId = realm.breakthroughItemId;
+                  const reqQty = realm.breakthroughItemQty || 1;
+                  const reqItem = reqId ? ITEMS[reqId] : null;
+                  const ownedCatalyst = reqId ? (self.inventory[reqId] || 0) : 0;
+                  const hoKiepCount = self.inventory['ho_kiep_dan'] || 0;
+                  const hasHoKiepBuff = (self.tribulationBuffUntil || 0) > Date.now();
+                  const effectiveRate = Math.min(95, Math.round((realm.breakthroughRate + (hasHoKiepBuff ? 0.2 : 0)) * 100));
+                  return (
+                    <div
+                      style={{
+                        background: realm.isMajorBreakthrough ? 'rgba(92, 34, 130, 0.28)' : 'rgba(20, 30, 56, 0.65)',
+                        border: `1px solid ${realm.isMajorBreakthrough ? '#b876ff' : '#35456e'}`,
+                        padding: '8px 10px',
+                        marginBottom: 10,
+                        fontSize: 12,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+                        <strong style={{ color: realm.isMajorBreakthrough ? '#dfb0ff' : '#ffe28a' }}>
+                          {realm.isMajorBreakthrough ? '⚡ Đại Cảnh Giới · Thiên Kiếp Độ Phá' : '✦ Tiểu Cảnh Giới · Lôi Kiếp'}
+                        </strong>
+                        <span style={{ color: '#58e396', fontWeight: 700 }}>
+                          Tỉ lệ thành công: {effectiveRate}% {hasHoKiepBuff ? '(Hộ Kiếp +20%)' : ''}
+                        </span>
+                      </div>
+                      <div style={{ color: '#c7d3f0', fontSize: 11, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                        <span>
+                          {reqItem
+                            ? <>Vật phẩm độ kiếp: <strong style={{ color: ownedCatalyst >= reqQty ? '#58e396' : '#ff7b89' }}>{reqItem.name} ({ownedCatalyst}/{reqQty})</strong></>
+                            : 'Không cần vật phẩm phụ trợ (thất bại chỉ mất 15% Tu Vi)'}
+                        </span>
+                        {hoKiepCount > 0 && !hasHoKiepBuff && (
+                          <button
+                            className="px-btn"
+                            style={{ padding: '2px 8px', fontSize: 11, borderColor: '#b876ff', color: '#dfb0ff' }}
+                            onClick={() => {
+                              sfx.danhoi();
+                              onSend({ type: 'use_item', itemId: 'ho_kiep_dan' });
+                            }}
+                          >
+                            Dùng Hộ Kiếp Đan (+20% · còn {hoKiepCount})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button
                     className={`px-btn ${self.meditating ? 'px-btn-jade' : ''}`}
@@ -202,7 +590,7 @@ export const GameModals: React.FC<Props> = ({
                   >
                     {self.realmId >= REALMS.length - 1
                       ? 'Đạt Đỉnh Hóa Thần'
-                      : `Đột Phá → ${nextRealm.name} (${Math.round(realm.breakthroughRate * 100)}%)`}
+                      : `Độ Kiếp → ${nextRealm.name} (${Math.min(95, Math.round((realm.breakthroughRate + ((self.tribulationBuffUntil || 0) > Date.now() ? 0.2 : 0)) * 100))}%)`}
                   </button>
                   <button
                     className="px-btn"
@@ -216,6 +604,55 @@ export const GameModals: React.FC<Props> = ({
                   </button>
                 </div>
               </div>
+
+              {/* Weapon Tempering / Cường Hóa Vũ Khí */}
+              {(() => {
+                const wLv = self.weaponLevel || 0;
+                const curWeapon = WEAPON_MAP[self.weaponId || 'kiem'] || WEAPONS[0];
+                const stoneCost = (wLv + 1) * 300;
+                const yeuDanCost = wLv + 1;
+                const ownedYeuDan = self.inventory['yeu_dan'] || 0;
+                const rate = wLv < 4 ? 100 : Math.max(55, Math.round((1 - (wLv - 3) * 0.07) * 100));
+                const canForge = wLv < 10 && self.spiritStones >= stoneCost && ownedYeuDan >= yeuDanCost;
+                return (
+                  <div className="px-box px-box-indigo" style={{ padding: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#ffbe55' }}>
+                        ⚒ Lò Rèn Binh Khí · {curWeapon.name} {wLv > 0 ? `+${wLv}` : '+0'}
+                      </div>
+                      <span className="px-tag" style={{ color: '#58e396' }}>
+                        Hiện tại: +{wLv * 8}% ATK · +{wLv}% Crit
+                      </span>
+                    </div>
+                    {wLv >= 10 ? (
+                      <div style={{ fontSize: 12, color: '#f5c451' }}>✨ Binh khí đã đạt đỉnh phong Thần Binh +10 (+80% ATK)!</div>
+                    ) : (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <div style={{ fontSize: 11, color: '#c7d3f0' }}>
+                          Nâng lên <strong style={{ color: '#f5c451' }}>+{wLv + 1}</strong> (tỉ lệ {rate}%, trượt không tụt cấp):{' '}
+                          <span style={{ color: self.spiritStones >= stoneCost ? '#96ffe0' : '#ff7b89' }}>
+                            {stoneCost.toLocaleString('en-US')} Linh Thạch
+                          </span>{' '}
+                          +{' '}
+                          <span style={{ color: ownedYeuDan >= yeuDanCost ? '#96ffe0' : '#ff7b89' }}>
+                            {ownedYeuDan}/{yeuDanCost} Yêu Đan
+                          </span>
+                        </div>
+                        <button
+                          className={`px-btn ${canForge ? 'px-btn-gold' : ''}`}
+                          disabled={!canForge}
+                          onClick={() => {
+                            sfx.basicSlash(self.weaponId);
+                            onSend({ type: 'upgrade_weapon' });
+                          }}
+                        >
+                          Cường Hóa +{wLv + 1}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="px-box px-box-indigo" style={{ padding: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
@@ -655,8 +1092,15 @@ export const GameModals: React.FC<Props> = ({
                 return (
                   <div
                     key={row.id}
+                    onClick={() => {
+                      if (row.online && row.id !== self.id) {
+                        sfx.click();
+                        onInspectPlayer(row.id);
+                      }
+                    }}
+                    title={row.online && row.id !== self.id ? 'Bấm để xem Hồ Sơ Đạo Hữu' : undefined}
                     className={`px-box ${idx === 0 ? 'px-box-gold' : 'px-box-indigo'}`}
-                    style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10 }}
+                    style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10, cursor: row.online && row.id !== self.id ? 'pointer' : 'default' }}
                   >
                     <span style={{ fontSize: 16, fontWeight: 700, color: rankColor, width: 28 }}>#{idx + 1}</span>
                     <div style={{ flex: 1 }}>
@@ -683,204 +1127,288 @@ export const GameModals: React.FC<Props> = ({
             </div>
           )}
 
-          {modal === 'admin' && self.role === 'admin' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div className="px-box" style={{ padding: 10, borderColor: '#ff5c7a', background: 'rgba(42, 10, 24, 0.72)' }}>
-                <div style={{ fontSize: 12, color: '#ffd56b', marginBottom: 8 }}>
-                  👑 Tài khoản đầu tiên đăng ký được đặc quyền Đạo Tổ (ẩn khỏi BXH, bất tử, phát quà, nâng cảnh giới, dịch chuyển).
-                </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button
-                    className={`px-btn ${self.godMode ? 'px-btn-jade' : 'px-btn-crimson'}`}
-                    onClick={() => {
-                      sfx.skill('hothe');
-                      onSend({ type: 'admin_toggle_godmode' });
-                    }}
-                  >
-                    {self.godMode ? 'Bất Tử & 0 CD: ĐANG BẬT' : 'Bật Kim Thân Bất Tử'}
-                  </button>
-                  <button
-                    className="px-btn px-btn-gold"
-                    onClick={() => {
-                      sfx.skill('danhoi');
-                      onSend({ type: 'admin_heal_all' });
-                    }}
-                  >
-                    Hồi Phục Toàn Server
-                  </button>
-                  <button
-                    className="px-btn px-btn-purple"
-                    onClick={() => {
-                      sfx.breakthrough();
-                      onSend({ type: 'admin_rain_gifts', spiritStones: 2000, immortalJade: 100, itemId: 'tu_khi_dan', qty: 3 });
-                    }}
-                  >
-                    Mưa Quà Online (+2000 Đá, +100 Ngọc, +3 Đan)
-                  </button>
-                  <button
-                    className="px-btn"
-                    onClick={() => {
-                      sfx.click();
-                      onSend({ type: 'admin_get_accounts' });
-                    }}
-                  >
-                    Làm mới DS ({adminAccounts.length})
-                  </button>
-                </div>
-              </div>
-
-              {/* World Broadcast */}
-              <div className="px-box px-box-indigo" style={{ padding: 10, display: 'flex', gap: 8 }}>
-                <input
-                  type="text"
-                  value={broadcastText}
-                  onChange={(e) => setBroadcastText(e.target.value)}
-                  placeholder="Phát loa Thiên Đạo toàn server..."
-                  style={{ flex: 1, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '6px 10px', fontSize: 13 }}
-                />
-                <button
-                  className="px-btn px-btn-gold"
-                  onClick={() => {
-                    if (!broadcastText.trim()) return;
-                    sfx.breakthrough();
-                    onSend({ type: 'admin_broadcast', text: broadcastText });
-                    setBroadcastText('');
-                  }}
-                >
-                  Phát Loa
-                </button>
-              </div>
-
-              {/* Gift Items / Currencies / Realm to Any Player */}
-              <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451' }}>🎁 Tặng Đồ & Ban Pháp Bảo Cho Đạo Hữu</div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12, color: '#9aa8c7' }}>Người nhận:</span>
-                  <select
-                    value={selectedTargetId}
-                    onChange={(e) => setGiftTargetId(e.target.value)}
-                    style={{ flex: 1, minWidth: 160, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '5px 8px', fontFamily: 'var(--font-pixel)' }}
-                  >
-                    {adminAccounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} ({REALMS[a.realmId]?.name}) {a.online ? '● Online' : '(Offline)'} {a.role === 'admin' ? '[ADMIN]' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 6 }}>
-                  <label style={{ fontSize: 11, color: '#9aa8c7' }}>
-                    Vật phẩm:
-                    <select
-                      value={giftItemId}
-                      onChange={(e) => setGiftItemId(e.target.value)}
-                      style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }}
+          {modal === 'admin' && self.role === 'admin' && (() => {
+            const targetAcc = adminAccounts.find((a) => a.id === selectedTargetId);
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="px-box" style={{ padding: 10, borderColor: '#ff5c7a', background: 'rgba(42, 10, 24, 0.72)' }}>
+                  <div style={{ fontSize: 12, color: '#ffd56b', marginBottom: 8 }}>
+                    👑 Đặc Quyền Đạo Tổ: Bất tử, mưa quà, điều phối người chơi, ban/unban, mở sự kiện Boss & Bảo Rương.
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      className={`px-btn ${self.godMode ? 'px-btn-jade' : 'px-btn-crimson'}`}
+                      onClick={() => {
+                        sfx.skill('hothe');
+                        onSend({ type: 'admin_toggle_godmode' });
+                      }}
                     >
-                      {Object.values(ITEMS).map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label style={{ fontSize: 11, color: '#9aa8c7' }}>
-                    Số lượng:
-                    <input
-                      type="number"
-                      min={0}
-                      value={giftQty}
-                      onChange={(e) => setGiftQty(Number(e.target.value))}
-                      style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }}
-                    />
-                  </label>
-                  <label style={{ fontSize: 11, color: '#9aa8c7' }}>
-                    Linh Thạch:
-                    <input
-                      type="number"
-                      min={0}
-                      value={giftStones}
-                      onChange={(e) => setGiftStones(Number(e.target.value))}
-                      style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }}
-                    />
-                  </label>
-                  <label style={{ fontSize: 11, color: '#9aa8c7' }}>
-                    Tiên Ngọc:
-                    <input
-                      type="number"
-                      min={0}
-                      value={giftJade}
-                      onChange={(e) => setGiftJade(Number(e.target.value))}
-                      style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }}
-                    />
-                  </label>
-                  <label style={{ fontSize: 11, color: '#9aa8c7' }}>
-                    Tu Vi:
-                    <input
-                      type="number"
-                      min={0}
-                      value={giftTuVi}
-                      onChange={(e) => setGiftTuVi(Number(e.target.value))}
-                      style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }}
-                    />
-                  </label>
-                </div>
-
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button
-                    className="px-btn px-btn-gold"
-                    onClick={() => {
-                      sfx.pickup();
-                      onSend({
-                        type: 'admin_gift',
-                        targetAccountId: selectedTargetId,
-                        itemId: giftItemId,
-                        qty: giftQty,
-                        spiritStones: giftStones,
-                        immortalJade: giftJade,
-                        tuVi: giftTuVi,
-                      });
-                    }}
-                  >
-                    Tặng Ngay
-                  </button>
-
-                  <select
-                    value={giftRealmId}
-                    onChange={(e) => setGiftRealmId(Number(e.target.value))}
-                    style={{ background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 8px' }}
-                  >
-                    {REALMS.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    className="px-btn px-btn-jade"
-                    onClick={() => {
-                      sfx.breakthrough();
-                      onSend({ type: 'admin_set_realm', targetAccountId: selectedTargetId, realmId: giftRealmId });
-                    }}
-                  >
-                    Đặt Cảnh Giới
-                  </button>
-                  {adminAccounts.find((a) => a.id === selectedTargetId && a.online && a.id !== self.id) && (
+                      {self.godMode ? 'Bất Tử & 0 CD: ĐANG BẬT' : 'Bật Kim Thân Bất Tử'}
+                    </button>
+                    <button
+                      className="px-btn px-btn-gold"
+                      onClick={() => {
+                        sfx.skill('danhoi');
+                        onSend({ type: 'admin_heal_all' });
+                      }}
+                    >
+                      Hồi Phục Toàn Server
+                    </button>
+                    <button
+                      className="px-btn px-btn-purple"
+                      onClick={() => {
+                        sfx.breakthrough();
+                        onSend({ type: 'admin_rain_gifts', spiritStones: 2000, immortalJade: 100, itemId: 'tu_khi_dan', qty: 3 });
+                      }}
+                    >
+                      Mưa Quà (+2000 Đá, +100 Ngọc)
+                    </button>
+                    <button
+                      className="px-btn px-btn-gold"
+                      onClick={() => {
+                        sfx.pickup();
+                        onSend({ type: 'admin_spawn_event', eventType: 'treasure' });
+                      }}
+                    >
+                      🎁 Rải 3 Bảo Rương
+                    </button>
+                    <button
+                      className="px-btn px-btn-crimson"
+                      onClick={() => {
+                        sfx.skill('loiphap');
+                        onSend({ type: 'admin_spawn_event', eventType: 'boss' });
+                      }}
+                    >
+                      👹 Triệu Hồi Yêu Vương
+                    </button>
                     <button
                       className="px-btn"
                       onClick={() => {
-                        sfx.ngukiem();
-                        onSend({ type: 'admin_teleport', targetPlayerId: selectedTargetId });
-                        onClose();
+                        sfx.click();
+                        onSend({ type: 'admin_get_accounts' });
                       }}
                     >
-                      Bay Tới Người Này
+                      Làm mới DS ({adminAccounts.length})
                     </button>
+                  </div>
+                </div>
+
+                {/* World Broadcast */}
+                <div className="px-box px-box-indigo" style={{ padding: 10, display: 'flex', gap: 8 }}>
+                  <input
+                    type="text"
+                    value={broadcastText}
+                    onChange={(e) => setBroadcastText(e.target.value)}
+                    placeholder="Phát loa Thiên Đạo toàn server..."
+                    style={{ flex: 1, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '6px 10px', fontSize: 13 }}
+                  />
+                  <button
+                    className="px-btn px-btn-gold"
+                    onClick={() => {
+                      if (!broadcastText.trim()) return;
+                      sfx.breakthrough();
+                      onSend({ type: 'admin_broadcast', text: broadcastText });
+                      setBroadcastText('');
+                    }}
+                  >
+                    Phát Loa
+                  </button>
+                </div>
+
+                {/* Gift Items / Currencies / Realm / Teleport / Ban Player */}
+                <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451' }}>⚡ Quản Lý Đạo Hữu, Tặng Quà, Dịch Chuyển & Ban</div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span style={{ fontSize: 12, color: '#9aa8c7' }}>Mục tiêu:</span>
+                    <select
+                      value={selectedTargetId}
+                      onChange={(e) => setGiftTargetId(e.target.value)}
+                      style={{ flex: 1, minWidth: 180, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '5px 8px', fontFamily: 'var(--font-pixel)' }}
+                    >
+                      {adminAccounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name} (@{a.username}) · {REALMS[a.realmId]?.name} {a.online ? '● Online' : '(Off)'} {a.banned ? '[🚫 BANNED]' : ''} {a.muted ? '[🔇 MUTED]' : ''} {a.role === 'admin' ? '[ADMIN]' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: 6 }}>
+                    <label style={{ fontSize: 11, color: '#9aa8c7' }}>
+                      Vật phẩm:
+                      <select
+                        value={giftItemId}
+                        onChange={(e) => setGiftItemId(e.target.value)}
+                        style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }}
+                      >
+                        {Object.values(ITEMS).map((it) => (
+                          <option key={it.id} value={it.id}>
+                            {it.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label style={{ fontSize: 11, color: '#9aa8c7' }}>
+                      Số lượng:
+                      <input type="number" min={0} value={giftQty} onChange={(e) => setGiftQty(Number(e.target.value))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                    </label>
+                    <label style={{ fontSize: 11, color: '#9aa8c7' }}>
+                      Linh Thạch:
+                      <input type="number" min={0} value={giftStones} onChange={(e) => setGiftStones(Number(e.target.value))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                    </label>
+                    <label style={{ fontSize: 11, color: '#9aa8c7' }}>
+                      Tiên Ngọc:
+                      <input type="number" min={0} value={giftJade} onChange={(e) => setGiftJade(Number(e.target.value))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                    </label>
+                    <label style={{ fontSize: 11, color: '#9aa8c7' }}>
+                      Tu Vi:
+                      <input type="number" min={0} value={giftTuVi} onChange={(e) => setGiftTuVi(Number(e.target.value))} style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 6px' }} />
+                    </label>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      className="px-btn px-btn-gold"
+                      onClick={() => {
+                        sfx.pickup();
+                        onSend({
+                          type: 'admin_gift',
+                          targetAccountId: selectedTargetId,
+                          itemId: giftItemId,
+                          qty: giftQty,
+                          spiritStones: giftStones,
+                          immortalJade: giftJade,
+                          tuVi: giftTuVi,
+                        });
+                      }}
+                    >
+                      🎁 Tặng Quà
+                    </button>
+                    <button
+                      className="px-btn"
+                      onClick={() => {
+                        sfx.pickup();
+                        onSend({ type: 'admin_grant_pet', targetAccountId: selectedTargetId, petId: 'crane' });
+                      }}
+                    >
+                      +Tiên Hạc
+                    </button>
+                    <button
+                      className="px-btn"
+                      onClick={() => {
+                        sfx.pickup();
+                        onSend({ type: 'admin_grant_pet', targetAccountId: selectedTargetId, petId: 'fox' });
+                      }}
+                    >
+                      +Hỏa Hồ
+                    </button>
+
+                    <select
+                      value={giftRealmId}
+                      onChange={(e) => setGiftRealmId(Number(e.target.value))}
+                      style={{ background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 8px' }}
+                    >
+                      {REALMS.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className="px-btn px-btn-jade"
+                      onClick={() => {
+                        sfx.breakthrough();
+                        onSend({ type: 'admin_set_realm', targetAccountId: selectedTargetId, realmId: giftRealmId });
+                      }}
+                    >
+                      Đặt Cảnh Giới
+                    </button>
+                  </div>
+
+                  {/* Teleport & Moderation Controls */}
+                  {targetAcc && (
+                    <div style={{ borderTop: '1px solid #283354', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {targetAcc.online && targetAcc.id !== self.id && (
+                          <>
+                            <button
+                              className="px-btn"
+                              onClick={() => {
+                                sfx.ngukiem();
+                                onSend({ type: 'admin_teleport', targetPlayerId: targetAcc.id });
+                                onClose();
+                              }}
+                            >
+                              Bay Tới Người Này
+                            </button>
+                            <button
+                              className="px-btn px-btn-jade"
+                              onClick={() => {
+                                sfx.ngukiem();
+                                onSend({ type: 'admin_teleport_player', targetAccountId: targetAcc.id, toSelf: true });
+                              }}
+                            >
+                              Triệu Hồi Về Đây
+                            </button>
+                            <button
+                              className="px-btn px-btn-crimson"
+                              onClick={() => {
+                                sfx.ngukiem();
+                                onSend({ type: 'admin_teleport_player', targetAccountId: targetAcc.id, worldId: 'pvp', x: PVP_SPAWN.x, y: PVP_SPAWN.y });
+                              }}
+                            >
+                              Đưa Vào PvP
+                            </button>
+                            <button
+                              className="px-btn"
+                              onClick={() => {
+                                sfx.ngukiem();
+                                onSend({ type: 'admin_teleport_player', targetAccountId: targetAcc.id, worldId: 'sect', x: SECT_RETURN_SPAWN.x, y: SECT_RETURN_SPAWN.y });
+                              }}
+                            >
+                              Đưa Về Sơn Môn
+                            </button>
+                          </>
+                        )}
+                      </div>
+
+                      {targetAcc.id !== self.id && (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <input
+                            type="text"
+                            value={banReason}
+                            onChange={(e) => setBanReason(e.target.value)}
+                            placeholder="Lý do Kick / Ban..."
+                            style={{ flex: 1, minWidth: 150, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '4px 8px', fontSize: 12 }}
+                          />
+                          <button
+                            className={`px-btn ${targetAcc.muted ? 'px-btn-jade' : ''}`}
+                            onClick={() => onSend({ type: 'admin_mute', targetAccountId: targetAcc.id, muted: !targetAcc.muted })}
+                          >
+                            {targetAcc.muted ? '🔊 Mở Chat' : '🔇 Cấm Chat'}
+                          </button>
+                          {targetAcc.online && (
+                            <button
+                              className="px-btn"
+                              onClick={() => onSend({ type: 'admin_kick', targetAccountId: targetAcc.id, reason: banReason })}
+                            >
+                              👢 Kick
+                            </button>
+                          )}
+                          <button
+                            className={`px-btn ${targetAcc.banned ? 'px-btn-jade' : 'px-btn-crimson'}`}
+                            onClick={() => onSend({ type: 'admin_ban', targetAccountId: targetAcc.id, banned: !targetAcc.banned, reason: banReason })}
+                          >
+                            {targetAcc.banned ? '🔓 Giải Phong Ấn (Unban)' : '🚫 Ban Tài Khoản'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {modal === 'map' && (
             <div>

@@ -17,6 +17,9 @@ db.exec(`
     display_name TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'player',
     is_guest INTEGER NOT NULL DEFAULT 0,
+    banned INTEGER NOT NULL DEFAULT 0,
+    ban_reason TEXT NOT NULL DEFAULT '',
+    muted INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     last_seen_at INTEGER NOT NULL
   );
@@ -53,6 +56,15 @@ db.exec(`
     pvp_kills INTEGER NOT NULL DEFAULT 0,
     combat_power INTEGER NOT NULL DEFAULT 0,
     god_mode INTEGER NOT NULL DEFAULT 0,
+    title_id TEXT NOT NULL DEFAULT 'tan_tu',
+    bio TEXT NOT NULL DEFAULT 'Nhất niệm thành tiên, vạn kiếp bất diệt.',
+    last_checkin_day TEXT NOT NULL DEFAULT '',
+    checkin_streak INTEGER NOT NULL DEFAULT 0,
+    beasts_killed INTEGER NOT NULL DEFAULT 0,
+    pills_crafted INTEGER NOT NULL DEFAULT 0,
+    treasures_opened INTEGER NOT NULL DEFAULT 0,
+    weapon_level INTEGER NOT NULL DEFAULT 0,
+    tribulation_buff_until INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL
   );
 
@@ -92,12 +104,24 @@ db.exec(`
 for (const sql of [
   `ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'player';`,
   `ALTER TABLE accounts ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE accounts ADD COLUMN banned INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE accounts ADD COLUMN ban_reason TEXT NOT NULL DEFAULT '';`,
+  `ALTER TABLE accounts ADD COLUMN muted INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN skin_id TEXT NOT NULL DEFAULT 'male_thanhvan';`,
   `ALTER TABLE characters ADD COLUMN weapon_id TEXT NOT NULL DEFAULT 'kiem';`,
   `ALTER TABLE characters ADD COLUMN world_id TEXT NOT NULL DEFAULT 'sect';`,
   `ALTER TABLE characters ADD COLUMN pvp_kills INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN combat_power INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN god_mode INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN title_id TEXT NOT NULL DEFAULT 'tan_tu';`,
+  `ALTER TABLE characters ADD COLUMN bio TEXT NOT NULL DEFAULT 'Nhất niệm thành tiên, vạn kiếp bất diệt.';`,
+  `ALTER TABLE characters ADD COLUMN last_checkin_day TEXT NOT NULL DEFAULT '';`,
+  `ALTER TABLE characters ADD COLUMN checkin_streak INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN beasts_killed INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN pills_crafted INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN treasures_opened INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN weapon_level INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN tribulation_buff_until INTEGER NOT NULL DEFAULT 0;`,
 ]) {
   try {
     db.exec(sql);
@@ -135,7 +159,9 @@ if (marketCount === 0) {
   );
   ins.run('mkt_1', 'npc_macvu', 'Mặc Vũ', 'linh_thao', 25, 18, now);
   ins.run('mkt_2', 'npc_bachlien', 'Bạch Liên', 'hoi_linh_dan', 5, 55, now);
-  ins.run('mkt_3', 'npc_kiemton', 'Kiếm Tôn', 'truc_co_dan', 2, 320, now);
+  ins.run('mkt_3', 'npc_kiemton', 'Kiếm Tôn', 'truc_co_dan', 3, 280, now);
+  ins.run('mkt_4', 'npc_huyenco', 'Huyền Cơ', 'ho_kiep_dan', 2, 420, now);
+  ins.run('mkt_5', 'npc_diepthu', 'Diệp Thu', 'ket_kim_dan', 2, 720, now);
 }
 
 const chatCount = (db.prepare('SELECT COUNT(*) as c FROM chat_history').get() as { c: number }).c;

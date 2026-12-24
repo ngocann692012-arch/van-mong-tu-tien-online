@@ -234,6 +234,19 @@ class CultivationAudio {
       this.tone(f, f, 0.26, 'triangle', 0.08, idx * 0.08);
     });
   }
+
+  thienKiep(isMajor = false) {
+    this.unlockAndStartBgm();
+    // Rumbling sky thunder + crackling lightning strikes
+    this.noise(isMajor ? 0.65 : 0.45, 220, 0.45, 0.22, 0);
+    this.tone(110, 42, 0.55, 'sawtooth', 0.14, 0.02);
+    const strikes = isMajor ? 4 : 2;
+    for (let i = 0; i < strikes; i++) {
+      const delay = i * 0.14;
+      this.noise(0.18, 2400 - i * 250, 1.4, 0.16, delay);
+      this.tone(1280 + i * 160, 260, 0.16, 'square', 0.085, delay);
+    }
+  }
 }
 
 export const sfx = new CultivationAudio();

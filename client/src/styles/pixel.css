@@ -16,8 +16,10 @@
   --text-dim: #9aa8c7;
   --font-pixel: 'Pixelify Sans', 'VT323', monospace;
   --font-mono-px: 'VT323', 'Pixelify Sans', monospace;
+  --vmtt-rev: 2;
 }
 
+/* rev thien-kiep-2 */
 * {
   box-sizing: border-box;
   user-select: none;

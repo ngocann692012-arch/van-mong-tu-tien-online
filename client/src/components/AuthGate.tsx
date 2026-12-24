@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { SKINS, WEAPONS, WEAPON_MAP, type SkinId, type WeaponId } from '../../../shared/gameData';
 import { PixelIcon } from './PixelIcons';
 import { sfx } from '../utils/sfx';
+import { enterMobileFullscreenIfNeeded } from '../utils/fullscreen';
 
 interface AuthResult {
   token: string;
@@ -64,6 +65,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
 
   const handleGuest = async (preset: 'lampham' | 'newbie') => {
     sfx.click();
+    void enterMobileFullscreenIfNeeded();
     setLoading(true);
     setError('');
     try {
@@ -90,6 +92,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
   const handleAccountSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     sfx.click();
+    void enterMobileFullscreenIfNeeded();
     setLoading(true);
     setError('');
     try {

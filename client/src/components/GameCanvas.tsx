@@ -5,12 +5,14 @@ import {
   REALMS,
   SECT_TO_PVP_PORTAL,
   SKINS,
+  TITLE_MAP,
   WEAPON_MAP,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   ZONES,
   type VfxKind,
   type WeaponId,
+  type WorldId,
   clampToNearestWalkable,
   getBridgeElevationAt,
   isPointWalkable,
@@ -24,6 +26,108 @@ import type {
   VfxEvent,
   WorldEntityState,
 } from '../../../shared/protocol';
+
+export interface RemoteMovePacket {
+  id: string;
+  worldId: WorldId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: FacingDir;
+  flying: boolean;
+  anim: PlayerPublicState['anim'];
+  seq: number;
+}
+
+export interface ChatBubbleEntry {
+  text: string;
+  color: string;
+  startedAt: number;
+  expiresAt: number;
+}
+
+export interface ForceSyncState {
+  worldId: WorldId;
+  x: number;
+  y: number;
+  nonce: number;
+}
+
+function wrapPixelLines(ctx: CanvasRenderingContext2D, text: string, maxW: number, maxLines = 3): string[] {
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const test = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(test).width <= maxW) {
+      cur = test;
+    } else {
+      if (cur) lines.push(cur);
+      cur = w;
+      if (lines.length >= maxLines) break;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  if (lines.length === maxLines && words.join(' ').length > lines.join(' ').length + 2) {
+    lines[maxLines - 1] = `${lines[maxLines - 1].slice(0, Math.max(4, lines[maxLines - 1].length - 2))}..`;
+  }
+  return lines.length ? lines : [text.slice(0, 22)];
+}
+
+function drawPixelChatBubble(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  topY: number,
+  bubble: ChatBubbleEntry,
+  nowMs: number
+) {
+  const leftMs = bubble.expiresAt - nowMs;
+  if (leftMs <= 0) return;
+  const ageMs = nowMs - bubble.startedAt;
+  const popOffset = ageMs < 140 ? Math.round((1 - ageMs / 140) * 6) : 0;
+  const alpha = leftMs < 650 ? Math.max(0.05, leftMs / 650) : 1;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = 'bold 13px "Pixelify Sans", monospace';
+  const lines = wrapPixelLines(ctx, bubble.text, 174, 3);
+  const lineH = 16;
+  let maxTextW = 34;
+  for (const ln of lines) maxTextW = Math.max(maxTextW, ctx.measureText(ln).width);
+  const bw = Math.round(maxTextW + 18);
+  const bh = lines.length * lineH + 10;
+  const bx = Math.round(x - bw / 2);
+  const by = Math.round(topY - bh - 10 + popOffset);
+
+  // Outer pixel frame + body
+  ctx.fillStyle = '#070a14';
+  ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+  ctx.fillStyle = 'rgba(13, 19, 36, 0.96)';
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = bubble.color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+
+  // Stepped pixel tail pointing down
+  const tx = Math.round(x);
+  ctx.fillStyle = '#070a14';
+  ctx.fillRect(tx - 5, by + bh, 10, 4);
+  ctx.fillRect(tx - 3, by + bh + 4, 6, 3);
+  ctx.fillStyle = 'rgba(13, 19, 36, 0.96)';
+  ctx.fillRect(tx - 3, by + bh - 1, 6, 4);
+  ctx.fillStyle = bubble.color;
+  ctx.fillRect(tx - 5, by + bh, 2, 3);
+  ctx.fillRect(tx + 3, by + bh, 2, 3);
+  ctx.fillRect(tx - 3, by + bh + 3, 6, 2);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#eef3ff';
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], tx, by + 16 + i * lineH);
+  }
+  ctx.restore();
+}
 
 interface MapManifest {
   worldWidth: number;
@@ -94,7 +198,8 @@ function drawHeldWeapon(
   y: number,
   facing: FacingDir,
   isCasting: boolean,
-  tSec: number
+  tSec: number,
+  weaponLevel = 0
 ) {
   const dirSign = facing === 'left' ? -1 : 1;
   const hx = x + dirSign * 26;
@@ -105,6 +210,12 @@ function drawHeldWeapon(
   ctx.translate(Math.round(hx), Math.round(hy));
   ctx.rotate(swing);
   ctx.imageSmoothingEnabled = false;
+
+  if (weaponLevel >= 3) {
+    const pulse = 0.28 + Math.abs(Math.sin(tSec * 5)) * 0.35;
+    ctx.fillStyle = weaponLevel >= 7 ? `rgba(196, 120, 255, ${pulse})` : `rgba(245, 196, 81, ${pulse})`;
+    ctx.fillRect(-6, -30, 12, 34);
+  }
 
   switch (weaponId) {
     case 'kiem':
@@ -220,6 +331,9 @@ interface Props {
   inkStrokes: InkStrokeEvent[];
   incomingVfx: VfxEvent[];
   incomingTexts: FloatingTextEvent[];
+  remoteMovesRef: React.MutableRefObject<Map<string, RemoteMovePacket>>;
+  chatBubblesRef: React.MutableRefObject<Map<string, ChatBubbleEntry>>;
+  forceSyncRef: React.MutableRefObject<ForceSyncState | null>;
   autoTarget: { x: number; y: number } | null;
   joystickVector: { dx: number; dy: number };
   pixelateMap: boolean;
@@ -227,8 +341,9 @@ interface Props {
   brushDrawActive: boolean;
   inkColor: string;
   onClearAutoTarget: () => void;
-  onMoveSync: (x: number, y: number, vx: number, vy: number, facing: FacingDir) => void;
+  onMoveSync: (x: number, y: number, vx: number, vy: number, facing: FacingDir, seq: number) => void;
   onInteractEntity: (entity: WorldEntityState) => void;
+  onSelectPlayer: (player: PlayerPublicState) => void;
   onCommitInkStroke: (points: { x: number; y: number }[], color: string) => void;
 }
 
@@ -249,6 +364,9 @@ export const GameCanvas: React.FC<Props> = ({
   inkStrokes,
   incomingVfx,
   incomingTexts,
+  remoteMovesRef,
+  chatBubblesRef,
+  forceSyncRef,
   autoTarget,
   joystickVector,
   pixelateMap,
@@ -258,6 +376,7 @@ export const GameCanvas: React.FC<Props> = ({
   onClearAutoTarget,
   onMoveSync,
   onInteractEntity,
+  onSelectPlayer,
   onCommitInkStroke,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -287,8 +406,8 @@ export const GameCanvas: React.FC<Props> = ({
     inkColor,
   };
 
-  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onCommitInkStroke });
-  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onCommitInkStroke };
+  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke });
+  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke };
   const activeStrokeRef = useRef<{ x: number; y: number }[] | null>(null);
 
   const localPosRef = useRef({ x: self.x, y: self.y, facing: self.facing, init: false });
@@ -296,7 +415,26 @@ export const GameCanvas: React.FC<Props> = ({
     localPosRef.current = { x: self.x, y: self.y, facing: self.facing, init: true };
   }
 
-  const remoteSmoothRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const remoteSmoothRef = useRef<
+    Map<
+      string,
+      {
+        rx: number;
+        ry: number;
+        tx: number;
+        ty: number;
+        vx: number;
+        vy: number;
+        facing: FacingDir;
+        anim: PlayerPublicState['anim'];
+        flying: boolean;
+        lastSeq: number;
+        lastPacketAt: number;
+      }
+    >
+  >(new Map());
+  const moveSeqRef = useRef(0);
+  const lastForceSyncNonceRef = useRef(0);
   const keysRef = useRef<Set<string>>(new Set());
   const clickTargetRef = useRef<{ x: number; y: number; entityId?: string } | null>(null);
   const cameraRef = useRef({
@@ -389,6 +527,16 @@ export const GameCanvas: React.FC<Props> = ({
         } else if (v.kind === 'quat_wind' || v.kind === 'quat_tornado') {
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: v.kind === 'quat_tornado' ? 180 : 80, color: '#63f2ff', life: 0, maxLife: 0.48 });
           spawnBursts(v.x, v.y - 20, 18, ['#63f2ff', '#a8f9ff', '#9effd8'], 200, -50);
+        } else if (v.kind === 'thien_kiep') {
+          const isMajor = (v.radius || 180) >= 240;
+          shakeRef.current = {
+            amp: isMajor ? 18 : 13,
+            flashAlpha: isMajor ? 0.38 : 0.26,
+            flashColor: isMajor ? '#d8a6ff' : '#fff0a8',
+          };
+          ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isMajor ? 240 : 175, color: v.color || '#ffd56b', life: 0, maxLife: 0.95 });
+          ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isMajor ? 160 : 120, color: '#ffffff', life: 0, maxLife: 0.65 });
+          spawnBursts(v.x, v.y - 36, isMajor ? 42 : 26, ['#ffffff', '#ffe875', '#b876ff', '#8ce2ff'], 340, 160);
         }
       }
     }
@@ -546,7 +694,17 @@ export const GameCanvas: React.FC<Props> = ({
 
       const manifest = manifests.get(curSelf.worldId) || manifests.get('sect') || null;
       const lp = localPosRef.current;
-      if (curSelf.worldId !== lastWorldId) {
+      const fs = forceSyncRef.current;
+      if (fs && fs.nonce !== lastForceSyncNonceRef.current) {
+        lastForceSyncNonceRef.current = fs.nonce;
+        lastWorldId = fs.worldId;
+        lp.x = fs.x;
+        lp.y = fs.y;
+        cameraRef.current.x = fs.x;
+        cameraRef.current.y = fs.y;
+        clickTargetRef.current = null;
+        remoteSmoothRef.current.clear();
+      } else if (curSelf.worldId !== lastWorldId) {
         lastWorldId = curSelf.worldId;
         lp.x = curSelf.x;
         lp.y = curSelf.y;
@@ -555,7 +713,7 @@ export const GameCanvas: React.FC<Props> = ({
         clickTargetRef.current = null;
         remoteSmoothRef.current.clear();
       }
-      if (Math.hypot(curSelf.x - lp.x, curSelf.y - lp.y) > 260 && !clickTargetRef.current) {
+      if (Math.hypot(curSelf.x - lp.x, curSelf.y - lp.y) > 420 && !clickTargetRef.current) {
         lp.x = curSelf.x;
         lp.y = curSelf.y;
       }
@@ -621,12 +779,14 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       const isMovingNow = Math.hypot(vx, vy) > 2;
-      if (now - lastNetSync >= 110 && (isMovingNow || lastSentMoving || Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2)) {
+      const syncDue = isMovingNow ? now - lastNetSync >= 65 : isMovingNow !== lastSentMoving || (now - lastNetSync >= 140 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
+      if (syncDue && (isMovingNow || lastSentMoving || Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2)) {
         lastNetSync = now;
         lastSentMoving = isMovingNow;
         lastSentX = lp.x;
         lastSentY = lp.y;
-        callbacksRef.current.onMoveSync(lp.x, lp.y, vx, vy, lp.facing);
+        moveSeqRef.current += 1;
+        callbacksRef.current.onMoveSync(lp.x, lp.y, vx, vy, lp.facing, moveSeqRef.current);
       }
 
       // 2. Smooth Camera + Decay Screen Shake
@@ -825,6 +985,7 @@ export const GameCanvas: React.FC<Props> = ({
         }
       }
 
+      const seenRemoteIds = new Set<string>();
       for (const p of allPlayers) {
         const isSelf = p.id === curSelf.id;
         if (!isSelf && !showOthers) continue;
@@ -847,16 +1008,68 @@ export const GameCanvas: React.FC<Props> = ({
             isSelf: true,
           });
         } else {
+          seenRemoteIds.add(p.id);
+          const liveNet = remoteMovesRef.current.get(p.id);
+          const useNet = liveNet && liveNet.worldId === curSelf.worldId && liveNet.seq >= (p.moveSeq || 0);
+          const netX = useNet ? liveNet.x : p.x;
+          const netY = useNet ? liveNet.y : p.y;
+          const netVx = useNet ? liveNet.vx : p.vx;
+          const netVy = useNet ? liveNet.vy : p.vy;
+          const netFacing = useNet ? liveNet.facing : p.facing;
+          const netAnim = useNet ? liveNet.anim : p.anim;
+          const netFlying = useNet ? liveNet.flying : p.flying;
+          const netSeq = useNet ? liveNet.seq : (p.moveSeq || 0);
+
           let rs = remoteSmoothRef.current.get(p.id);
           if (!rs) {
-            rs = { x: p.x, y: p.y };
+            rs = {
+              rx: netX,
+              ry: netY,
+              tx: netX,
+              ty: netY,
+              vx: netVx,
+              vy: netVy,
+              facing: netFacing,
+              anim: netAnim,
+              flying: netFlying,
+              lastSeq: netSeq,
+              lastPacketAt: now,
+            };
             remoteSmoothRef.current.set(p.id, rs);
           } else {
-            rs.x += (p.x - rs.x) * Math.min(1, dt * 10);
-            rs.y += (p.y - rs.y) * Math.min(1, dt * 10);
+            if (netSeq > rs.lastSeq || Math.hypot(netX - rs.tx, netY - rs.ty) > 3 || netVx !== rs.vx || netVy !== rs.vy) {
+              rs.tx = netX;
+              rs.ty = netY;
+              rs.vx = netVx;
+              rs.vy = netVy;
+              rs.facing = netFacing;
+              rs.anim = netAnim;
+              rs.flying = netFlying;
+              rs.lastSeq = netSeq;
+              rs.lastPacketAt = now;
+            }
+            const lead = Math.min(0.22, Math.max(0, (now - rs.lastPacketAt) / 1000));
+            const predX = rs.tx + rs.vx * lead;
+            const predY = rs.ty + rs.vy * lead;
+            if (Math.hypot(predX - rs.rx, predY - rs.ry) > 300) {
+              rs.rx = predX;
+              rs.ry = predY;
+            } else {
+              const damp = 1 - Math.exp(-15 * dt);
+              rs.rx += (predX - rs.rx) * damp;
+              rs.ry += (predY - rs.ry) * damp;
+            }
           }
-          renderables.push({ kind: 'player', y: rs.y, p: { ...p, x: rs.x, y: rs.y }, isSelf: false });
+          renderables.push({
+            kind: 'player',
+            y: rs.ry,
+            p: { ...p, x: rs.rx, y: rs.ry, vx: rs.vx, vy: rs.vy, facing: rs.facing, anim: rs.anim, flying: rs.flying },
+            isSelf: false,
+          });
         }
+      }
+      for (const id of remoteSmoothRef.current.keys()) {
+        if (!seenRemoteIds.has(id)) remoteSmoothRef.current.delete(id);
       }
 
       renderables.sort((a, b) => a.y - b.y);
@@ -893,6 +1106,36 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.strokeRect(Math.round(ent.x - bw / 2), Math.round(ent.y - 34), Math.round(bw), 20);
             ctx.fillStyle = '#f5c451';
             ctx.fillText(txt, Math.round(ent.x), Math.round(ent.y - 19));
+            continue;
+          }
+          if (ent.kind === 'treasure') {
+            const bobY = Math.sin(tSec * 4) * 3;
+            const cx = Math.round(ent.x);
+            const cy = Math.round(ent.y + bobY);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+            ctx.beginPath();
+            ctx.ellipse(cx, ent.y + 6, 20, 7, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Pixel Treasure Chest
+            ctx.fillStyle = '#2d1609';
+            ctx.fillRect(cx - 18, cy - 26, 36, 26);
+            ctx.fillStyle = '#9c5218';
+            ctx.fillRect(cx - 16, cy - 24, 32, 22);
+            ctx.fillStyle = '#f5c451';
+            ctx.fillRect(cx - 16, cy - 17, 32, 4);
+            ctx.fillRect(cx - 4, cy - 19, 8, 8);
+            ctx.fillStyle = '#ffe994';
+            ctx.fillRect(cx - 2, cy - 17, 4, 4);
+            ctx.font = 'bold 13px "Pixelify Sans", monospace';
+            ctx.textAlign = 'center';
+            const tw = ctx.measureText(ent.name).width + 12;
+            ctx.fillStyle = 'rgba(20, 14, 6, 0.88)';
+            ctx.fillRect(Math.round(cx - tw / 2), Math.round(cy - 48), Math.round(tw), 18);
+            ctx.strokeStyle = '#f5c451';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(Math.round(cx - tw / 2), Math.round(cy - 48), Math.round(tw), 18);
+            ctx.fillStyle = '#ffe28a';
+            ctx.fillText(ent.name, cx, Math.round(cy - 34));
             continue;
           }
           if (!entImg || !entMeta) continue;
@@ -1000,7 +1243,7 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.drawImage(cultImg, col * fw, skinIdx * fh, fw, fh, -dw / 2, -dh + 12, dw, dh);
             ctx.restore();
 
-            drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec);
+            drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec, p.weaponLevel || 0);
 
             if (p.shieldUntil > Date.now()) {
               ctx.save();
@@ -1015,8 +1258,11 @@ export const GameCanvas: React.FC<Props> = ({
             }
 
             const tagY = visualY - dh + 10 + hoverY;
-            const wBadge = WEAPON_MAP[p.weaponId || 'kiem']?.name || 'Kiếm';
-            const plate = p.role === 'admin' ? `👑 [ADMIN] ${p.name}` : `${p.name} [${wBadge} · ${realm.shortTag} ${realm.roman}]`;
+            const wBase = WEAPON_MAP[p.weaponId || 'kiem']?.name || 'Kiếm';
+            const wBadge = (p.weaponLevel || 0) > 0 ? `${wBase}+${p.weaponLevel}` : wBase;
+            const tDef = TITLE_MAP[p.titleId || 'tan_tu'];
+            const tPrefix = tDef && tDef.id !== 'tan_tu' && p.role !== 'admin' ? `[${tDef.name}] ` : '';
+            const plate = p.role === 'admin' ? `👑 [ADMIN] ${p.name}` : `${tPrefix}${p.name} [${wBadge} · ${realm.shortTag} ${realm.roman}]`;
             ctx.font = 'bold 14px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
             const pw = ctx.measureText(plate).width + 14;
@@ -1039,6 +1285,25 @@ export const GameCanvas: React.FC<Props> = ({
             }
           }
         }
+      }
+
+      // Pixel Chat Speech Bubbles (always rendered above players & occluders!)
+      const bubbleNow = Date.now();
+      for (const item of renderables) {
+        if (item.kind !== 'player') continue;
+        const p = item.p;
+        const b = chatBubblesRef.current.get(p.id);
+        if (!b) continue;
+        if (b.expiresAt <= bubbleNow) {
+          chatBubblesRef.current.delete(p.id);
+          continue;
+        }
+        const bridgeLift = getBridgeElevationAt(p.x, p.y, p.flying, curSelf.worldId);
+        const visualY = p.y + bridgeLift;
+        const hoverY = p.flying ? -14 + Math.sin(tSec * 5) * 4 : 0;
+        const tagY = visualY - 104 + 10 + hoverY;
+        const extraPvpBar = curSelf.worldId === 'pvp' && !item.isSelf ? 10 : 0;
+        drawPixelChatBubble(ctx, p.x, tagY - 22 - extraPvpBar, b, bubbleNow);
       }
 
       // Shockwave Rings (ground impact)
@@ -1126,7 +1391,12 @@ export const GameCanvas: React.FC<Props> = ({
           return true;
         }
 
-        const dur = v.kind === 'phap_meteor' || v.kind === 'cung_rain' || v.kind === 'quat_tornado' || v.kind === 'dao_whirl' ? 0.68 : 0.42;
+        const dur =
+          v.kind === 'thien_kiep'
+            ? 1.35
+            : v.kind === 'phap_meteor' || v.kind === 'cung_rain' || v.kind === 'quat_tornado' || v.kind === 'dao_whirl'
+            ? 0.68
+            : 0.42;
         if (elapsed >= dur) return false;
         const prog = elapsed / dur;
         ctx.save();
@@ -1267,6 +1537,55 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.lineWidth = 6;
             ctx.beginPath();
             ctx.ellipse(Math.sin(prog * 14 + ring) * 10, yy, rr, rr * 0.35, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (v.kind === 'thien_kiep') {
+          const isMajor = (v.radius || 180) >= 240;
+          const mainColor = v.color || (isMajor ? '#b876ff' : '#ffd56b');
+          const rBase = isMajor ? 150 : 105;
+
+          // Dark tribulation storm vortex overhead
+          ctx.fillStyle = `rgba(18, 12, 34, ${0.72 * (1 - prog * 0.6)})`;
+          ctx.fillRect(Math.round(v.x - rBase * 0.85), Math.round(v.y - 310), Math.round(rBase * 1.7), 44);
+          ctx.fillStyle = mainColor;
+          ctx.globalAlpha = Math.max(0.15, (1 - prog) * 0.55);
+          ctx.fillRect(Math.round(v.x - rBase * 0.6), Math.round(v.y - 294), Math.round(rBase * 1.2), 10);
+
+          // Ground rune circle
+          ctx.save();
+          ctx.translate(v.x, v.y + 4);
+          ctx.rotate(prog * Math.PI * 2.4);
+          ctx.strokeStyle = mainColor;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rBase * (0.65 + prog * 0.35), rBase * 0.28 * (0.65 + prog * 0.35), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let ray = 0; ray < 8; ray++) {
+            const a = (Math.PI * 2 * ray) / 8;
+            ctx.fillStyle = ray % 2 === 0 ? '#ffffff' : mainColor;
+            ctx.fillRect(Math.round(Math.cos(a) * rBase * 0.58) - 3, Math.round(Math.sin(a) * rBase * 0.22) - 3, 6, 6);
+          }
+          ctx.restore();
+
+          // Pixel jagged lightning bolts crashing from clouds
+          const bolts = isMajor ? 4 : 2;
+          for (let b = 0; b < bolts; b++) {
+            const phase = (prog * 3 + b * 0.33) % 1;
+            const bxTop = v.x + (b - (bolts - 1) / 2) * 52 + Math.sin(prog * 18 + b * 5) * 14;
+            const bxBot = v.x + (b - (bolts - 1) / 2) * 20;
+            const segments = 9;
+            ctx.strokeStyle = b % 2 === 0 ? '#ffffff' : mainColor;
+            ctx.lineWidth = phase < 0.45 ? 7 : 3;
+            ctx.globalAlpha = Math.max(0.2, (1 - prog * 0.8) * (phase < 0.55 ? 1 : 0.45));
+            ctx.beginPath();
+            ctx.moveTo(bxTop, v.y - 285);
+            for (let s = 1; s < segments; s++) {
+              const t = s / segments;
+              const jx = bxTop + (bxBot - bxTop) * t + Math.sin(t * 22 + b * 7 + prog * 28) * 18;
+              const jy = v.y - 285 + 280 * t;
+              ctx.lineTo(Math.round(jx / 4) * 4, Math.round(jy / 4) * 4);
+            }
+            ctx.lineTo(bxBot, v.y - 4);
             ctx.stroke();
           }
         }
@@ -1412,6 +1731,19 @@ export const GameCanvas: React.FC<Props> = ({
         return;
       }
       clickTargetRef.current = { x: clickedEnt.x, y: clickedEnt.y + 30, entityId: clickedEnt.id };
+      return;
+    }
+
+    // Click another online player to open their Hồ Sơ Đạo Hữu (Profile / Gift / Admin tools)
+    const clickedPlayer = stateRef.current.players.find((pl) => {
+      if (pl.id === stateRef.current.self.id) return false;
+      const rs = remoteSmoothRef.current.get(pl.id);
+      const px = rs ? rs.rx : pl.x;
+      const py = rs ? rs.ry : pl.y;
+      return Math.hypot(px - wx, py - 32 - wy) < 42;
+    });
+    if (clickedPlayer) {
+      callbacksRef.current.onSelectPlayer(clickedPlayer);
       return;
     }
 

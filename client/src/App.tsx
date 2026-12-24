@@ -17,9 +17,10 @@ import type {
   WorldEntityState,
 } from '../../shared/protocol';
 import { AuthGate } from './components/AuthGate';
-import { GameCanvas } from './components/GameCanvas';
+import { GameCanvas, type ChatBubbleEntry, type ForceSyncState, type RemoteMovePacket } from './components/GameCanvas';
 import { GameModals } from './components/GameModals';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
+import { enterMobileFullscreenIfNeeded } from './utils/fullscreen';
 import { sfx } from './utils/sfx';
 
 const SESSION_STORAGE_KEY = 'vmtt_session_token';
@@ -50,7 +51,12 @@ export function App() {
   const [floatingTexts, setFloatingTexts] = useState<FloatingTextEvent[]>([]);
   const [toast, setToast] = useState<{ text: string; tone: string } | null>(null);
   const [activeModal, setActiveModal] = useState<ModalId>(null);
+  const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
   const [autoTarget, setAutoTarget] = useState<{ x: number; y: number } | null>(null);
+
+  const remoteMovesRef = useRef<Map<string, RemoteMovePacket>>(new Map());
+  const chatBubblesRef = useRef<Map<string, ChatBubbleEntry>>(new Map());
+  const forceSyncRef = useRef<ForceSyncState | null>(null);
 
   const [pixelateMap, setPixelateMap] = useState(false);
   const [sfxEnabled, setSfxEnabled] = useState(true);
@@ -114,6 +120,7 @@ export function App() {
         switch (msg.type) {
           case 'init':
             receivedInit = true;
+            remoteMovesRef.current.clear();
             setSelf(msg.self);
             setPlayers(msg.players);
             setEntities(msg.entities);
@@ -132,15 +139,48 @@ export function App() {
               );
             }
             break;
+          case 'player_move':
+            remoteMovesRef.current.set(msg.id, msg);
+            break;
+          case 'force_sync':
+            remoteMovesRef.current.clear();
+            forceSyncRef.current = {
+              worldId: msg.worldId,
+              x: msg.x,
+              y: msg.y,
+              nonce: (forceSyncRef.current?.nonce || 0) + 1,
+            };
+            break;
+          case 'kicked':
+            showToast(msg.reason, 'error');
+            window.alert(msg.reason);
+            clearSession(false);
+            break;
           case 'tick':
             setSelf(msg.self);
             setPlayers(msg.players);
             setEntities(msg.entities);
-            if (msg.vfx && msg.vfx.length) setVfxEvents(msg.vfx);
+            if (msg.vfx && msg.vfx.length) {
+              setVfxEvents(msg.vfx);
+              for (const v of msg.vfx) {
+                if (v.kind === 'thien_kiep') {
+                  sfx.thienKiep((v.radius || 0) >= 240);
+                }
+              }
+            }
             if (msg.floatingTexts && msg.floatingTexts.length) setFloatingTexts(msg.floatingTexts);
             break;
           case 'chat_msg':
             setChats((prev) => [...prev.slice(-60), msg.message]);
+            if (msg.message.senderId && msg.message.senderId !== 'sys' && msg.message.channel !== 'system') {
+              const nowMs = Date.now();
+              chatBubblesRef.current.set(msg.message.senderId, {
+                text: msg.message.text,
+                color: msg.message.realmColor || '#f5c451',
+                startedAt: nowMs,
+                expiresAt: nowMs + 5600,
+              });
+            }
             break;
           case 'sects_update':
             setSects(msg.sects);
@@ -195,6 +235,16 @@ export function App() {
       ws.close();
     };
   }, [token, reconnectNonce, showToast, clearSession]);
+
+  // Auto-enter fullscreen on first tap when running on mobile (covers auto-login reload)
+  useEffect(() => {
+    if (!self) return;
+    const onFirstTouch = () => {
+      void enterMobileFullscreenIfNeeded();
+    };
+    window.addEventListener('pointerdown', onFirstTouch, { once: true, passive: true });
+    return () => window.removeEventListener('pointerdown', onFirstTouch);
+  }, [Boolean(self)]);
 
   // Global combat & action hotkeys
   useEffect(() => {
@@ -265,6 +315,9 @@ export function App() {
         sfx.click();
         sendMsg({ type: 'get_leaderboard' });
         setActiveModal('leaderboard');
+      } else if (ent.kind === 'treasure') {
+        sfx.pickup();
+        sendMsg({ type: 'interact', entityId: ent.id });
       } else {
         sfx.skill();
         sendMsg({ type: 'interact', entityId: ent.id });
@@ -341,6 +394,9 @@ export function App() {
         inkStrokes={inkStrokes}
         incomingVfx={vfxEvents}
         incomingTexts={floatingTexts}
+        remoteMovesRef={remoteMovesRef}
+        chatBubblesRef={chatBubblesRef}
+        forceSyncRef={forceSyncRef}
         autoTarget={autoTarget}
         joystickVector={joystickVector}
         pixelateMap={pixelateMap}
@@ -348,8 +404,13 @@ export function App() {
         brushDrawActive={brushDrawActive && self.weaponId === 'hoa'}
         inkColor={inkColor}
         onClearAutoTarget={() => setAutoTarget(null)}
-        onMoveSync={(x, y, vx, vy, facing) => sendMsg({ type: 'move', x, y, vx, vy, facing })}
+        onMoveSync={(x, y, vx, vy, facing, seq) => sendMsg({ type: 'move', x, y, vx, vy, facing, seq })}
         onInteractEntity={handleInteractEntity}
+        onSelectPlayer={(pl) => {
+          sfx.click();
+          setInspectedPlayerId(pl.id);
+          setActiveModal('inspect');
+        }}
         onCommitInkStroke={(points, color) => {
           sfx.inkBrush();
           sendMsg({ type: 'draw_ink', points, color, attack: true });
@@ -422,6 +483,7 @@ export function App() {
         modal={activeModal}
         self={self}
         players={players}
+        inspectedPlayer={players.find((p) => p.id === inspectedPlayerId) || null}
         sects={sects}
         market={market}
         leaderboard={leaderboard}
@@ -448,6 +510,10 @@ export function App() {
         onLogout={() => clearSession(true)}
         onClose={() => setActiveModal(null)}
         onSend={sendMsg}
+        onInspectPlayer={(id) => {
+          setInspectedPlayerId(id);
+          setActiveModal('inspect');
+        }}
         onNavigateToZone={handleNavigateToZone}
       />
 

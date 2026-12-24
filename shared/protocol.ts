@@ -10,8 +10,11 @@ export interface PlayerPublicState {
   role: UserRole;
   skinId: SkinId;
   weaponId: WeaponId;
+  weaponLevel: number;
   worldId: WorldId;
   realmId: number;
+  titleId: string;
+  bio: string;
   x: number;
   y: number;
   vx: number;
@@ -27,10 +30,17 @@ export interface PlayerPublicState {
   maxHp: number;
   mp: number;
   maxMp: number;
+  atk: number;
+  critChance: number;
   combatPower: number;
   pvpKills: number;
+  beastsKilled: number;
+  pillsCrafted: number;
+  treasuresOpened: number;
   petId: 'crane' | 'fox' | null;
   sectName: string | null;
+  gongfa: Record<string, number>;
+  moveSeq?: number;
 }
 
 export interface LeaderboardEntry {
@@ -39,6 +49,7 @@ export interface LeaderboardEntry {
   skinId: SkinId;
   weaponId: WeaponId;
   realmId: number;
+  titleId: string;
   combatPower: number;
   pvpKills: number;
   sectName: string | null;
@@ -47,13 +58,23 @@ export interface LeaderboardEntry {
 
 export interface AdminPlayerSummary {
   id: string;
+  username: string;
   name: string;
   role: UserRole;
   realmId: number;
+  weaponId: WeaponId;
+  skinId: SkinId;
   spiritStones: number;
   immortalJade: number;
+  combatPower: number;
+  pvpKills: number;
   online: boolean;
   worldId: WorldId;
+  x: number;
+  y: number;
+  banned: boolean;
+  banReason: string;
+  muted: boolean;
 }
 
 export interface PlayerPrivateState extends PlayerPublicState {
@@ -65,18 +86,21 @@ export interface PlayerPrivateState extends PlayerPublicState {
   qiMultiplier: number;
   doublePillUntil: number;
   tuLinhBuffUntil: number;
+  tribulationBuffUntil: number;
   inventory: Record<string, number>;
-  gongfa: Record<string, number>;
   ownedPets: ('crane' | 'fox')[];
   activeQuestId: string;
   questProgress: number;
+  lastCheckinDay: string;
+  checkinStreak: number;
+  muted: boolean;
   cooldowns: Record<string, number>; // skillId -> timestamp ready
 }
 
 export interface WorldEntityState {
   id: string;
   worldId: WorldId;
-  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele';
+  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure';
   name: string;
   zoneId: string;
   x: number;
@@ -152,9 +176,12 @@ export interface InkStrokeEvent {
 
 // Client -> Server WebSocket messages
 export type ClientMessage =
-  | { type: 'move'; x: number; y: number; vx: number; vy: number; facing: FacingDir }
+  | { type: 'move'; x: number; y: number; vx: number; vy: number; facing: FacingDir; seq?: number }
   | { type: 'change_skin'; skinId: SkinId }
   | { type: 'change_weapon'; weaponId: WeaponId }
+  | { type: 'update_profile'; name?: string; titleId?: string; bio?: string }
+  | { type: 'claim_daily' }
+  | { type: 'send_gift_player'; targetAccountId: string; spiritStones?: number; itemId?: string; qty?: number }
   | { type: 'teleport_world'; target: WorldId }
   | { type: 'get_leaderboard' }
   | { type: 'toggle_fly' }
@@ -168,6 +195,7 @@ export type ClientMessage =
   | { type: 'use_item'; itemId: string }
   | { type: 'craft_pill'; recipeId: string }
   | { type: 'upgrade_gongfa'; gongfaId: string }
+  | { type: 'upgrade_weapon' }
   | { type: 'buy_pet'; petId: 'crane' | 'fox' }
   | { type: 'equip_pet'; petId: 'crane' | 'fox' | null }
   | { type: 'claim_quest' }
@@ -186,6 +214,12 @@ export type ClientMessage =
   | { type: 'admin_rain_gifts'; spiritStones: number; immortalJade: number; itemId?: string; qty?: number }
   | { type: 'admin_toggle_godmode' }
   | { type: 'admin_teleport'; worldId?: WorldId; x?: number; y?: number; targetPlayerId?: string }
+  | { type: 'admin_teleport_player'; targetAccountId: string; worldId?: WorldId; x?: number; y?: number; toSelf?: boolean }
+  | { type: 'admin_ban'; targetAccountId: string; banned: boolean; reason?: string }
+  | { type: 'admin_kick'; targetAccountId: string; reason?: string }
+  | { type: 'admin_mute'; targetAccountId: string; muted: boolean }
+  | { type: 'admin_grant_pet'; targetAccountId: string; petId: 'crane' | 'fox' }
+  | { type: 'admin_spawn_event'; eventType: 'treasure' | 'boss' }
   | { type: 'admin_heal_all' };
 
 // Server -> Client WebSocket messages
@@ -210,6 +244,21 @@ export type ServerMessage =
       vfx?: VfxEvent[];
       floatingTexts?: FloatingTextEvent[];
     }
+  | {
+      type: 'player_move';
+      id: string;
+      worldId: WorldId;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      facing: FacingDir;
+      flying: boolean;
+      anim: PlayerPublicState['anim'];
+      seq: number;
+    }
+  | { type: 'force_sync'; worldId: WorldId; x: number; y: number }
+  | { type: 'kicked'; reason: string }
   | { type: 'ink_stroke'; stroke: InkStrokeEvent }
   | { type: 'leaderboard_update'; leaderboard: LeaderboardEntry[] }
   | { type: 'admin_accounts'; accounts: AdminPlayerSummary[] }

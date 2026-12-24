@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type WebSocket from 'ws';
 import {
   ALCHEMY_RECIPES,
+  DAILY_REWARDS,
   GONGFA_LIST,
   ITEMS,
   PETS,
@@ -12,14 +13,17 @@ import {
   SECT_RETURN_SPAWN,
   SECT_TO_PVP_PORTAL,
   SKINS,
+  TITLE_MAP,
   WEAPONS,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   type WeaponId,
   type WorldId,
   clampToNearestWalkable,
+  getWeaponDef,
   getZoneAtPoint,
   isPointWalkable,
+  isTitleUnlocked,
 } from '../../shared/gameData.js';
 import {
   type CombatActor,
@@ -58,6 +62,8 @@ interface OnlinePlayer extends PlayerPrivateState {
   castAnimUntil: number;
   breakthroughAnimUntil: number;
   comboCount: number;
+  moveSeq: number;
+  lastBeastAttackAt?: number;
 }
 
 export class GameWorld {
@@ -88,14 +94,21 @@ export class GameWorld {
       { id: 'dummy_1', worldId: 'sect', kind: 'dummy', name: 'Mộc Nhân Thiết Cốt', zoneId: 'dien-vo-truong', x: 2980, y: 1180, hp: 2200, maxHp: 2200, respawnAt: 0, hitFlashUntil: 0 },
       { id: 'dummy_2', worldId: 'sect', kind: 'dummy', name: 'Mộc Nhân Thiết Cốt', zoneId: 'dien-vo-truong', x: 2980, y: 1360, hp: 2200, maxHp: 2200, respawnAt: 0, hitFlashUntil: 0 },
 
-      { id: 'beast_1', worldId: 'sect', kind: 'demon_beast', name: 'Huyền Thiên Yêu Lang', zoneId: 'dien-vo-truong', x: 3440, y: 1200, hp: 4800, maxHp: 4800, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'beast_2', worldId: 'sect', kind: 'demon_beast', name: 'Huyền Thiên Yêu Lang', zoneId: 'dien-vo-truong', x: 3440, y: 1370, hp: 4800, maxHp: 4800, respawnAt: 0, hitFlashUntil: 0 },
-      { id: 'beast_3', worldId: 'sect', kind: 'demon_beast', name: 'Thủy Tinh Yêu Thú', zoneId: 'linh-mach-dong', x: 280, y: 560, hp: 6500, maxHp: 6500, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_1', worldId: 'sect', kind: 'demon_beast', name: 'Huyền Thiên Yêu Lang', zoneId: 'dien-vo-truong', x: 3440, y: 1200, hp: 5800, maxHp: 5800, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_2', worldId: 'sect', kind: 'demon_beast', name: 'Huyền Thiên Yêu Lang', zoneId: 'dien-vo-truong', x: 3440, y: 1370, hp: 5800, maxHp: 5800, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_3', worldId: 'sect', kind: 'demon_beast', name: 'Thủy Tinh Yêu Thú', zoneId: 'linh-mach-dong', x: 280, y: 560, hp: 7800, maxHp: 7800, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_boss_1', worldId: 'sect', kind: 'demon_beast', name: 'Hắc Phong Yêu Vương', zoneId: 'dien-vo-truong', x: 3580, y: 1280, hp: 16000, maxHp: 16000, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'beast_boss_2', worldId: 'pvp', kind: 'demon_beast', name: 'Viêm Ma Yêu Tướng', zoneId: 'pvp-center', x: 1920, y: 1580, hp: 24000, maxHp: 24000, respawnAt: 0, hitFlashUntil: 0 },
 
       // PVP ARENA ENTITIES
       { id: 'pvp_stele', worldId: 'pvp', kind: 'pvp_stele', name: 'Bảng Phong Thần', zoneId: 'pvp-leaderboard', x: 1920, y: 315, hp: 99999, maxHp: 99999, respawnAt: 0, hitFlashUntil: 0 },
       { id: 'pvp_dummy_1', worldId: 'pvp', kind: 'dummy', name: 'Mộc Nhân Đấu Trường', zoneId: 'pvp-center', x: 3250, y: 1120, hp: 4000, maxHp: 4000, respawnAt: 0, hitFlashUntil: 0 },
       { id: 'pvp_dummy_2', worldId: 'pvp', kind: 'dummy', name: 'Mộc Nhân Đấu Trường', zoneId: 'pvp-center', x: 3340, y: 1120, hp: 4000, maxHp: 4000, respawnAt: 0, hitFlashUntil: 0 },
+
+      // KY NGO BAO RUONG (Mystery Treasure Chests)
+      { id: 'treasure_1', worldId: 'sect', kind: 'treasure', name: 'Bảo Rương Vọng Tiên', zoneId: 'vong-tien-dinh', x: 2770, y: 265, hp: 1, maxHp: 1, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'treasure_2', worldId: 'sect', kind: 'treasure', name: 'Bảo Rương Linh Mạch', zoneId: 'linh-mach-dong', x: 360, y: 740, hp: 1, maxHp: 1, respawnAt: 0, hitFlashUntil: 0 },
+      { id: 'treasure_3', worldId: 'pvp', kind: 'treasure', name: 'Chiến Lợi Bảo Rương', zoneId: 'pvp-center', x: 3420, y: 1080, hp: 1, maxHp: 1, respawnAt: 0, hitFlashUntil: 0 },
     ];
   }
 
@@ -129,7 +142,7 @@ export class GameWorld {
     const realm = REALMS[Math.min(REALMS.length - 1, Math.max(0, p.realmId))];
 
     let qiBonusPct = 0;
-    let atkBonusPct = 0;
+    let atkBonusPct = (p.weaponLevel || 0) * 8;
     let hpBonusPct = 0;
 
     for (const gf of GONGFA_LIST) {
@@ -170,6 +183,9 @@ export class GameWorld {
     p.mp = Math.min(p.mp, p.maxMp);
 
     const effectiveAtk = Math.round(realm.baseAtk * (1 + atkBonusPct / 100));
+    const wDef = getWeaponDef(p.weaponId);
+    p.atk = effectiveAtk;
+    p.critChance = Number(Math.min(0.75, wDef.basicAttack.critChance + p.realmId * 0.006 + (p.weaponLevel || 0) * 0.01).toFixed(3));
     p.qiPerSec = Math.round(realm.qiPerSec * (1 + qiBonusPct / 100));
     p.qiMultiplier = Number(mult.toFixed(1));
     p.combatPower = Math.round(
@@ -177,13 +193,14 @@ export class GameWorld {
         p.maxMp * 1.4 +
         effectiveAtk * 32 +
         (p.realmId + 1) * 450 +
+        (p.weaponLevel || 0) * 380 +
         (p.petId ? 1200 : 0)
     );
   }
 
   private getEffectiveAtk(p: OnlinePlayer): number {
     const realm = REALMS[Math.min(REALMS.length - 1, Math.max(0, p.realmId))];
-    let atkBonusPct = 0;
+    let atkBonusPct = (p.weaponLevel || 0) * 8;
     for (const gf of GONGFA_LIST) {
       atkBonusPct += (p.gongfa[gf.id] || 0) * gf.atkPctPerLevel;
     }
@@ -196,10 +213,13 @@ export class GameWorld {
 
   addPlayer(accountId: string, ws: WebSocket) {
     const row = db.prepare('SELECT * FROM characters WHERE account_id = ?').get(accountId) as any;
-    const acc = db.prepare('SELECT last_seen_at, role FROM accounts WHERE id = ?').get(accountId) as
-      | { last_seen_at: number; role: string }
+    const acc = db.prepare('SELECT last_seen_at, role, banned, ban_reason, muted FROM accounts WHERE id = ?').get(accountId) as
+      | { last_seen_at: number; role: string; banned?: number; ban_reason?: string; muted?: number }
       | undefined;
-    if (!row || !acc) {
+    if (!row || !acc || acc.banned) {
+      if (acc?.banned) {
+        this.send(ws, { type: 'kicked', reason: `Tài khoản đã bị Admin phong ấn: ${acc.ban_reason || 'Vi phạm quy tắc'}` });
+      }
       ws.close();
       return;
     }
@@ -253,8 +273,16 @@ export class GameWorld {
       maxHp: realm.maxHp,
       mp: row.mp,
       maxMp: realm.maxMp,
+      atk: realm.baseAtk,
+      critChance: 0.25,
       combatPower: row.combat_power || 18400,
       pvpKills: row.pvp_kills || 0,
+      beastsKilled: row.beasts_killed || 0,
+      pillsCrafted: row.pills_crafted || 0,
+      treasuresOpened: row.treasures_opened || 0,
+      weaponLevel: row.weapon_level || 0,
+      titleId: row.title_id || (role === 'admin' ? 'thien_dao' : 'tan_tu'),
+      bio: row.bio || 'Nhất niệm thành tiên, vạn kiếp bất diệt.',
       petId: row.pet_id || null,
       sectName: this.getSectName(row.sect_id),
       sectId: row.sect_id || null,
@@ -266,11 +294,15 @@ export class GameWorld {
       qiMultiplier: 1.0,
       doublePillUntil: row.double_pill_until || 0,
       tuLinhBuffUntil: row.tu_linh_buff_until || 0,
+      tribulationBuffUntil: row.tribulation_buff_until || 0,
       inventory: JSON.parse(row.inventory_json || '{}'),
       gongfa: JSON.parse(row.gongfa_json || '{}'),
       ownedPets: JSON.parse(row.owned_pets_json || '[]'),
       activeQuestId: row.active_quest_id || 'q_collect_herb',
       questProgress: row.quest_progress || 0,
+      lastCheckinDay: row.last_checkin_day || '',
+      checkinStreak: row.checkin_streak || 0,
+      muted: Boolean(acc.muted),
       cooldowns: {},
       ws,
       lastQiGrantAt: now,
@@ -280,6 +312,7 @@ export class GameWorld {
       castAnimUntil: 0,
       breakthroughAnimUntil: 0,
       comboCount: 0,
+      moveSeq: 0,
     };
 
     this.computeStats(player, now);
@@ -315,7 +348,9 @@ export class GameWorld {
         spirit_stones = ?, immortal_jade = ?, x = ?, y = ?,
         inventory_json = ?, gongfa_json = ?, owned_pets_json = ?, pet_id = ?,
         active_quest_id = ?, quest_progress = ?, sect_id = ?,
-        double_pill_until = ?, tu_linh_buff_until = ?, pvp_kills = ?, combat_power = ?, god_mode = ?, updated_at = ?
+        double_pill_until = ?, tu_linh_buff_until = ?, tribulation_buff_until = ?, pvp_kills = ?, combat_power = ?, god_mode = ?,
+        title_id = ?, bio = ?, last_checkin_day = ?, checkin_streak = ?,
+        beasts_killed = ?, pills_crafted = ?, treasures_opened = ?, weapon_level = ?, updated_at = ?
       WHERE account_id = ?
     `).run(
       p.name,
@@ -339,9 +374,18 @@ export class GameWorld {
       p.sectId,
       p.doublePillUntil,
       p.tuLinhBuffUntil,
+      p.tribulationBuffUntil,
       p.pvpKills,
       p.combatPower,
       p.godMode ? 1 : 0,
+      p.titleId,
+      p.bio,
+      p.lastCheckinDay,
+      p.checkinStreak,
+      p.beastsKilled,
+      p.pillsCrafted,
+      p.treasuresOpened,
+      p.weaponLevel || 0,
       Date.now(),
       p.id
     );
@@ -356,6 +400,8 @@ export class GameWorld {
       weaponId: p.weaponId,
       worldId: p.worldId,
       realmId: p.realmId,
+      titleId: p.titleId,
+      bio: p.bio,
       x: p.x,
       y: p.y,
       vx: p.vx,
@@ -371,10 +417,18 @@ export class GameWorld {
       maxHp: p.maxHp,
       mp: Math.round(p.mp),
       maxMp: p.maxMp,
+      atk: p.atk,
+      critChance: p.critChance,
       combatPower: p.combatPower,
       pvpKills: p.pvpKills,
+      beastsKilled: p.beastsKilled,
+      pillsCrafted: p.pillsCrafted,
+      treasuresOpened: p.treasuresOpened,
+      weaponLevel: p.weaponLevel || 0,
       petId: p.petId,
       sectName: p.sectName,
+      gongfa: p.gongfa,
+      moveSeq: p.moveSeq,
     };
   }
 
@@ -389,11 +443,14 @@ export class GameWorld {
       qiMultiplier: p.qiMultiplier,
       doublePillUntil: p.doublePillUntil,
       tuLinhBuffUntil: p.tuLinhBuffUntil,
+      tribulationBuffUntil: p.tribulationBuffUntil,
       inventory: p.inventory,
-      gongfa: p.gongfa,
       ownedPets: p.ownedPets,
       activeQuestId: p.activeQuestId,
       questProgress: p.questProgress,
+      lastCheckinDay: p.lastCheckinDay,
+      checkinStreak: p.checkinStreak,
+      muted: p.muted,
       cooldowns: p.cooldowns,
     };
   }
@@ -432,11 +489,11 @@ export class GameWorld {
     const rows = db
       .prepare(`
         SELECT c.account_id as id, c.name, c.skin_id as skinId, c.weapon_id as weaponId, c.realm_id as realmId,
-               c.combat_power as combatPower, c.pvp_kills as pvpKills, s.name as sectName
+               c.title_id as titleId, c.combat_power as combatPower, c.pvp_kills as pvpKills, s.name as sectName
         FROM characters c
         JOIN accounts a ON a.id = c.account_id
         LEFT JOIN sects s ON s.id = c.sect_id
-        WHERE a.role != 'admin'
+        WHERE a.role != 'admin' AND a.banned = 0
         ORDER BY c.pvp_kills DESC, c.realm_id DESC, c.combat_power DESC
         LIMIT 30
       `)
@@ -447,6 +504,7 @@ export class GameWorld {
       skinId: r.skinId,
       weaponId: WEAPONS.some((w) => w.id === r.weaponId) ? r.weaponId : 'kiem',
       realmId: r.realmId,
+      titleId: r.titleId || 'tan_tu',
       combatPower: r.combatPower || 0,
       pvpKills: r.pvpKills || 0,
       sectName: r.sectName || null,
@@ -457,25 +515,38 @@ export class GameWorld {
   private getAdminAccountSummaries(): AdminPlayerSummary[] {
     const rows = db
       .prepare(`
-        SELECT a.id, c.name, a.role, c.realm_id as realmId, c.spirit_stones as spiritStones,
-               c.immortal_jade as immortalJade, c.world_id as worldId
+        SELECT a.id, a.username, c.name, a.role, a.banned, a.ban_reason as banReason, a.muted,
+               c.realm_id as realmId, c.weapon_id as weaponId, c.skin_id as skinId,
+               c.spirit_stones as spiritStones, c.immortal_jade as immortalJade,
+               c.combat_power as combatPower, c.pvp_kills as pvpKills,
+               c.world_id as worldId, c.x, c.y
         FROM accounts a
         JOIN characters c ON c.account_id = a.id
         ORDER BY a.created_at ASC
-        LIMIT 100
+        LIMIT 120
       `)
       .all() as any[];
     return rows.map((r) => {
       const live = this.players.get(r.id);
       return {
         id: r.id,
+        username: r.username,
         name: live ? live.name : r.name,
         role: r.role === 'admin' ? 'admin' : 'player',
         realmId: live ? live.realmId : r.realmId,
+        weaponId: WEAPONS.some((w) => w.id === (live ? live.weaponId : r.weaponId)) ? (live ? live.weaponId : r.weaponId) : 'kiem',
+        skinId: SKINS.some((s) => s.id === (live ? live.skinId : r.skinId)) ? (live ? live.skinId : r.skinId) : 'male_thanhvan',
         spiritStones: live ? live.spiritStones : r.spiritStones,
         immortalJade: live ? live.immortalJade : r.immortalJade,
+        combatPower: live ? live.combatPower : (r.combatPower || 0),
+        pvpKills: live ? live.pvpKills : (r.pvpKills || 0),
         online: Boolean(live),
         worldId: live ? live.worldId : r.worldId === 'pvp' ? 'pvp' : 'sect',
+        x: live ? live.x : r.x,
+        y: live ? live.y : r.y,
+        banned: Boolean(r.banned),
+        banReason: r.banReason || '',
+        muted: live ? live.muted : Boolean(r.muted),
       };
     });
   }
@@ -516,6 +587,27 @@ export class GameWorld {
     p.questProgress = Math.min(q.targetCount, p.questProgress + amount);
   }
 
+  private broadcastMove(p: OnlinePlayer) {
+    const pkt = JSON.stringify({
+      type: 'player_move',
+      id: p.id,
+      worldId: p.worldId,
+      x: p.x,
+      y: p.y,
+      vx: p.vx,
+      vy: p.vy,
+      facing: p.facing,
+      flying: p.flying,
+      anim: p.anim,
+      seq: p.moveSeq,
+    } satisfies ServerMessage);
+    for (const op of this.players.values()) {
+      if (op.id !== p.id && op.worldId === p.worldId && op.ws.readyState === 1) {
+        op.ws.send(pkt);
+      }
+    }
+  }
+
   private teleportToWorld(p: OnlinePlayer, target: WorldId, now = Date.now()) {
     p.lastTeleportAt = now;
     p.worldId = target;
@@ -534,6 +626,9 @@ export class GameWorld {
       p.facing = 'up';
       this.send(p.ws, { type: 'toast', text: 'Đã quay về Cổng Sơn Môn.', tone: 'info' });
     }
+    p.moveSeq += 1;
+    this.send(p.ws, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
+    this.broadcastMove(p);
     this.persistPlayer(p);
   }
 
@@ -556,9 +651,12 @@ export class GameWorld {
         p.vx = msg.vx;
         p.vy = msg.vy;
         p.facing = msg.facing;
+        p.moveSeq = Math.max(p.moveSeq + 1, msg.seq || 0);
         if (Math.hypot(p.vx, p.vy) > 5) {
           p.meditating = false;
         }
+        p.anim = Math.hypot(p.vx, p.vy) > 5 ? (p.flying ? 'ngukiem' : 'walk') : p.meditating || p.autoCultivate ? 'meditate' : 'idle';
+        this.broadcastMove(p);
 
         // Stairs portal auto-teleport between Cổng Sơn Môn <-> Đấu Trường PvP (2.5s cooldown)
         if (now - p.lastTeleportAt > 2500) {
@@ -598,6 +696,112 @@ export class GameWorld {
         p.comboCount = 0;
         this.persistPlayer(p);
         this.send(p.ws, { type: 'toast', text: `Đã chuyển tu ${foundW.sectName} (${foundW.weaponLabel})!`, tone: 'gold' });
+        break;
+      }
+
+      case 'update_profile': {
+        let changed = false;
+        if (typeof msg.name === 'string') {
+          const cleanName = msg.name.trim().slice(0, 18);
+          if (cleanName.length < 2) {
+            this.send(p.ws, { type: 'toast', text: 'Đạo hiệu phải có ít nhất 2 ký tự!', tone: 'error' });
+            return;
+          }
+          if (cleanName !== p.name) {
+            const oldName = p.name;
+            p.name = cleanName;
+            db.prepare('UPDATE accounts SET display_name = ? WHERE id = ?').run(cleanName, p.id);
+            db.prepare('UPDATE sects SET leader_name = ? WHERE leader_name = ?').run(cleanName, oldName);
+            this.broadcast({ type: 'sects_update', sects: this.getSects() });
+            changed = true;
+          }
+        }
+        if (typeof msg.titleId === 'string' && TITLE_MAP[msg.titleId]) {
+          if (
+            !isTitleUnlocked(msg.titleId, {
+              role: p.role,
+              realmId: p.realmId,
+              pillsCrafted: p.pillsCrafted,
+              pvpKills: p.pvpKills,
+              beastsKilled: p.beastsKilled,
+            })
+          ) {
+            this.send(p.ws, { type: 'toast', text: 'Chưa đủ điều kiện mở khóa danh hiệu này!', tone: 'error' });
+            return;
+          }
+          p.titleId = msg.titleId;
+          changed = true;
+        }
+        if (typeof msg.bio === 'string') {
+          p.bio = msg.bio.trim().slice(0, 64) || 'Nhất niệm thành tiên, vạn kiếp bất diệt.';
+          changed = true;
+        }
+        if (changed) {
+          this.persistPlayer(p);
+          this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
+          this.send(p.ws, { type: 'toast', text: 'Đã cập nhật Hồ Sơ Đạo Hữu!', tone: 'gold' });
+        }
+        break;
+      }
+
+      case 'claim_daily': {
+        const today = new Date(now + 7 * 3600 * 1000).toISOString().slice(0, 10);
+        if (p.lastCheckinDay === today) {
+          this.send(p.ws, { type: 'toast', text: 'Hôm nay bạn đã Điểm Danh rồi! Hãy quay lại ngày mai.', tone: 'info' });
+          return;
+        }
+        const nextStreak = (p.checkinStreak % DAILY_REWARDS.length) + 1;
+        const reward = DAILY_REWARDS[nextStreak - 1];
+        p.lastCheckinDay = today;
+        p.checkinStreak = nextStreak;
+        p.spiritStones += reward.spiritStones;
+        p.immortalJade += reward.immortalJade;
+        p.tuVi = Math.min(p.maxTuVi, p.tuVi + reward.tuVi);
+        if (reward.itemId && reward.qty) {
+          p.inventory[reward.itemId] = (p.inventory[reward.itemId] || 0) + reward.qty;
+        }
+        this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: p.x, y: p.y });
+        this.persistPlayer(p);
+        this.send(p.ws, {
+          type: 'toast',
+          text: `Điểm Danh Ngày ${nextStreak}: +${reward.spiritStones} Đá, +${reward.immortalJade} Ngọc, +${reward.tuVi} Tu Vi!`,
+          tone: 'gold',
+        });
+        break;
+      }
+
+      case 'send_gift_player': {
+        if (msg.targetAccountId === p.id) return;
+        const target = this.players.get(msg.targetAccountId);
+        if (!target) {
+          this.send(p.ws, { type: 'toast', text: 'Đạo hữu nhận quà đang offline!', tone: 'error' });
+          return;
+        }
+        const stones = Math.max(0, Math.round(msg.spiritStones || 0));
+        const qty = Math.max(0, Math.round(msg.qty || 0));
+        const item = msg.itemId ? ITEMS[msg.itemId] : undefined;
+        if (stones === 0 && (!item || qty === 0)) return;
+        if (p.spiritStones < stones) {
+          this.send(p.ws, { type: 'toast', text: 'Không đủ Linh Thạch để tặng!', tone: 'error' });
+          return;
+        }
+        if (item && qty > 0 && (p.inventory[item.id] || 0) < qty) {
+          this.send(p.ws, { type: 'toast', text: `Không đủ ${item.name} trong hành trang!`, tone: 'error' });
+          return;
+        }
+        p.spiritStones -= stones;
+        target.spiritStones += stones;
+        if (item && qty > 0) {
+          p.inventory[item.id] -= qty;
+          if (p.inventory[item.id] <= 0) delete p.inventory[item.id];
+          target.inventory[item.id] = (target.inventory[item.id] || 0) + qty;
+        }
+        this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'danhoi', x: target.x, y: target.y });
+        this.persistPlayer(p);
+        this.persistPlayer(target);
+        const giftLabel = [stones > 0 ? `${stones} Đá` : '', item && qty > 0 ? `${qty}x ${item.name}` : ''].filter(Boolean).join(' & ');
+        this.send(p.ws, { type: 'toast', text: `Đã tặng ${target.name}: ${giftLabel}!`, tone: 'gold' });
+        this.send(target.ws, { type: 'toast', text: `${p.name} vừa tặng bạn ${giftLabel}!`, tone: 'gold' });
         break;
       }
 
@@ -691,6 +895,22 @@ export class GameWorld {
           ent.respawnAt = now + 12000;
           this.advanceQuest(p, 'herb', 1);
           this.pendingTexts.push({ id: crypto.randomUUID(), x: ent.x, y: ent.y - 24, text: `+1 ${ITEMS[itemId].name}`, color: '#58e396', kind: 'qi' });
+        } else if (ent.kind === 'treasure') {
+          ent.respawnAt = now + 45000;
+          const stones = 280 + Math.floor(Math.random() * 360);
+          const jade = 12 + Math.floor(Math.random() * 20);
+          const tuVi = 200 + Math.floor(Math.random() * 250);
+          const lootPool = ['tu_khi_dan', 'hoi_linh_dan', 'truc_co_dan', 'kim_dan_bao_lo'];
+          const bonusItem = lootPool[Math.floor(Math.random() * (p.realmId >= 6 ? 4 : 3))];
+          p.spiritStones += stones;
+          p.immortalJade += jade;
+          p.tuVi = Math.min(p.maxTuVi, p.tuVi + tuVi);
+          p.inventory[bonusItem] = (p.inventory[bonusItem] || 0) + 1;
+          p.treasuresOpened += 1;
+          this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: ent.x, y: ent.y });
+          this.pendingTexts.push({ id: crypto.randomUUID(), x: ent.x, y: ent.y - 34, text: `KỲ NGỘ! +${stones} Đá +${jade} Ngọc`, color: '#f5c451', kind: 'system' });
+          this.send(p.ws, { type: 'toast', text: `Mở ${ent.name}: +${stones} Đá, +${jade} Tiên Ngọc, +1 ${ITEMS[bonusItem].name}!`, tone: 'gold' });
+          this.persistPlayer(p);
         } else if (ent.kind === 'dummy' || ent.kind === 'demon_beast') {
           this.damageEntity(p, ent, this.getEffectiveAtk(p), false, now);
         }
@@ -708,24 +928,100 @@ export class GameWorld {
           return;
         }
         const nextRealm = REALMS[p.realmId + 1];
-        const success = p.role === 'admin' || Math.random() <= realm.breakthroughRate;
+        const reqItemId = realm.breakthroughItemId;
+        const reqQty = realm.breakthroughItemQty || 1;
+        if (reqItemId && p.role !== 'admin') {
+          const owned = p.inventory[reqItemId] || 0;
+          if (owned < reqQty) {
+            const itemName = ITEMS[reqItemId]?.name || reqItemId;
+            this.send(p.ws, {
+              type: 'toast',
+              text: `Đại cảnh giới cần ${reqQty}x ${itemName} để độ kiếp lên ${nextRealm.name}! (Luyện Đan từ Yêu Đan hoặc mua Chợ Đen)`,
+              tone: 'error',
+            });
+            return;
+          }
+          p.inventory[reqItemId] = owned - reqQty;
+          if (p.inventory[reqItemId] <= 0) delete p.inventory[reqItemId];
+        }
+
+        const buffBonus = p.tribulationBuffUntil > now ? 0.2 : 0;
+        const finalRate = Math.min(0.95, realm.breakthroughRate + buffBonus);
+        const success = p.role === 'admin' || Math.random() <= finalRate;
+
+        this.pendingVfx.push({
+          id: crypto.randomUUID(),
+          kind: 'thien_kiep',
+          x: p.x,
+          y: p.y,
+          color: realm.isMajorBreakthrough ? '#b876ff' : '#ffd56b',
+          radius: realm.isMajorBreakthrough ? 260 : 180,
+        });
         this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: p.x, y: p.y });
-        p.breakthroughAnimUntil = now + 1200;
+        p.breakthroughAnimUntil = now + 1500;
 
         if (success) {
+          p.tribulationBuffUntil = 0;
           p.realmId += 1;
           p.tuVi = 0;
           this.computeStats(p, now);
           p.hp = p.maxHp;
           p.mp = p.maxMp;
-          this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 45, text: `ĐỘT PHÁ ${nextRealm.name.toUpperCase()}!`, color: '#f5c451', kind: 'system' });
-          this.send(p.ws, { type: 'toast', text: `Chúc mừng đột phá thành công lên ${nextRealm.name}!`, tone: 'gold' });
-          this.pushChat('system', 'sys', 'Hệ Thống', 'Hệ Thống', '#f5c451', `Chúc mừng ${p.name} đột phá ${nextRealm.name}!`);
+          this.pendingTexts.push({
+            id: crypto.randomUUID(),
+            x: p.x,
+            y: p.y - 45,
+            text: `${realm.isMajorBreakthrough ? 'VƯỢT THIÊN KIẾP ' : 'ĐỘT PHÁ '}${nextRealm.name.toUpperCase()}!`,
+            color: '#f5c451',
+            kind: 'system',
+          });
+          this.send(p.ws, { type: 'toast', text: `Vượt Thiên Kiếp thành công! Tấn thăng ${nextRealm.name}!`, tone: 'gold' });
+          this.pushChat('system', 'sys', 'Thiên Kiếp', 'ĐỘ KIẾP', '#f5c451', `Thiên Kiếp giáng thế! ${p.name} đã độ kiếp thành công lên ${nextRealm.name}!`);
           this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
         } else {
-          p.tuVi = Math.round(realm.maxTuVi * 0.72);
-          p.hp = Math.max(100, Math.round(p.hp * 0.7));
-          this.send(p.ws, { type: 'toast', text: 'Đột phá thất bại! Tổn hao 28% Tu Vi, hãy dùng Đan Dược hỗ trợ.', tone: 'error' });
+          p.tuVi = Math.round(realm.maxTuVi * 0.85);
+          p.hp = Math.max(80, Math.round(p.hp * 0.75));
+          this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 45, text: 'THIÊN KIẾP TẢN KHÍ!', color: '#ff6b7a', kind: 'crit' });
+          this.send(p.ws, {
+            type: 'toast',
+            text: `Độ kiếp thất bại (tỉ lệ ${Math.round(finalRate * 100)}%)! Chỉ tổn hao 15% Tu Vi — hãy dùng Hộ Kiếp Đan (+20%) rồi thử lại!`,
+            tone: 'error',
+          });
+        }
+        this.persistPlayer(p);
+        break;
+      }
+
+      case 'upgrade_weapon': {
+        const curLv = p.weaponLevel || 0;
+        if (curLv >= 10) {
+          this.send(p.ws, { type: 'toast', text: 'Binh khí đã đạt cảnh giới Thần Binh +10!', tone: 'gold' });
+          return;
+        }
+        const stoneCost = (curLv + 1) * 300;
+        const yeuDanCost = curLv + 1;
+        const ownedYeuDan = p.inventory['yeu_dan'] || 0;
+        if (p.spiritStones < stoneCost || ownedYeuDan < yeuDanCost) {
+          this.send(p.ws, {
+            type: 'toast',
+            text: `Cần ${stoneCost.toLocaleString('en-US')} Linh Thạch & ${yeuDanCost} Yêu Đan để cường hóa +${curLv + 1}!`,
+            tone: 'error',
+          });
+          return;
+        }
+        p.spiritStones -= stoneCost;
+        p.inventory['yeu_dan'] = ownedYeuDan - yeuDanCost;
+        if (p.inventory['yeu_dan'] <= 0) delete p.inventory['yeu_dan'];
+
+        const rate = curLv < 4 ? 1.0 : Math.max(0.55, 1 - (curLv - 3) * 0.07);
+        if (Math.random() <= rate) {
+          p.weaponLevel = curLv + 1;
+          this.computeStats(p, now);
+          this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: p.x, y: p.y });
+          this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 45, text: `CƯỜNG HÓA +${p.weaponLevel}!`, color: '#ffbe55', kind: 'system' });
+          this.send(p.ws, { type: 'toast', text: `Tôi luyện thành công! Vũ khí đạt +${p.weaponLevel} (+${p.weaponLevel * 8}% ATK)!`, tone: 'gold' });
+        } else {
+          this.send(p.ws, { type: 'toast', text: `Cường hóa +${curLv + 1} thất bại (${Math.round(rate * 100)}%) — cấp vũ khí vẫn giữ nguyên +${curLv}!`, tone: 'error' });
         }
         this.persistPlayer(p);
         break;
@@ -745,6 +1041,10 @@ export class GameWorld {
         }
         if (item.effect.buffDoublePillSec) {
           p.doublePillUntil = Math.max(now, p.doublePillUntil) + item.effect.buffDoublePillSec * 1000;
+        }
+        if (item.effect.breakthroughBonus) {
+          p.tribulationBuffUntil = Math.max(now, p.tribulationBuffUntil) + 90_000;
+          this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 50, text: 'HỘ KIẾP +20% (90s)', color: '#c48bff', kind: 'system' });
         }
         this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'danhoi', x: p.x, y: p.y });
         this.send(p.ws, { type: 'toast', text: `Đã sử dụng ${item.name}!`, tone: 'info' });
@@ -774,6 +1074,7 @@ export class GameWorld {
           if (p.inventory[ing.itemId] <= 0) delete p.inventory[ing.itemId];
         }
         p.inventory[recipe.outputItemId] = (p.inventory[recipe.outputItemId] || 0) + recipe.outputQty;
+        p.pillsCrafted += 1;
         this.advanceQuest(p, 'craft_pill', 1);
         this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'danhoi', x: p.x, y: p.y });
         this.send(p.ws, { type: 'toast', text: `Luyện thành công ${recipe.outputQty}x ${ITEMS[recipe.outputItemId].name}!`, tone: 'gold' });
@@ -865,6 +1166,10 @@ export class GameWorld {
       }
 
       case 'chat': {
+        if (p.muted) {
+          this.send(p.ws, { type: 'toast', text: 'Bạn đang bị Admin cấm chat trên toàn server!', tone: 'error' });
+          return;
+        }
         const clean = msg.text.trim();
         if (!clean) return;
         const realm = REALMS[p.realmId];
@@ -1128,6 +1433,9 @@ export class GameWorld {
             p.worldId = tp.worldId;
             p.x = tp.x + 60;
             p.y = tp.y;
+            p.moveSeq += 1;
+            this.send(p.ws, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
+            this.broadcastMove(p);
             this.send(p.ws, { type: 'toast', text: `Đã dịch chuyển tới cạnh ${tp.name}!`, tone: 'gold' });
           }
         } else {
@@ -1136,7 +1444,169 @@ export class GameWorld {
             p.x = msg.x;
             p.y = msg.y;
           }
+          p.moveSeq += 1;
+          this.send(p.ws, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
+          this.broadcastMove(p);
           this.send(p.ws, { type: 'toast', text: `Đã dịch chuyển!`, tone: 'gold' });
+        }
+        break;
+      }
+
+      case 'admin_teleport_player': {
+        if (p.role !== 'admin') return;
+        const tp = this.players.get(msg.targetAccountId);
+        if (!tp) {
+          this.send(p.ws, { type: 'toast', text: 'Người chơi này hiện đang offline!', tone: 'error' });
+          return;
+        }
+        tp.lastTeleportAt = now;
+        tp.vx = 0;
+        tp.vy = 0;
+        if (msg.toSelf) {
+          tp.worldId = p.worldId;
+          tp.x = p.x + 56;
+          tp.y = p.y;
+        } else {
+          if (msg.worldId) tp.worldId = msg.worldId;
+          if (msg.x !== undefined && msg.y !== undefined) {
+            tp.x = msg.x;
+            tp.y = msg.y;
+          }
+        }
+        tp.moveSeq += 1;
+        this.send(tp.ws, { type: 'force_sync', worldId: tp.worldId, x: tp.x, y: tp.y });
+        this.send(tp.ws, { type: 'toast', text: `Admin ${p.name} vừa dịch chuyển bạn!`, tone: 'gold' });
+        this.broadcastMove(tp);
+        this.persistPlayer(tp);
+        this.send(p.ws, { type: 'toast', text: `Đã dịch chuyển ${tp.name}!`, tone: 'gold' });
+        this.send(p.ws, { type: 'admin_accounts', accounts: this.getAdminAccountSummaries() });
+        break;
+      }
+
+      case 'admin_ban': {
+        if (p.role !== 'admin' || msg.targetAccountId === p.id) return;
+        const reason = String(msg.reason || 'Vi phạm quy tắc tông môn').trim().slice(0, 80);
+        const bannedInt = msg.banned ? 1 : 0;
+        db.prepare('UPDATE accounts SET banned = ?, ban_reason = ? WHERE id = ?').run(bannedInt, msg.banned ? reason : '', msg.targetAccountId);
+        if (msg.banned) {
+          db.prepare('DELETE FROM sessions WHERE account_id = ?').run(msg.targetAccountId);
+          const targetLive = this.players.get(msg.targetAccountId);
+          if (targetLive) {
+            this.send(targetLive.ws, { type: 'kicked', reason: `Tài khoản đã bị Admin phong ấn: ${reason}` });
+            try {
+              targetLive.ws.close(4003, 'Banned');
+            } catch {
+              // ignore
+            }
+            this.players.delete(msg.targetAccountId);
+          }
+          this.pushChat('system', 'sys', 'Hệ Thống', 'PHONG ẤN', '#ff5268', `Admin ${p.name} đã phong ấn tài khoản (${reason}).`);
+          this.send(p.ws, { type: 'toast', text: 'Đã Ban tài khoản thành công!', tone: 'gold' });
+        } else {
+          this.send(p.ws, { type: 'toast', text: 'Đã gỡ phong ấn (Unban) tài khoản!', tone: 'info' });
+        }
+        this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
+        this.send(p.ws, { type: 'admin_accounts', accounts: this.getAdminAccountSummaries() });
+        break;
+      }
+
+      case 'admin_kick': {
+        if (p.role !== 'admin' || msg.targetAccountId === p.id) return;
+        const targetLive = this.players.get(msg.targetAccountId);
+        if (!targetLive) return;
+        const reason = String(msg.reason || 'Bị Admin mời ra khỏi Sơn Môn').trim().slice(0, 80);
+        this.send(targetLive.ws, { type: 'kicked', reason });
+        try {
+          targetLive.ws.close(4001, 'Kicked');
+        } catch {
+          // ignore
+        }
+        this.players.delete(msg.targetAccountId);
+        this.send(p.ws, { type: 'toast', text: `Đã kick ${targetLive.name}!`, tone: 'gold' });
+        this.send(p.ws, { type: 'admin_accounts', accounts: this.getAdminAccountSummaries() });
+        break;
+      }
+
+      case 'admin_mute': {
+        if (p.role !== 'admin' || msg.targetAccountId === p.id) return;
+        db.prepare('UPDATE accounts SET muted = ? WHERE id = ?').run(msg.muted ? 1 : 0, msg.targetAccountId);
+        const targetLive = this.players.get(msg.targetAccountId);
+        if (targetLive) {
+          targetLive.muted = msg.muted;
+          this.send(targetLive.ws, {
+            type: 'toast',
+            text: msg.muted ? 'Bạn đã bị Admin cấm chat!' : 'Admin đã mở khóa chat cho bạn!',
+            tone: msg.muted ? 'error' : 'gold',
+          });
+        }
+        this.send(p.ws, { type: 'toast', text: msg.muted ? 'Đã cấm chat tài khoản này.' : 'Đã mở chat.', tone: 'gold' });
+        this.send(p.ws, { type: 'admin_accounts', accounts: this.getAdminAccountSummaries() });
+        break;
+      }
+
+      case 'admin_grant_pet': {
+        if (p.role !== 'admin') return;
+        const pet = PETS.find((x) => x.id === msg.petId);
+        if (!pet) return;
+        const targetLive = this.players.get(msg.targetAccountId);
+        if (targetLive) {
+          if (!targetLive.ownedPets.includes(pet.id)) targetLive.ownedPets.push(pet.id);
+          targetLive.petId = pet.id;
+          this.computeStats(targetLive, now);
+          this.persistPlayer(targetLive);
+          this.send(targetLive.ws, { type: 'toast', text: `Admin ${p.name} ban tặng Linh Thú ${pet.name}!`, tone: 'gold' });
+          this.send(p.ws, { type: 'toast', text: `Đã tặng ${pet.name} cho ${targetLive.name}!`, tone: 'gold' });
+        } else {
+          const row = db.prepare('SELECT owned_pets_json FROM characters WHERE account_id = ?').get(msg.targetAccountId) as any;
+          if (row) {
+            const pets = JSON.parse(row.owned_pets_json || '[]') as ('crane' | 'fox')[];
+            if (!pets.includes(pet.id)) pets.push(pet.id);
+            db.prepare('UPDATE characters SET owned_pets_json = ?, pet_id = ? WHERE account_id = ?').run(JSON.stringify(pets), pet.id, msg.targetAccountId);
+            this.send(p.ws, { type: 'toast', text: `Đã tặng ${pet.name} (offline)!`, tone: 'gold' });
+          }
+        }
+        break;
+      }
+
+      case 'admin_spawn_event': {
+        if (p.role !== 'admin') return;
+        if (msg.eventType === 'treasure') {
+          for (let i = 0; i < 3; i++) {
+            const eid = `evt_treasure_${Date.now()}_${i}`;
+            const ox = p.x + (i - 1) * 95;
+            const oy = p.y + 45;
+            this.entities.push({
+              id: eid,
+              worldId: p.worldId,
+              kind: 'treasure',
+              name: 'Thiên Địa Bảo Rương',
+              zoneId: getZoneAtPoint(ox, oy, p.worldId).id,
+              x: ox,
+              y: oy,
+              hp: 1,
+              maxHp: 1,
+              respawnAt: 0,
+              hitFlashUntil: 0,
+            });
+          }
+          this.pushChat('system', 'sys', 'Hệ Thống', 'KỲ NGỘ', '#f5c451', `Admin ${p.name} vừa rải Thiên Địa Bảo Rương tại ${getZoneAtPoint(p.x, p.y, p.worldId).name}!`);
+          this.broadcast({ type: 'toast', text: 'KỲ NGỘ: Thiên Địa Bảo Rương đã xuất hiện!', tone: 'gold' });
+        } else {
+          this.entities.push({
+            id: `evt_boss_${Date.now()}`,
+            worldId: p.worldId,
+            kind: 'demon_beast',
+            name: 'Thiên Ngoại Yêu Vương',
+            zoneId: getZoneAtPoint(p.x, p.y, p.worldId).id,
+            x: p.x + 80,
+            y: p.y + 30,
+            hp: 18000,
+            maxHp: 18000,
+            respawnAt: 0,
+            hitFlashUntil: 0,
+          });
+          this.pushChat('system', 'sys', 'Hệ Thống', 'BOSS', '#ff5268', `Thiên Ngoại Yêu Vương vừa giáng lâm tại ${getZoneAtPoint(p.x, p.y, p.worldId).name}!`);
+          this.broadcast({ type: 'toast', text: 'CẢNH BÁO: Thiên Ngoại Yêu Vương giáng lâm!', tone: 'error' });
         }
         break;
       }
@@ -1278,6 +1748,9 @@ export class GameWorld {
       victim.mp = victim.maxMp;
       victim.x = PVP_SPAWN.x;
       victim.y = PVP_SPAWN.y;
+      victim.moveSeq += 1;
+      this.send(victim.ws, { type: 'force_sync', worldId: victim.worldId, x: victim.x, y: victim.y });
+      this.broadcastMove(victim);
       attacker.pvpKills += 1;
       attacker.spiritStones += 150;
       attacker.tuVi = Math.min(attacker.maxTuVi, attacker.tuVi + 200);
@@ -1303,14 +1776,41 @@ export class GameWorld {
     });
 
     if (ent.hp === 0) {
-      ent.respawnAt = now + (ent.kind === 'dummy' ? 5000 : 12000);
-      const stones = ent.kind === 'dummy' ? 45 : 180;
-      const tuVi = ent.kind === 'dummy' ? 60 : 210;
+      if (ent.id.startsWith('evt_')) {
+        this.entities = this.entities.filter((e) => e.id !== ent.id);
+        p.spiritStones += 1200;
+        p.immortalJade += 65;
+        p.tuVi = Math.min(p.maxTuVi, p.tuVi + 900);
+        this.pushChat('system', 'sys', 'Hệ Thống', 'CHIẾN TÍCH', '#f5c451', `${p.name} đã tiêu diệt ${ent.name}!`);
+      } else {
+        ent.respawnAt = now + (ent.kind === 'dummy' ? 5000 : 12000);
+      }
+      const isBoss = ent.maxHp >= 15000;
+      const stones = ent.kind === 'dummy' ? 45 : isBoss ? 480 : 190;
+      const tuVi = ent.kind === 'dummy' ? 60 : isBoss ? 560 : 230;
       p.spiritStones += stones;
       p.tuVi = Math.min(p.maxTuVi, p.tuVi + tuVi);
       if (ent.kind === 'demon_beast') {
+        p.beastsKilled += 1;
         p.inventory['huyen_hoa_thao'] = (p.inventory['huyen_hoa_thao'] || 0) + 1;
+        const yeuDanDrop = isBoss ? 3 : 1;
+        p.inventory['yeu_dan'] = (p.inventory['yeu_dan'] || 0) + yeuDanDrop;
+        let bonusNote = `+${yeuDanDrop} Yêu Đan`;
+        if (isBoss) {
+          if (Math.random() <= 0.4) {
+            p.inventory['ho_kiep_dan'] = (p.inventory['ho_kiep_dan'] || 0) + 1;
+            bonusNote += ' +1 Hộ Kiếp Đan';
+          }
+          if (Math.random() <= 0.35) {
+            p.inventory['ket_kim_dan'] = (p.inventory['ket_kim_dan'] || 0) + 1;
+            bonusNote += ' +1 Kết Kim Đan';
+          }
+        } else if (Math.random() <= 0.16) {
+          p.inventory['truc_co_dan'] = (p.inventory['truc_co_dan'] || 0) + 1;
+          bonusNote += ' +1 Trúc Cơ Đan';
+        }
         this.advanceQuest(p, 'kill_beast', 1);
+        this.send(p.ws, { type: 'toast', text: `Hạ ${ent.name}! Nhận ${bonusNote}`, tone: 'gold' });
       } else {
         this.advanceQuest(p, 'kill_dummy', 1);
       }
@@ -1387,6 +1887,37 @@ export class GameWorld {
             this.handleCastSkill(p, 's2', near.x, near.y, undefined, now);
           } else {
             this.runBasicAttack(p, Math.atan2(near.y - p.y, near.x - p.x), now);
+          }
+        }
+      }
+
+      // Demon beast mild counter-attack when player stands close
+      if (!p.godMode && now - (p.lastBeastAttackAt || 0) >= 2800) {
+        const aggroBeast = this.entities.find(
+          (e) =>
+            e.worldId === p.worldId &&
+            e.kind === 'demon_beast' &&
+            e.respawnAt <= now &&
+            Math.hypot(e.x - p.x, e.y - p.y) <= 135
+        );
+        if (aggroBeast) {
+          p.lastBeastAttackAt = now;
+          const isBoss = aggroBeast.maxHp >= 15000;
+          const rawDmg = isBoss ? Math.max(120, Math.round(p.maxHp * 0.12)) : Math.max(55, Math.round(p.maxHp * 0.065));
+          const finalDmg = Math.max(15, p.shieldUntil > now ? Math.round(rawDmg * 0.45) : rawDmg);
+          p.hp = Math.max(0, p.hp - finalDmg);
+          this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 40, text: `-${finalDmg} Yêu Khí`, color: '#ff7086', kind: 'dmg' });
+          if (p.hp <= 0) {
+            p.hp = Math.max(120, Math.round(p.maxHp * 0.35));
+            p.mp = Math.round(p.maxMp * 0.5);
+            if (p.worldId === 'sect') {
+              p.x = 1920;
+              p.y = 1270;
+              p.vx = 0;
+              p.vy = 0;
+              this.send(p.ws, { type: 'force_sync', x: p.x, y: p.y, worldId: p.worldId });
+              this.send(p.ws, { type: 'toast', text: 'Thương nặng do Yêu Thú! Đã truyền tống về Đại Điện dưỡng thương.', tone: 'error' });
+            }
           }
         }
       }
