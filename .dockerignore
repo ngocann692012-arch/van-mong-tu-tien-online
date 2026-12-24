@@ -1,0 +1,10 @@
+node_modules
+client/node_modules
+server/node_modules
+client/dist
+client/dist_build
+server/dist
+server/data/*.db*
+.git
+.wrangler
+tools/__pycache__
