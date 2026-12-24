@@ -110,6 +110,29 @@ export const GameModals: React.FC<Props> = ({
   const [profileName, setProfileName] = useState(self.name);
   const [profileBio, setProfileBio] = useState(self.bio || '');
   const [inspectGiftStones, setInspectGiftStones] = useState(100);
+  const [copiedProfileId, setCopiedProfileId] = useState<string | null>(null);
+  const copyPlayerId = (id: string) => {
+    sfx.click();
+    navigator.clipboard?.writeText(id).catch(() => {});
+    setCopiedProfileId(id);
+    setTimeout(() => setCopiedProfileId((cur) => (cur === id ? null : cur)), 1500);
+  };
+  const renderIdBadge = (id: string) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+      <span style={{ fontSize: 11, color: '#8da2cc' }}>ID:</span>
+      <code style={{ fontSize: 11, color: '#72ffe0', background: '#090d18', border: '1px solid #2b3a63', padding: '1px 6px', userSelect: 'all', wordBreak: 'break-all' }}>
+        {id}
+      </code>
+      <button
+        type="button"
+        className="px-btn"
+        style={{ fontSize: 10, padding: '1px 6px' }}
+        onClick={() => copyPlayerId(id)}
+      >
+        {copiedProfileId === id ? '✓ Đã Copy' : '📋 Copy'}
+      </button>
+    </div>
+  );
 
   // Admin panel states
   const [giftTargetId, setGiftTargetId] = useState<string>('');
@@ -299,6 +322,7 @@ export const GameModals: React.FC<Props> = ({
                     <div style={{ fontSize: 12, color: '#9aa8c7', marginTop: 3 }}>
                       Môn Phái: <strong style={{ color: wDef.accent }}>{wDef.sectName}</strong> · Vũ Khí: <strong style={{ color: '#ffbe55' }}>{wDef.name}{self.weaponLevel > 0 ? ` +${self.weaponLevel}` : ''}</strong> · Tông Môn: <strong style={{ color: '#58e396' }}>{self.sectName || 'Tán Tu'}</strong>
                     </div>
+                    {renderIdBadge(self.id)}
                     <div style={{ fontSize: 12, color: '#ffe28a', fontStyle: 'italic', marginTop: 4 }}>"{self.bio}"</div>
                   </div>
                 </div>
@@ -450,6 +474,7 @@ export const GameModals: React.FC<Props> = ({
                       <div style={{ fontSize: 12, color: '#9aa8c7', marginTop: 3 }}>
                         Môn Phái: <strong style={{ color: pWeapon.accent }}>{pWeapon.sectName}</strong> · Tông Môn: <strong style={{ color: '#58e396' }}>{inspectedPlayer.sectName || 'Tán Tu'}</strong>
                       </div>
+                      {renderIdBadge(inspectedPlayer.id)}
                       <div style={{ fontSize: 12, color: '#ffe28a', fontStyle: 'italic', marginTop: 4 }}>"{inspectedPlayer.bio || 'Nhất niệm thành tiên'}"</div>
                     </div>
                   </div>
