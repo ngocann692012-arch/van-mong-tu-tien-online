@@ -17,6 +17,10 @@ import {
   isPointWalkable,
 } from '../../../shared/gameData';
 import {
+  MAX_INK_REACH_PX,
+  MAX_INK_TOTAL_LEN_PX,
+} from '../../../shared/combatLogic';
+import {
   type ActiveVfx,
   type BurstParticle,
   type ShockRing,
@@ -423,6 +427,8 @@ export const GameCanvas: React.FC<Props> = ({
   const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke });
   callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke };
   const activeStrokeRef = useRef<{ x: number; y: number }[] | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const activeStrokeLenRef = useRef<number>(0);
 
   const localPosRef = useRef({ x: self.x, y: self.y, facing: self.facing, init: false });
   if (!localPosRef.current.init) {
@@ -1478,6 +1484,16 @@ export const GameCanvas: React.FC<Props> = ({
       if (activeStrokeRef.current && activeStrokeRef.current.length >= 2) {
         renderInkStroke(activeStrokeRef.current, stateRef.current.inkColor, 7, 1);
       }
+      if (stateRef.current.brushDrawActive && curSelf.weaponId === 'hoa') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(77, 232, 194, 0.32)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(lp.x, lp.y, MAX_INK_REACH_PX, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Active Unique Multi-Layered Cultivation + Yui Concert Pixel VFX
       ctx.imageSmoothingEnabled = false;
@@ -1598,34 +1614,68 @@ export const GameCanvas: React.FC<Props> = ({
     };
   };
 
+  const clampToInkReach = (pt: { x: number; y: number }): { x: number; y: number } => {
+    const lp = localPosRef.current;
+    const dx = pt.x - lp.x;
+    const dy = pt.y - lp.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= MAX_INK_REACH_PX) return pt;
+    const k = MAX_INK_REACH_PX / d;
+    return { x: lp.x + dx * k, y: lp.y + dy * k };
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!stateRef.current.brushDrawActive || stateRef.current.self.weaponId !== 'hoa') return;
-    const pt = screenToWorld(e.clientX, e.clientY);
-    if (!pt) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    // Ignore secondary touches so multi-touch never ping-pongs strokes across the screen!
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
+    const rawPt = screenToWorld(e.clientX, e.clientY);
+    if (!rawPt) return;
+    const pt = clampToInkReach(rawPt);
+    activePointerIdRef.current = e.pointerId;
+    activeStrokeLenRef.current = 0;
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic pointer without capture
+    }
     activeStrokeRef.current = [pt];
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!activeStrokeRef.current) return;
-    const pt = screenToWorld(e.clientX, e.clientY);
-    if (!pt) return;
+    if (!activeStrokeRef.current || activePointerIdRef.current !== e.pointerId) return;
+    if (!stateRef.current.brushDrawActive || stateRef.current.self.weaponId !== 'hoa') {
+      activeStrokeRef.current = null;
+      activePointerIdRef.current = null;
+      return;
+    }
+    const rawPt = screenToWorld(e.clientX, e.clientY);
+    if (!rawPt) return;
+    const pt = clampToInkReach(rawPt);
     const last = activeStrokeRef.current[activeStrokeRef.current.length - 1];
-    if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 8) {
+    const seg = last ? Math.hypot(pt.x - last.x, pt.y - last.y) : 0;
+    if (!last || (seg >= 10 && seg <= 130)) {
+      if (activeStrokeLenRef.current + seg > MAX_INK_TOTAL_LEN_PX) return;
+      if (activeStrokeRef.current.length >= 56) return;
+      activeStrokeLenRef.current += seg;
       activeStrokeRef.current.push(pt);
-      if (activeStrokeRef.current.length >= 78) {
-        const batch = activeStrokeRef.current.slice();
-        callbacksRef.current.onCommitInkStroke(batch, stateRef.current.inkColor);
-        activeStrokeRef.current = [pt];
-      }
     }
   };
 
-  const finishStroke = () => {
+  const finishStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    activePointerIdRef.current = null;
+    try {
+      if ((e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)) {
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
     if (!activeStrokeRef.current) return;
     const pts = activeStrokeRef.current;
     activeStrokeRef.current = null;
-    if (pts.length >= 2) {
+    activeStrokeLenRef.current = 0;
+    if (pts.length >= 3) {
       callbacksRef.current.onCommitInkStroke(pts, stateRef.current.inkColor);
     }
   };
@@ -1682,6 +1732,7 @@ export const GameCanvas: React.FC<Props> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={finishStroke}
       onPointerCancel={finishStroke}
+      onLostPointerCapture={finishStroke}
       onClick={handleCanvasClick}
       onWheel={handleWheel}
       style={{

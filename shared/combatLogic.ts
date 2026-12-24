@@ -590,6 +590,56 @@ export function executeWeaponSkill(
   return true;
 }
 
+export const MAX_INK_REACH_PX = 360;
+export const MAX_INK_TOTAL_LEN_PX = 620;
+
+export function sanitizeInkStroke(
+  actorX: number,
+  actorY: number,
+  rawPoints: { x: number; y: number }[]
+): { x: number; y: number }[] {
+  if (!Array.isArray(rawPoints) || rawPoints.length < 2) return [];
+  const out: { x: number; y: number }[] = [];
+  let totalLen = 0;
+
+  for (const raw of rawPoints.slice(0, 60)) {
+    const rx = Number(raw?.x);
+    const ry = Number(raw?.y);
+    if (!Number.isFinite(rx) || !Number.isFinite(ry)) continue;
+
+    // Clamp every point strictly inside caster's ink reach radius
+    let px = Math.max(0, Math.min(WORLD_WIDTH, rx));
+    let py = Math.max(0, Math.min(WORLD_HEIGHT, ry));
+    const dxCenter = px - actorX;
+    const dyCenter = py - actorY;
+    const distCenter = Math.hypot(dxCenter, dyCenter);
+    if (distCenter > MAX_INK_REACH_PX) {
+      const k = MAX_INK_REACH_PX / distCenter;
+      px = actorX + dxCenter * k;
+      py = actorY + dyCenter * k;
+    }
+
+    if (out.length > 0) {
+      const prev = out[out.length - 1];
+      const segLen = Math.hypot(px - prev.x, py - prev.y);
+      // Reject abrupt multi-touch jump segments (>140px in a single sample)
+      if (segLen > 140) continue;
+      if (segLen < 4) continue;
+      if (totalLen + segLen > MAX_INK_TOTAL_LEN_PX) {
+        const rem = MAX_INK_TOTAL_LEN_PX - totalLen;
+        if (rem >= 6) {
+          const t = rem / segLen;
+          out.push({ x: prev.x + (px - prev.x) * t, y: prev.y + (py - prev.y) * t });
+        }
+        break;
+      }
+      totalLen += segLen;
+    }
+    out.push({ x: Math.round(px), y: Math.round(py) });
+  }
+  return out;
+}
+
 export function executeInkStrokeAttack(
   p: CombatActor,
   points: { x: number; y: number }[],
@@ -599,14 +649,19 @@ export function executeInkStrokeAttack(
   cb: CombatCallbacks,
   now = Date.now()
 ): boolean {
-  if (p.weaponId !== 'hoa' || points.length < 4) return false;
+  if (p.weaponId !== 'hoa' || points.length < 3) return false;
   if ((p.cooldowns['ink_attack'] || 0) > now && !p.godMode) return false;
+  const mpCost = 25;
+  if (p.mp < mpCost && !p.godMode) return false;
 
-  p.cooldowns['ink_attack'] = p.godMode ? now + 500 : now + 1800;
+  if (!p.godMode) cb.spendMp(mpCost);
+  p.cooldowns['ink_attack'] = p.godMode ? now + 600 : now + 2200;
   cb.setCastAnimUntil(now + 400);
 
-  const hitRadius = 85;
-  const dmg = Math.round(p.atk * 1.75);
+  const hitRadius = 52;
+  const critRate = getWeaponDef(p.weaponId).basicAttack.critChance;
+  const isCrit = Math.random() < critRate;
+  const dmg = Math.round(p.atk * 1.35 * (isCrit ? 1.55 : 1));
   let hitCount = 0;
 
   const isNearStroke = (tx: number, ty: number) => {
@@ -621,8 +676,8 @@ export function executeInkStrokeAttack(
   for (const e of entities) {
     if (e.worldId !== p.worldId) continue;
     if (isNearStroke(e.x, e.y)) {
-      cb.damageEntity(e.id, dmg, true);
-      cb.pushVfx({ id: crypto.randomUUID(), kind: 'hoa_splash', x: e.x, y: e.y, tx: e.x, ty: e.y, radius: 75, color });
+      cb.damageEntity(e.id, dmg, isCrit);
+      cb.pushVfx({ id: crypto.randomUUID(), kind: 'hoa_splash', x: e.x, y: e.y, tx: e.x, ty: e.y, radius: 58, color });
       hitCount++;
     }
   }
@@ -630,8 +685,8 @@ export function executeInkStrokeAttack(
     for (const op of enemies) {
       if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
       if (isNearStroke(op.x, op.y)) {
-        cb.damagePlayer(op.id, dmg, true);
-        cb.pushVfx({ id: crypto.randomUUID(), kind: 'hoa_splash', x: op.x, y: op.y, tx: op.x, ty: op.y, radius: 75, color });
+        cb.damagePlayer(op.id, dmg, isCrit);
+        cb.pushVfx({ id: crypto.randomUUID(), kind: 'hoa_splash', x: op.x, y: op.y, tx: op.x, ty: op.y, radius: 58, color });
         hitCount++;
       }
     }

@@ -37,6 +37,7 @@ import {
   executeBasicAttack,
   executeInkStrokeAttack,
   executeWeaponSkill,
+  sanitizeInkStroke,
 } from '../../shared/combatLogic';
 import type {
   AdminPlayerSummary,
@@ -1129,12 +1130,21 @@ export class GameWorldDO extends DurableObject<Env> {
         this.handleCastSkill(p, msg.skillId, msg.targetX, msg.targetY, msg.aimAngle, now);
         break;
       case 'draw_ink': {
-        if (p.weaponId !== 'hoa' || !Array.isArray(msg.points) || msg.points.length < 2) return;
-        const pts = msg.points.slice(0, 80).map((pt) => ({
-          x: Math.max(0, Math.min(WORLD_WIDTH, Number(pt.x) || 0)),
-          y: Math.max(0, Math.min(WORLD_HEIGHT, Number(pt.y) || 0)),
-        }));
+        if (p.weaponId !== 'hoa' || !Array.isArray(msg.points) || msg.points.length < 3) return;
+        if ((p.cooldowns['ink_attack'] || 0) > now && !p.godMode) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Thần Bút đang hồi tụ mực!', tone: 'info' });
+          return;
+        }
+        if (p.mp < 25 && !p.godMode) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Không đủ 25 Linh Lực cho Thần Bút!', tone: 'error' });
+          return;
+        }
+        const pts = sanitizeInkStroke(p.x, p.y, msg.points);
+        if (pts.length < 3) return;
         const color = typeof msg.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(msg.color) ? msg.color : '#ffe28a';
+        if (msg.attack !== false) {
+          this.runInkAttack(p, pts, color, now);
+        }
         const stroke: InkStrokeEvent = {
           id: crypto.randomUUID(),
           playerId: p.id,
@@ -1144,17 +1154,18 @@ export class GameWorldDO extends DurableObject<Env> {
           color,
           width: 6,
           createdAt: now,
-          expiresAt: now + 14000,
+          expiresAt: now + 7000,
         };
-        this.inkStrokes = this.inkStrokes.filter((s) => s.expiresAt > now).slice(-55);
+        let ownCount = 0;
+        this.inkStrokes = this.inkStrokes
+          .filter((s) => s.expiresAt > now)
+          .filter((s) => (s.playerId === p.id ? ++ownCount <= 2 : true))
+          .slice(-30);
         this.inkStrokes.push(stroke);
         for (const op of this.players.values()) {
           if (op.worldId === p.worldId) {
             this.sendToPlayer(op.id, { type: 'ink_stroke', stroke });
           }
-        }
-        if (msg.attack !== false) {
-          this.runInkAttack(p, pts, color, now);
         }
         break;
       }
