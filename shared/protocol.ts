@@ -1,4 +1,4 @@
-import type { BreakthroughChoice, SkillSlotId, SkinId, VfxKind, WeaponId, WorldId } from './gameData.js';
+import type { BreakthroughChoice, SkillSlotId, SkinId, TalentId, VfxKind, WeaponId, WorldId } from './gameData.js';
 
 export type ChatChannel = 'world' | 'sect' | 'party' | 'system';
 export type FacingDir = 'down' | 'up' | 'left' | 'right';
@@ -42,6 +42,7 @@ export interface PlayerPublicState {
   gongfa: Record<string, number>;
   deviationKind?: 'none' | 'injured' | 'tau_hoa' | 'bao_the';
   deviationUntil?: number;
+  stunnedUntil?: number;
   moveSeq?: number;
 }
 
@@ -82,6 +83,19 @@ export interface AdminPlayerSummary {
   unlockedSkins?: SkinId[];
 }
 
+export interface RecoveryRequestSummary {
+  id: string;
+  hintName: string;
+  note: string;
+  clientIp: string;
+  matchedUsername?: string;
+  matchedName?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  resolvedUsername?: string;
+  tempPassword?: string;
+  createdAt: number;
+}
+
 export interface PlayerPrivateState extends PlayerPublicState {
   tuVi: number;
   maxTuVi: number;
@@ -93,6 +107,11 @@ export interface PlayerPrivateState extends PlayerPublicState {
   tuLinhBuffUntil: number;
   tribulationBuffUntil: number;
   unlockedSkins: SkinId[];
+  talents: TalentId[];
+  pityEpic: number;
+  pityLeg: number;
+  chaosStacks: number;
+  talentSpeedPct?: number;
   inventory: Record<string, number>;
   ownedPets: ('crane' | 'fox')[];
   activeQuestId: string;
@@ -204,6 +223,7 @@ export type ClientMessage =
   | { type: 'craft_pill'; recipeId: string }
   | { type: 'upgrade_gongfa'; gongfaId: string }
   | { type: 'upgrade_weapon' }
+  | { type: 'reroll_talents'; lockedIndices: number[] }
   | { type: 'buy_pet'; petId: 'crane' | 'fox' }
   | { type: 'equip_pet'; petId: 'crane' | 'fox' | null }
   | { type: 'claim_quest' }
@@ -229,7 +249,8 @@ export type ClientMessage =
   | { type: 'admin_grant_pet'; targetAccountId: string; petId: 'crane' | 'fox' }
   | { type: 'admin_grant_skin'; targetAccountId: string; skinId: SkinId; grant: boolean; equipNow?: boolean }
   | { type: 'admin_spawn_event'; eventType: 'treasure' | 'boss' }
-  | { type: 'admin_heal_all' };
+  | { type: 'admin_heal_all' }
+  | { type: 'admin_resolve_recovery'; requestId: string; action: 'approve' | 'reject'; targetAccountId?: string; newPassword?: string };
 
 // Server -> Client WebSocket messages
 export type ServerMessage =
@@ -270,7 +291,7 @@ export type ServerMessage =
   | { type: 'kicked'; reason: string }
   | { type: 'ink_stroke'; stroke: InkStrokeEvent }
   | { type: 'leaderboard_update'; leaderboard: LeaderboardEntry[] }
-  | { type: 'admin_accounts'; accounts: AdminPlayerSummary[] }
+  | { type: 'admin_accounts'; accounts: AdminPlayerSummary[]; recoveryRequests?: RecoveryRequestSummary[] }
   | { type: 'chat_msg'; message: ChatMessage }
   | { type: 'sects_update'; sects: SectInfo[] }
   | { type: 'market_update'; market: MarketListing[] }

@@ -285,32 +285,62 @@ function drawHeldWeapon(
       ctx.fillRect(-5, -10, 3, 6);
       ctx.fillRect(2, -10, 3, 6);
       break;
-    case 'guitar':
-      // Yui's iconic Cherry Sunburst Electric Guitar ("Giita")
-      ctx.rotate(isCasting ? -dirSign * 0.45 : dirSign * 0.15);
-      // Neck & dark rosewood fretboard
+    case 'guitar': {
+      // Yui's iconic Cherry Sunburst Les Paul ("Giita") — Rockstar Slung Concert Strumming!
+      const strumOsc = isCasting ? Math.sin(tSec * 36) : Math.sin(tSec * 4.5);
+      ctx.translate(-dirSign * 2, isCasting ? -4 + Math.abs(strumOsc) * -2 : Math.sin(tSec * 4.2) * 1.5);
+      ctx.rotate(isCasting ? -dirSign * 0.72 + strumOsc * 0.16 : -dirSign * 0.42 + strumOsc * 0.05);
+      // Black/Gold Shoulder Guitar Strap
+      ctx.fillStyle = '#291c2b';
+      ctx.fillRect(-10, -2, 20, 3);
+      ctx.fillStyle = '#f5c451';
+      ctx.fillRect(-8, -2, 2, 3);
+      ctx.fillRect(6, -2, 2, 3);
+      // Neck & dark rosewood fretboard with glowing beat frets!
       ctx.fillStyle = '#3a1c12';
-      ctx.fillRect(-2, -26, 4, 18);
+      ctx.fillRect(-2, -28, 4, 20);
+      ctx.fillStyle = isCasting ? '#ffe27a' : '#d6b48a';
+      ctx.fillRect(-2, -24, 4, 1);
+      ctx.fillRect(-2, -19, 4, 1);
+      ctx.fillRect(-2, -14, 4, 1);
       ctx.fillStyle = '#9c5e2b';
-      ctx.fillRect(-4, -29, 8, 5);
+      ctx.fillRect(-4, -31, 8, 5);
       // Golden tuning pegs
       ctx.fillStyle = '#ffe27a';
-      ctx.fillRect(-6, -28, 2, 2);
-      ctx.fillRect(4, -28, 2, 2);
+      ctx.fillRect(-6, -30, 2, 2);
+      ctx.fillRect(4, -30, 2, 2);
       // Cherry Sunburst Les Paul Body
-      ctx.fillStyle = '#c4421a';
-      ctx.fillRect(-8, -9, 16, 17);
+      ctx.fillStyle = '#b5281c';
+      ctx.fillRect(-9, -10, 18, 18);
       ctx.fillStyle = '#e0602c';
-      ctx.fillRect(-7, -7, 14, 14);
+      ctx.fillRect(-7, -8, 14, 14);
       ctx.fillStyle = '#ffc44d';
-      ctx.fillRect(-5, -5, 10, 10);
-      // Cream Pickguard & Strings
+      ctx.fillRect(-5, -6, 10, 10);
+      // Cream Pickguard & Vibrating Golden Strings
       ctx.fillStyle = '#fff3d6';
-      ctx.fillRect(1, -4, 4, 7);
-      ctx.fillStyle = '#ffe27a';
-      ctx.fillRect(-1, -24, 1, 24);
-      ctx.fillRect(1, -24, 1, 24);
+      ctx.fillRect(1, -5, 4, 7);
+      const strShift = isCasting ? Math.round(Math.sin(tSec * 52)) : 0;
+      ctx.fillStyle = isCasting ? '#ff9be0' : '#ffe27a';
+      ctx.fillRect(-1 + strShift, -26, 1, 25);
+      ctx.fillRect(1 - strShift, -26, 1, 25);
+      // Radiating sonic beat ripples + strumming pick glint when attacking!
+      if (isCasting) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const waveR = 11 + ((tSec * 38) % 14);
+        ctx.strokeStyle = 'rgba(255, 94, 184, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, -1, waveR, -0.9, 0.9);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 226, 122, 0.8)';
+        ctx.beginPath();
+        ctx.arc(0, -1, waveR * 0.72, Math.PI - 0.9, Math.PI + 0.9);
+        ctx.stroke();
+        ctx.restore();
+      }
       break;
+    }
     case 'ngoclong':
       // Thanh Long Ngọc Hoàn (Luminous Jade-Silver Celestial Halo Ring + Emerald Dragon Core)
       ctx.translate(dirSign * 2, -6);
@@ -501,7 +531,7 @@ export const GameCanvas: React.FC<Props> = ({
             v.kind === 'phap_meteor' ||
             v.kind === 'cung_rain' ||
             v.kind === 'quat_tornado' ||
-            v.kind === 'guitar_encore' ||
+            (v.kind === 'guitar_encore' && v.skillId !== 'basic_guitar_chord3') ||
             v.skillId === 'fuwa_fuwa_encore' ||
             v.skillId === 'giang_son_nhu_hoa';
           shakeRef.current = {
@@ -816,7 +846,12 @@ export const GameCanvas: React.FC<Props> = ({
         }
       }
 
-      const speed = curSelf.flying ? 410 : 230;
+      const isStunned = (curSelf.stunnedUntil || 0) > now;
+      if (isStunned) {
+        dx = 0;
+        dy = 0;
+      }
+      const speed = (curSelf.flying ? 410 : 230) * Math.max(0.75, 1 + (curSelf.talentSpeedPct || 0) / 100);
       let vx = 0;
       let vy = 0;
       if (Math.hypot(dx, dy) > 0.05) {
@@ -1353,6 +1388,17 @@ export const GameCanvas: React.FC<Props> = ({
                 ctx.fillStyle = fl % 2 === 0 ? '#ff385c' : '#c37dff';
                 ctx.fillRect(Math.round(fx - 3), Math.round(fy), 6, 8);
               }
+              ctx.restore();
+            }
+
+            if ((p.stunnedUntil || 0) > Date.now()) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.strokeStyle = 'rgba(130, 232, 255, 0.92)';
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.ellipse(p.x, visualY - 12, 26, 26, tSec * 3, 0, Math.PI * 1.65);
+              ctx.stroke();
               ctx.restore();
             }
 

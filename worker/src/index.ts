@@ -12,16 +12,22 @@ import {
   SECT_RETURN_SPAWN,
   SECT_TO_PVP_PORTAL,
   SKINS,
+  TALENT_COMBOS,
+  TALENT_MAP,
+  TALENT_RARITIES,
   TITLE_MAP,
   WEAPONS,
   WEAPON_MAP,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   type SkinId,
+  type TalentId,
   type WorldId,
   canUseWeapon,
   clampToNearestWalkable,
   computeBreakthroughChance,
+  computeTalentRerollCost,
+  computeTalentSummary,
   getWeaponDef,
   getZoneAtPoint,
   isPointWalkable,
@@ -29,6 +35,7 @@ import {
   resolveAllowedSkin,
   resolveAllowedWeapon,
   rollBreakthroughFailureTier,
+  rollTalentSlots,
 } from '../../shared/gameData';
 import {
   type CombatActor,
@@ -50,6 +57,7 @@ import type {
   MarketListing,
   PlayerPrivateState,
   PlayerPublicState,
+  RecoveryRequestSummary,
   SectInfo,
   ServerMessage,
   UserRole,
@@ -73,6 +81,7 @@ interface OnlinePlayer extends PlayerPrivateState {
   comboCount: number;
   moveSeq: number;
   lastBeastAttackAt?: number;
+  lastGrandEncounterAt?: number;
 }
 
 async function hashPassword(password: string): Promise<string> {
@@ -205,6 +214,19 @@ export class GameWorldDO extends DurableObject<Env> {
         created_at INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS recovery_requests (
+        id TEXT PRIMARY KEY,
+        hint_name TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        matched_account_id TEXT DEFAULT NULL,
+        client_ip TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        resolved_username TEXT NOT NULL DEFAULT '',
+        temp_password TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        resolved_at INTEGER NOT NULL DEFAULT 0
+      );
+
       CREATE TABLE IF NOT EXISTS chat_history (
         id TEXT PRIMARY KEY,
         channel TEXT NOT NULL,
@@ -234,6 +256,10 @@ export class GameWorldDO extends DurableObject<Env> {
       "ALTER TABLE characters ADD COLUMN unlocked_skins_json TEXT NOT NULL DEFAULT '[]'",
       "ALTER TABLE accounts ADD COLUMN perma_banned INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE accounts ADD COLUMN last_ip TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE characters ADD COLUMN talents_json TEXT NOT NULL DEFAULT '[]'",
+      "ALTER TABLE characters ADD COLUMN pity_epic INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE characters ADD COLUMN pity_leg INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE characters ADD COLUMN chaos_stacks INTEGER NOT NULL DEFAULT 0",
     ];
     for (const m of migrations) {
       try {
@@ -347,15 +373,16 @@ export class GameWorldDO extends DurableObject<Env> {
     const pets = startAsDemoElder ? '["crane"]' : '[]';
     const petId = startAsDemoElder ? 'crane' : null;
     const qProg = startAsDemoElder ? 8 : 0;
+    const starterTalents = rollTalentSlots({ current: [], lockedIndices: [], pityEpic: 0, pityLeg: 0 }).talents;
 
     this.ctx.storage.sql.exec(
       `INSERT INTO characters (
         account_id, name, realm_id, tu_vi, hp, mp, spirit_stones, immortal_jade,
         x, y, inventory_json, gongfa_json, owned_pets_json, pet_id,
-        active_quest_id, quest_progress, sect_id, double_pill_until, tu_linh_buff_until, skin_id, weapon_id, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        active_quest_id, quest_progress, sect_id, double_pill_until, tu_linh_buff_until, skin_id, weapon_id, talents_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       accountId, name, realmId, tuVi, hp, mp, stones, jade, x, y, inv, gongfa, pets, petId,
-      'q_collect_herb', qProg, 'sect_van_mong', 0, 0, skinId, weaponId, now
+      'q_collect_herb', qProg, 'sect_van_mong', 0, 0, skinId, weaponId, JSON.stringify(starterTalents), now
     );
   }
 
@@ -412,6 +439,74 @@ export class GameWorldDO extends DurableObject<Env> {
       const body = (await request.json().catch(() => ({}))) as any;
       if (body.token) sql.exec('DELETE FROM sessions WHERE token = ?', String(body.token));
       return Response.json({ ok: true });
+    }
+
+    if (url.pathname === '/api/auth/forgot' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as any;
+      const hintName = String(body.hintName || '').trim().slice(0, 32);
+      const note = String(body.note || '').trim().slice(0, 120);
+      if (hintName.length < 2) {
+        return Response.json({ error: 'Vui lòng nhập tên nhân vật / gợi ý >= 2 ký tự để Admin đối chiếu.' }, { status: 400 });
+      }
+      const matchByName = sql
+        .exec<{ id: string }>(
+          "SELECT a.id FROM accounts a JOIN characters c ON c.account_id = a.id WHERE a.is_guest = 0 AND (lower(c.name) LIKE lower(?) OR lower(a.username) LIKE lower(?)) ORDER BY a.last_seen_at DESC LIMIT 1",
+          `%${hintName}%`,
+          `%${hintName}%`
+        )
+        .toArray();
+      const matchByIp = clientIp
+        ? sql
+            .exec<{ id: string }>(
+              'SELECT id FROM accounts WHERE last_ip = ? AND is_guest = 0 ORDER BY last_seen_at DESC LIMIT 1',
+              clientIp
+            )
+            .toArray()
+        : [];
+      const matchedId = matchByName[0]?.id || matchByIp[0]?.id || null;
+      const reqId = crypto.randomUUID();
+      sql.exec(
+        "INSERT INTO recovery_requests (id, hint_name, note, matched_account_id, client_ip, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+        reqId,
+        hintName,
+        note,
+        matchedId,
+        clientIp,
+        Date.now()
+      );
+      for (const adm of this.players.values()) {
+        if (adm.role === 'admin') {
+          this.sendToPlayer(adm.id, {
+            type: 'toast',
+            text: `🔑 Có yêu cầu Quên TK/MK mới từ "${hintName}" — hãy kiểm tra Admin Panel!`,
+            tone: 'gold',
+          });
+          this.sendToPlayer(adm.id, {
+            type: 'admin_accounts',
+            accounts: this.getAdminAccountSummaries(),
+            recoveryRequests: this.getRecoveryRequests(),
+          });
+        }
+      }
+      return Response.json({ requestId: reqId, status: 'pending' });
+    }
+
+    if (url.pathname === '/api/auth/forgot-status') {
+      const reqId = url.searchParams.get('requestId') || '';
+      if (!reqId) return Response.json({ error: 'Missing requestId' }, { status: 400 });
+      const rows = sql
+        .exec<{ status: string; resolved_username: string; temp_password: string }>(
+          'SELECT status, resolved_username, temp_password FROM recovery_requests WHERE id = ?',
+          reqId
+        )
+        .toArray();
+      if (rows.length === 0) return Response.json({ error: 'Không tìm thấy yêu cầu!' }, { status: 404 });
+      const r = rows[0];
+      return Response.json({
+        status: r.status,
+        resolvedUsername: r.status === 'approved' ? r.resolved_username : undefined,
+        tempPassword: r.status === 'approved' ? r.temp_password : undefined,
+      });
     }
 
     if (url.pathname === '/api/auth/register' && request.method === 'POST') {
@@ -600,12 +695,30 @@ export class GameWorldDO extends DurableObject<Env> {
       unlockedSkins = [];
     }
 
+    let talents: TalentId[] = [];
+    try {
+      const parsedT = JSON.parse(row.talents_json || '[]');
+      if (Array.isArray(parsedT)) talents = parsedT.filter((x): x is TalentId => x in TALENT_MAP).slice(0, 3);
+    } catch {
+      talents = [];
+    }
+    if (talents.length === 0) {
+      talents = rollTalentSlots({ current: [], lockedIndices: [], pityEpic: 0, pityLeg: 0 }).talents;
+      sql.exec('UPDATE characters SET talents_json = ? WHERE account_id = ?', JSON.stringify(talents), accountId);
+    }
+
     const player: OnlinePlayer = {
       id: accountId,
       name: row.name,
       role,
       skinId: resolveAllowedSkin(row.skin_id, role, unlockedSkins),
       unlockedSkins,
+      talents,
+      pityEpic: row.pity_epic || 0,
+      pityLeg: row.pity_leg || 0,
+      chaosStacks: row.chaos_stacks || 0,
+      talentSpeedPct: 0,
+      stunnedUntil: 0,
       deviationKind: 'none',
       deviationUntil: 0,
       weaponId: resolveAllowedWeapon(row.weapon_id, role, unlockedSkins),
@@ -661,6 +774,7 @@ export class GameWorldDO extends DurableObject<Env> {
       lastAutoAttackAt: now,
       lastSavedAt: now,
       lastTeleportAt: 0,
+      lastGrandEncounterAt: now,
       castAnimUntil: 0,
       breakthroughAnimUntil: 0,
       comboCount: 0,
@@ -738,6 +852,16 @@ export class GameWorldDO extends DurableObject<Env> {
         atkBonusPct += pet.atkBonusPct;
       }
     }
+    const tSum = computeTalentSummary(p.talents, {
+      weaponId: p.weaponId,
+      hpRatio: p.hp / Math.max(1, p.maxHp || realm.maxHp),
+      chaosStacks: p.chaosStacks || 0,
+    });
+    qiBonusPct += tSum.qiPct;
+    hpBonusPct += tSum.hpPct;
+    atkBonusPct += tSum.atkPct + tSum.weaponDmgPct;
+    p.talentSpeedPct = tSum.speedPct;
+
     const zone = getZoneAtPoint(p.x, p.y, p.worldId);
     let mult = zone.qiMultiplier;
     if (zone.meditationSpot) {
@@ -765,10 +889,18 @@ export class GameWorldDO extends DurableObject<Env> {
     const effectiveAtk = Math.round(realm.baseAtk * (1 + atkBonusPct / 100) * tauHoaAtkMult);
     const wDef = getWeaponDef(p.weaponId);
     p.atk = effectiveAtk;
-    p.critChance = Number(Math.min(0.75, wDef.basicAttack.critChance + p.realmId * 0.006 + (p.weaponLevel || 0) * 0.01).toFixed(3));
-    p.qiPerSec = Math.max(1, Math.round(realm.qiPerSec * (1 + qiBonusPct / 100) * injuredQiMult));
+    p.critChance = Number(Math.min(0.85, wDef.basicAttack.critChance + p.realmId * 0.006 + (p.weaponLevel || 0) * 0.01 + tSum.critChancePct / 100).toFixed(3));
+    p.qiPerSec = Math.max(1, Math.round(realm.qiPerSec * Math.max(0.5, 1 + qiBonusPct / 100) * injuredQiMult));
     p.qiMultiplier = Number(mult.toFixed(1));
-    p.combatPower = Math.round(p.maxHp * 1.8 + p.maxMp * 1.4 + effectiveAtk * 32 + (p.realmId + 1) * 450 + (p.weaponLevel || 0) * 380 + (p.petId ? 1200 : 0));
+    p.combatPower = Math.round(
+      p.maxHp * 1.8 * (1 + tSum.defPct / 200) +
+        p.maxMp * 1.4 +
+        effectiveAtk * 32 +
+        (p.realmId + 1) * 450 +
+        (p.weaponLevel || 0) * 380 +
+        (p.petId ? 1200 : 0) +
+        (p.chaosStacks || 0) * 1800
+    );
   }
 
   private getEffectiveAtk(p: OnlinePlayer): number {
@@ -779,6 +911,12 @@ export class GameWorldDO extends DurableObject<Env> {
       const pet = PETS.find((x) => x.id === p.petId);
       if (pet) atkBonusPct += pet.atkBonusPct;
     }
+    const tSum = computeTalentSummary(p.talents, {
+      weaponId: p.weaponId,
+      hpRatio: p.hp / Math.max(1, p.maxHp || realm.maxHp),
+      chaosStacks: p.chaosStacks || 0,
+    });
+    atkBonusPct += tSum.atkPct + tSum.weaponDmgPct;
     const activeDev = (p.deviationUntil || 0) > Date.now() ? p.deviationKind : 'none';
     return Math.round(realm.baseAtk * (1 + atkBonusPct / 100) * (activeDev === 'tau_hoa' ? 1.35 : 1));
   }
@@ -792,13 +930,18 @@ export class GameWorldDO extends DurableObject<Env> {
         active_quest_id = ?, quest_progress = ?, sect_id = ?,
         double_pill_until = ?, tu_linh_buff_until = ?, tribulation_buff_until = ?, pvp_kills = ?, combat_power = ?, god_mode = ?,
         title_id = ?, bio = ?, last_checkin_day = ?, checkin_streak = ?,
-        beasts_killed = ?, pills_crafted = ?, treasures_opened = ?, weapon_level = ?, unlocked_skins_json = ?, updated_at = ?
+        beasts_killed = ?, pills_crafted = ?, treasures_opened = ?, weapon_level = ?, unlocked_skins_json = ?,
+        talents_json = ?, pity_epic = ?, pity_leg = ?, chaos_stacks = ?, updated_at = ?
       WHERE account_id = ?`,
       p.name, p.skinId, p.weaponId, p.worldId, p.realmId, p.tuVi, p.hp, p.mp, p.spiritStones, p.immortalJade,
       p.x, p.y, JSON.stringify(p.inventory), JSON.stringify(p.gongfa), JSON.stringify(p.ownedPets), p.petId,
       p.activeQuestId, p.questProgress, p.sectId, p.doublePillUntil, p.tuLinhBuffUntil, p.tribulationBuffUntil, p.pvpKills, p.combatPower, p.godMode ? 1 : 0,
       p.titleId, p.bio, p.lastCheckinDay, p.checkinStreak, p.beastsKilled, p.pillsCrafted, p.treasuresOpened, p.weaponLevel || 0,
       JSON.stringify(p.unlockedSkins || []),
+      JSON.stringify(p.talents || []),
+      p.pityEpic || 0,
+      p.pityLeg || 0,
+      p.chaosStacks || 0,
       Date.now(), p.id
     );
   }
@@ -815,6 +958,7 @@ export class GameWorldDO extends DurableObject<Env> {
       treasuresOpened: p.treasuresOpened, weaponLevel: p.weaponLevel || 0, petId: p.petId, sectName: p.sectName, gongfa: p.gongfa,
       deviationKind: (p.deviationUntil || 0) > Date.now() ? p.deviationKind : 'none',
       deviationUntil: (p.deviationUntil || 0) > Date.now() ? p.deviationUntil : 0,
+      stunnedUntil: (p.stunnedUntil || 0) > Date.now() ? p.stunnedUntil : 0,
       moveSeq: p.moveSeq,
     };
   }
@@ -825,6 +969,11 @@ export class GameWorldDO extends DurableObject<Env> {
       tuVi: Math.round(p.tuVi), maxTuVi: p.maxTuVi, spiritStones: p.spiritStones, immortalJade: p.immortalJade,
       qiPerSec: p.qiPerSec, qiMultiplier: p.qiMultiplier, doublePillUntil: p.doublePillUntil, tuLinhBuffUntil: p.tuLinhBuffUntil, tribulationBuffUntil: p.tribulationBuffUntil,
       unlockedSkins: p.unlockedSkins || [],
+      talents: p.talents || [],
+      pityEpic: p.pityEpic || 0,
+      pityLeg: p.pityLeg || 0,
+      chaosStacks: p.chaosStacks || 0,
+      talentSpeedPct: p.talentSpeedPct || 0,
       inventory: p.inventory, ownedPets: p.ownedPets, activeQuestId: p.activeQuestId,
       questProgress: p.questProgress, lastCheckinDay: p.lastCheckinDay, checkinStreak: p.checkinStreak, muted: p.muted,
       cooldowns: p.cooldowns,
@@ -916,6 +1065,33 @@ export class GameWorldDO extends DurableObject<Env> {
         unlockedSkins,
       };
     });
+  }
+
+  private getRecoveryRequests(): RecoveryRequestSummary[] {
+    const rows = this.ctx.storage.sql
+      .exec<any>(
+        `SELECT r.id, r.hint_name as hintName, r.note, r.client_ip as clientIp, r.status,
+                r.resolved_username as resolvedUsername, r.temp_password as tempPassword, r.created_at as createdAt,
+                a.username as matchedUsername, c.name as matchedName
+         FROM recovery_requests r
+         LEFT JOIN accounts a ON a.id = r.matched_account_id
+         LEFT JOIN characters c ON c.account_id = r.matched_account_id
+         ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.created_at DESC
+         LIMIT 30`
+      )
+      .toArray();
+    return rows.map((r) => ({
+      id: r.id,
+      hintName: r.hintName,
+      note: r.note || '',
+      clientIp: r.clientIp || '',
+      matchedUsername: r.matchedUsername || undefined,
+      matchedName: r.matchedName || undefined,
+      status: r.status === 'approved' || r.status === 'rejected' ? r.status : 'pending',
+      resolvedUsername: r.resolvedUsername || undefined,
+      tempPassword: r.tempPassword || undefined,
+      createdAt: r.createdAt,
+    }));
   }
 
   private sendToPlayer(accountId: string, msg: ServerMessage) {
@@ -1018,6 +1194,13 @@ export class GameWorldDO extends DurableObject<Env> {
 
     switch (msg.type) {
       case 'move': {
+        if ((p.stunnedUntil || 0) > now) {
+          p.vx = 0;
+          p.vy = 0;
+          p.anim = 'idle';
+          this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
+          return;
+        }
         let nx = Math.max(40, Math.min(WORLD_WIDTH - 40, msg.x));
         let ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, msg.y));
         if (!p.flying && !isPointWalkable(nx, ny, p.worldId)) {
@@ -1252,15 +1435,24 @@ export class GameWorldDO extends DurableObject<Env> {
           return;
         }
         if (ent.kind === 'herb') {
+          const tHerb = computeTalentSummary(p.talents);
           const itemId = ent.name === 'Huyền Hỏa Thảo' ? 'huyen_hoa_thao' : 'linh_thao';
-          p.inventory[itemId] = (p.inventory[itemId] || 0) + 1;
+          const bonusGather = Math.random() * 100 < tHerb.gatherBonusPct ? 2 : 1;
+          p.inventory[itemId] = (p.inventory[itemId] || 0) + bonusGather;
           ent.respawnAt = now + 12000;
           this.advanceQuest(p, 'herb', 1);
-          this.pendingTexts.push({ id: crypto.randomUUID(), x: ent.x, y: ent.y - 24, text: `+1 ${ITEMS[itemId].name}`, color: '#58e396', kind: 'qi' });
+          this.pendingTexts.push({ id: crypto.randomUUID(), x: ent.x, y: ent.y - 24, text: `+${bonusGather} ${ITEMS[itemId].name}`, color: '#58e396', kind: 'qi' });
+          if (Math.random() * 100 < tHerb.encounterPct) {
+            const encStones = 180 + Math.floor(Math.random() * 180);
+            p.spiritStones += encStones;
+            this.sendToPlayer(p.id, { type: 'toast', text: `Kỳ ngộ bất ngờ! Nhặt được thêm +${encStones} Linh Thạch!`, tone: 'gold' });
+          }
         } else if (ent.kind === 'treasure') {
           ent.respawnAt = now + 45000;
-          const stones = 380 + Math.floor(Math.random() * 480);
-          const jade = 15 + Math.floor(Math.random() * 25);
+          const tTr = computeTalentSummary(p.talents);
+          const multBonus = Math.random() * 100 < tTr.gatherBonusPct + tTr.encounterPct ? 1.5 : 1;
+          const stones = Math.round((380 + Math.floor(Math.random() * 480)) * multBonus);
+          const jade = Math.round((15 + Math.floor(Math.random() * 25)) * multBonus);
           const tuVi = Math.max(220, Math.round(p.maxTuVi * 0.055));
           const lootPool = ['tu_khi_dan', 'hoi_linh_dan', 'truc_co_dan', 'kim_dan_bao_lo'];
           const bonusItem = lootPool[Math.floor(Math.random() * (p.realmId >= 6 ? 4 : 3))];
@@ -1268,6 +1460,9 @@ export class GameWorldDO extends DurableObject<Env> {
           p.immortalJade += jade;
           p.tuVi = Math.min(p.maxTuVi, p.tuVi + tuVi);
           p.inventory[bonusItem] = (p.inventory[bonusItem] || 0) + 1;
+          if (Math.random() * 100 < tTr.rareDropPct) {
+            p.inventory['ho_kiep_dan'] = (p.inventory['ho_kiep_dan'] || 0) + 1;
+          }
           p.treasuresOpened += 1;
           this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: ent.x, y: ent.y });
           this.pendingTexts.push({ id: crypto.randomUUID(), x: ent.x, y: ent.y - 34, text: `KỲ NGỘ! +${stones} Đá +${jade} Ngọc`, color: '#f5c451', kind: 'system' });
@@ -1311,8 +1506,9 @@ export class GameWorldDO extends DurableObject<Env> {
             p.spiritStones -= 250;
           }
         }
+        const tBrk = computeTalentSummary(p.talents, { chaosStacks: p.chaosStacks });
         const finalRate = computeBreakthroughChance({
-          baseRate: realm.breakthroughRate,
+          baseRate: realm.breakthroughRate + tBrk.breakthroughPct / 100,
           hasHoKiepBuff: p.tribulationBuffUntil > now,
           choice,
           qteScore: msg.qteScore,
@@ -1336,6 +1532,9 @@ export class GameWorldDO extends DurableObject<Env> {
           p.deviationUntil = 0;
           p.realmId += 1;
           p.tuVi = 0;
+          if (tBrk.hasAbsorbTribulation) {
+            p.chaosStacks = (p.chaosStacks || 0) + 1;
+          }
           this.computeStats(p, now);
           p.hp = p.maxHp;
           p.mp = p.maxMp;
@@ -1347,7 +1546,11 @@ export class GameWorldDO extends DurableObject<Env> {
             color: '#f5c451',
             kind: 'system',
           });
-          this.sendToPlayer(p.id, { type: 'toast', text: `Vượt Thiên Kiếp thành công (${Math.round(finalRate * 100)}%)! Tấn thăng ${nextRealm.name}!`, tone: 'gold' });
+          this.sendToPlayer(p.id, {
+            type: 'toast',
+            text: `Vượt Thiên Kiếp thành công (${Math.round(finalRate * 100)}%)! Tấn thăng ${nextRealm.name}${tBrk.hasAbsorbTribulation ? ` · Hỗn Độn Thần Thể hấp thụ Lôi Kiếp (+8% Công/HP vĩnh viễn, tầng ${p.chaosStacks})!` : '!'}`,
+            tone: 'gold',
+          });
           this.pushChat('system', 'sys', 'Thiên Kiếp', 'ĐỘ KIẾP', '#f5c451', `Thiên Kiếp giáng thế! ${p.name} đã độ kiếp thành công lên ${nextRealm.name}!`);
           this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
         } else {
@@ -1357,12 +1560,14 @@ export class GameWorldDO extends DurableObject<Env> {
             qteScore: msg.qteScore,
             dangerContext: Boolean(msg.dangerContext),
           });
+          const toxinReduction = tBrk.toxinImmunePct > 0 ? 0.5 : 1;
           if (failTier === 'bao_the') {
-            p.tuVi = Math.round(realm.maxTuVi * 0.72);
+            const retainFloor = tBrk.reincarnateRetainPct > 0 ? 0.85 : 0.72;
+            p.tuVi = Math.round(realm.maxTuVi * retainFloor);
             p.hp = Math.max(40, Math.round(p.maxHp * 0.18));
             p.deviationKind = 'bao_the';
-            p.deviationUntil = now + 35000;
-            if (p.realmId > 0 && !REALMS[p.realmId - 1]?.isMajorBreakthrough && p.realmId % 3 !== 0) {
+            p.deviationUntil = now + Math.round(35000 * toxinReduction);
+            if (p.realmId > 0 && !REALMS[p.realmId - 1]?.isMajorBreakthrough && p.realmId % 3 !== 0 && tBrk.reincarnateRetainPct === 0) {
               p.realmId -= 1;
               this.computeStats(p, now);
             }
@@ -1443,7 +1648,8 @@ export class GameWorldDO extends DurableObject<Env> {
         p.inventory['yeu_dan'] = ownedYeuDan - yeuDanCost;
         if (p.inventory['yeu_dan'] <= 0) delete p.inventory['yeu_dan'];
 
-        const rate = curLv < 4 ? 1.0 : Math.max(0.38, 1 - (curLv - 3) * 0.055);
+        const tForge = computeTalentSummary(p.talents);
+        const rate = (curLv < 4 ? 1.0 : Math.max(0.38, 1 - (curLv - 3) * 0.055)) + tForge.craftSuccessPct / 100;
         if (Math.random() <= rate) {
           p.weaponLevel = curLv + 1;
           this.computeStats(p, now);
@@ -1488,23 +1694,89 @@ export class GameWorldDO extends DurableObject<Env> {
           p.inventory[ing.itemId] -= ing.qty;
           if (p.inventory[ing.itemId] <= 0) delete p.inventory[ing.itemId];
         }
-        p.inventory[recipe.outputItemId] = (p.inventory[recipe.outputItemId] || 0) + recipe.outputQty;
+        const tAlch = computeTalentSummary(p.talents);
+        const isSupreme = Math.random() * 100 < tAlch.doubleCraftPct + (tAlch.craftSuccessPct >= 10 ? 5 : 0);
+        const qtyOut = isSupreme ? recipe.outputQty * 2 : recipe.outputQty;
+        p.inventory[recipe.outputItemId] = (p.inventory[recipe.outputItemId] || 0) + qtyOut;
         p.pillsCrafted += 1;
         this.advanceQuest(p, 'craft_pill', 1);
         this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'danhoi', x: p.x, y: p.y });
-        this.sendToPlayer(p.id, { type: 'toast', text: `Luyện thành công ${recipe.outputQty}x ${ITEMS[recipe.outputItemId].name}!`, tone: 'gold' });
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: isSupreme
+            ? `🌟 ĐAN CỰC PHẨM! Luyện thành công ${qtyOut}x ${ITEMS[recipe.outputItemId].name} (x2 hiệu quả)!`
+            : `Luyện thành công ${qtyOut}x ${ITEMS[recipe.outputItemId].name}!`,
+          tone: 'gold',
+        });
         break;
       }
       case 'upgrade_gongfa': {
         const gf = GONGFA_LIST.find((g) => g.id === msg.gongfaId);
         if (!gf) return;
         const lv = p.gongfa[gf.id] || 0;
+        const tGf = computeTalentSummary(p.talents);
+        if (lv >= 10 && !tGf.ignoreGongfaLimit && p.realmId < 15 && p.role !== 'admin') {
+          this.sendToPlayer(p.id, {
+            type: 'toast',
+            text: 'Công pháp vượt Tầng 10 cần cảnh giới Nguyên Anh I hoặc Thiên Phú [Ngũ Hành Tạp Linh Căn / Hỗn Độn Thần Thể]!',
+            tone: 'error',
+          });
+          return;
+        }
         const cost = gf.baseCost * (lv + 1);
         if (lv >= gf.maxLevel || p.spiritStones < cost) return;
         p.spiritStones -= cost;
         p.gongfa[gf.id] = lv + 1;
         this.computeStats(p, now);
         this.sendToPlayer(p.id, { type: 'toast', text: `Lĩnh ngộ ${gf.name} Tầng ${lv + 1}!`, tone: 'gold' });
+        break;
+      }
+      case 'reroll_talents': {
+        const locked = Array.isArray(msg.lockedIndices)
+          ? Array.from(new Set(msg.lockedIndices.filter((n): n is number => typeof n === 'number' && n >= 0 && n < 3))).slice(0, 2)
+          : [];
+        const cost = computeTalentRerollCost(locked.length);
+        if (p.role !== 'admin' && p.spiritStones < cost) {
+          this.sendToPlayer(p.id, {
+            type: 'toast',
+            text: `Cần ${cost.toLocaleString('en-US')} Linh Thạch để tẩy luyện Thiên Phú (khóa ${locked.length} ô)!`,
+            tone: 'error',
+          });
+          return;
+        }
+        if (p.role !== 'admin') p.spiritStones -= cost;
+        const rolled = rollTalentSlots({
+          current: p.talents || [],
+          lockedIndices: locked,
+          pityEpic: p.pityEpic || 0,
+          pityLeg: p.pityLeg || 0,
+        });
+        p.talents = rolled.talents;
+        p.pityEpic = rolled.pityEpic;
+        p.pityLeg = rolled.pityLeg;
+        this.computeStats(p, now);
+        this.persistPlayer(p);
+        this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: p.x, y: p.y });
+        const topNew = rolled.talents
+          .filter((_, idx) => !locked.includes(idx))
+          .map((id) => TALENT_MAP[id])
+          .find((t) => t.rarity === 'tien' || t.rarity === 'thien' || t.rarity === 'dia');
+        if (topNew && (topNew.rarity === 'thien' || topNew.rarity === 'tien')) {
+          this.pushChat('system', 'sys', 'Thiên Mệnh', TALENT_RARITIES[topNew.rarity].label.toUpperCase(), TALENT_RARITIES[topNew.rarity].color, `Đạo hữu ${p.name} vừa thức tỉnh ${TALENT_RARITIES[topNew.rarity].label} [${topNew.name}]!`);
+        }
+        const tAfter = computeTalentSummary(p.talents, { chaosStacks: p.chaosStacks });
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text:
+            tAfter.activeCombos.length > 0
+              ? `✨ Kích hoạt Combo Ẩn [${tAfter.activeCombos[0].name}]! (${rolled.triggeredPity !== 'none' ? 'Nổ Bảo Hiểm!' : 'Tẩy luyện thành công'})`
+              : rolled.triggeredPity === 'legendary'
+              ? '🌟 Nổ Bảo Hiểm 100 lượt! Nhận Thiên/Tiên Phẩm!'
+              : rolled.triggeredPity === 'epic'
+              ? '💜 Nổ Bảo Hiểm 50 lượt! Nhận Địa Phẩm (Tím)!'
+              : 'Đã tẩy luyện Thiên Phú thành công!',
+          tone: 'gold',
+        });
         break;
       }
       case 'buy_pet': {
@@ -1627,8 +1899,61 @@ export class GameWorldDO extends DurableObject<Env> {
       }
       // ADMIN COMMANDS
       case 'admin_get_accounts':
-        if (p.role === 'admin') ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries() }));
+        if (p.role === 'admin') {
+          ws.send(JSON.stringify({
+            type: 'admin_accounts',
+            accounts: this.getAdminAccountSummaries(),
+            recoveryRequests: this.getRecoveryRequests(),
+          }));
+        }
         break;
+      case 'admin_resolve_recovery': {
+        if (p.role !== 'admin') return;
+        const reqRows = sql.exec<{ id: string; status: string }>('SELECT id, status FROM recovery_requests WHERE id = ?', msg.requestId).toArray();
+        if (reqRows.length === 0) return;
+        if (msg.action === 'reject') {
+          sql.exec("UPDATE recovery_requests SET status = 'rejected', resolved_at = ? WHERE id = ?", now, msg.requestId);
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Đã từ chối yêu cầu khôi phục.', tone: 'info' });
+        } else {
+          if (!msg.targetAccountId) {
+            this.sendToPlayer(p.id, { type: 'toast', text: 'Hãy chọn tài khoản khớp để cấp lại!', tone: 'error' });
+            return;
+          }
+          const accRow = sql.exec<{ id: string; username: string }>('SELECT id, username FROM accounts WHERE id = ?', msg.targetAccountId).toArray()[0];
+          if (!accRow) return;
+          const resetPass = String(msg.newPassword || '').trim() || `tutien${Math.floor(1000 + Math.random() * 9000)}`;
+          if (resetPass.length < 4) {
+            this.sendToPlayer(p.id, { type: 'toast', text: 'Mật khẩu mới phải >= 4 ký tự!', tone: 'error' });
+            return;
+          }
+          this.ctx.blockConcurrencyWhile(async () => {
+            const h = await hashPassword(resetPass);
+            sql.exec('UPDATE accounts SET password_hash = ? WHERE id = ?', h, accRow.id);
+            sql.exec(
+              "UPDATE recovery_requests SET status = 'approved', matched_account_id = ?, resolved_username = ?, temp_password = ?, resolved_at = ? WHERE id = ?",
+              accRow.id,
+              accRow.username,
+              resetPass,
+              now,
+              msg.requestId
+            );
+          }).then(() => {
+            this.sendToPlayer(p.id, { type: 'toast', text: `Đã cấp lại @${accRow.username} / MK: ${resetPass}`, tone: 'gold' });
+            ws.send(JSON.stringify({
+              type: 'admin_accounts',
+              accounts: this.getAdminAccountSummaries(),
+              recoveryRequests: this.getRecoveryRequests(),
+            }));
+          });
+          return;
+        }
+        ws.send(JSON.stringify({
+          type: 'admin_accounts',
+          accounts: this.getAdminAccountSummaries(),
+          recoveryRequests: this.getRecoveryRequests(),
+        }));
+        break;
+      }
       case 'admin_toggle_godmode':
         if (p.role !== 'admin') return;
         p.godMode = !p.godMode;
@@ -2023,9 +2348,15 @@ export class GameWorldDO extends DurableObject<Env> {
     allies: CombatTarget[];
     cb: CombatCallbacks;
   } {
+    const tActor = computeTalentSummary(p.talents, {
+      weaponId: p.weaponId,
+      hpRatio: p.hp / Math.max(1, p.maxHp),
+      chaosStacks: p.chaosStacks,
+    });
     const actor: CombatActor = {
       id: p.id,
       name: p.name,
+      skinId: p.skinId,
       weaponId: p.weaponId,
       worldId: p.worldId,
       x: p.x,
@@ -2042,6 +2373,9 @@ export class GameWorldDO extends DurableObject<Env> {
       shieldUntil: p.shieldUntil,
       cooldowns: p.cooldowns,
       comboCount: p.comboCount,
+      cdrPct: tActor.cdrPct,
+      bonusCritChance: tActor.critChancePct,
+      critStunChance: tActor.critStunChance,
     };
     const enemies: CombatTarget[] = [];
     const allies: CombatTarget[] = [];
@@ -2094,6 +2428,16 @@ export class GameWorldDO extends DurableObject<Env> {
       pushVfx: (v) => this.pendingVfx.push(v),
       pushText: (t) => this.pendingTexts.push(t),
       toast: (text, tone) => this.sendToPlayer(p.id, { type: 'toast', text, tone }),
+      onStunTarget: (tid, durMs) => {
+        const victim = this.players.get(tid);
+        if (!victim || victim.godMode) return;
+        const vTal = computeTalentSummary(victim.talents);
+        const effDur = vTal.toxinImmunePct > 0 ? Math.round(durMs * 0.5) : durMs;
+        victim.stunnedUntil = Math.max(victim.stunnedUntil || 0, now + effDur);
+        victim.vx = 0;
+        victim.vy = 0;
+        this.pendingTexts.push({ id: crypto.randomUUID(), x: victim.x, y: victim.y - 52, text: '⏳ NGƯNG ĐỌNG THỜI GIAN!', color: '#ff5268', kind: 'crit' });
+      },
     };
 
     return { actor, enemies, entities, allies, cb };
@@ -2132,7 +2476,11 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private damagePlayer(attacker: OnlinePlayer, victim: OnlinePlayer, amount: number, isCrit: boolean, now: number) {
     if (victim.godMode) return;
-    const reduced = victim.shieldUntil > now ? Math.round(amount * 0.5) : amount;
+    const tAtt = computeTalentSummary(attacker.talents);
+    const tVic = computeTalentSummary(victim.talents);
+    const defReduction = tVic.defPct > 0 ? Math.max(0.08, 0.3 * (1 - tAtt.armorPenPct / 100)) : 0;
+    let reduced = Math.round(amount * (1 - defReduction));
+    if (victim.shieldUntil > now) reduced = Math.round(reduced * 0.5);
     victim.hp = Math.max(0, victim.hp - reduced);
     this.pendingTexts.push({ id: crypto.randomUUID(), x: victim.x, y: victim.y - 36, text: `-${reduced}`, color: isCrit ? '#ffbe55' : '#ff5268', kind: isCrit ? 'crit' : 'dmg' });
     if (victim.hp === 0) {
@@ -2141,6 +2489,11 @@ export class GameWorldDO extends DurableObject<Env> {
       victim.x = PVP_SPAWN.x;
       victim.y = PVP_SPAWN.y;
       victim.moveSeq += 1;
+      if (tVic.reincarnateRetainPct > 0) {
+        const bonusReincarnate = Math.max(80, Math.round(victim.maxTuVi * (tVic.reincarnateRetainPct / 100) * 0.2));
+        victim.tuVi = Math.min(victim.maxTuVi, victim.tuVi + bonusReincarnate);
+        this.sendToPlayer(victim.id, { type: 'toast', text: `♻ Luân Hồi Giả kích hoạt! Bảo toàn Công Pháp & +${bonusReincarnate.toLocaleString('en-US')} Tu Vi chuyển sinh!`, tone: 'gold' });
+      }
       this.sendToPlayer(victim.id, { type: 'force_sync', worldId: victim.worldId, x: victim.x, y: victim.y });
       this.broadcastMove(victim);
       attacker.pvpKills += 1;
@@ -2185,21 +2538,23 @@ export class GameWorldDO extends DurableObject<Env> {
       p.spiritStones += stones;
       p.tuVi = Math.min(p.maxTuVi, p.tuVi + tuVi);
       if (ent.kind === 'demon_beast') {
+        const tDrop = computeTalentSummary(p.talents);
+        const dropBoost = 1 + tDrop.rareDropPct / 100;
         p.beastsKilled += 1;
         p.inventory['huyen_hoa_thao'] = (p.inventory['huyen_hoa_thao'] || 0) + (isAncientBoss ? 3 : 1);
         const yeuDanDrop = isAncientBoss ? 6 : isBoss ? 3 : 1;
         p.inventory['yeu_dan'] = (p.inventory['yeu_dan'] || 0) + yeuDanDrop;
         let bonusNote = `+${yeuDanDrop} Yêu Đan`;
         if (isBoss) {
-          if (Math.random() <= 0.4) {
+          if (Math.random() <= 0.4 * dropBoost) {
             p.inventory['ho_kiep_dan'] = (p.inventory['ho_kiep_dan'] || 0) + 1;
             bonusNote += ' +1 Hộ Kiếp Đan';
           }
-          if (Math.random() <= 0.35) {
+          if (Math.random() <= 0.35 * dropBoost) {
             p.inventory['ket_kim_dan'] = (p.inventory['ket_kim_dan'] || 0) + 1;
             bonusNote += ' +1 Kết Kim Đan';
           }
-        } else if (Math.random() <= 0.16) {
+        } else if (Math.random() <= 0.16 * dropBoost) {
           p.inventory['truc_co_dan'] = (p.inventory['truc_co_dan'] || 0) + 1;
           bonusNote += ' +1 Trúc Cơ Đan';
         }
@@ -2232,15 +2587,37 @@ export class GameWorldDO extends DurableObject<Env> {
 
       if (now - p.lastQiGrantAt >= 1000) {
         p.lastQiGrantAt = now;
+        const tTick = computeTalentSummary(p.talents, {
+          weaponId: p.weaponId,
+          hpRatio: p.hp / Math.max(1, p.maxHp),
+          chaosStacks: p.chaosStacks,
+        });
         const westHealing = p.worldId === 'pvp' && p.x <= 850 && p.y >= 920 && p.y <= 1160;
         if (p.deviationKind === 'tau_hoa' && (p.deviationUntil || 0) > now && !p.godMode && Math.floor(now / 1000) % 3 === 0) {
-          const burn = Math.max(12, Math.round(p.maxHp * 0.04));
+          const burnScale = tTick.toxinImmunePct > 0 ? 0.5 : 1;
+          const burn = Math.max(8, Math.round(p.maxHp * 0.04 * burnScale));
           p.hp = Math.max(Math.round(p.maxHp * 0.15), p.hp - burn);
           this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 46, text: `-${burn} Tẩu Hỏa`, color: '#ff385c', kind: 'dmg' });
         } else {
           p.hp = Math.min(p.maxHp, p.hp + Math.max(5, Math.round(p.maxHp * (westHealing ? 0.08 : 0.01))));
         }
-        p.mp = Math.min(p.maxMp, p.mp + Math.max(5, Math.round(p.maxMp * (westHealing ? 0.1 : 0.03))));
+        const extraMpPct = tTick.lowHpMpRegen ? 0.04 : 0;
+        p.mp = Math.min(p.maxMp, p.mp + Math.max(5, Math.round(p.maxMp * ((westHealing ? 0.1 : 0.03) + extraMpPct))));
+        if (tTick.hasGrandEncounter && now - (p.lastGrandEncounterAt || now) >= 120_000) {
+          p.lastGrandEncounterAt = now;
+          const encStones = 600 + p.realmId * 120;
+          const encJade = 25 + p.realmId * 3;
+          p.spiritStones += encStones;
+          p.immortalJade += encJade;
+          p.inventory['kim_dan_bao_lo'] = (p.inventory['kim_dan_bao_lo'] || 0) + 1;
+          this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: p.x, y: p.y });
+          this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 54, text: '✨ KHÍ VẬN KỲ NGỘ!', color: '#f5c451', kind: 'system' });
+          this.sendToPlayer(p.id, {
+            type: 'toast',
+            text: `🌟 Khí Vận Chi Tử (Chu kỳ 10 năm): Gặp Đại Kỳ Ngộ! +${encStones} Linh Thạch, +${encJade} Tiên Ngọc, +1 Kim Đan Bảo Lộ!`,
+            tone: 'gold',
+          });
+        }
         if (p.meditating || p.autoCultivate) {
           const gained = Math.max(1, Math.round(p.qiPerSec * p.qiMultiplier));
           p.tuVi = Math.min(p.maxTuVi, p.tuVi + gained);

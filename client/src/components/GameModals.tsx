@@ -11,6 +11,9 @@ import {
   REALMS,
   SECT_RETURN_SPAWN,
   SKINS,
+  TALENT_COMBOS,
+  TALENT_MAP,
+  TALENT_RARITIES,
   TITLES,
   TITLE_MAP,
   WEAPONS,
@@ -19,6 +22,8 @@ import {
   WORLD_WIDTH,
   ZONES,
   canUseWeapon,
+  computeTalentRerollCost,
+  computeTalentSummary,
   getZoneAtPoint,
   isTitleUnlocked,
 } from '../../../shared/gameData';
@@ -30,6 +35,7 @@ import type {
   MarketListing,
   PlayerPrivateState,
   PlayerPublicState,
+  RecoveryRequestSummary,
   SectInfo,
   WorldEntityState,
 } from '../../../shared/protocol';
@@ -47,6 +53,7 @@ interface Props {
   market: MarketListing[];
   leaderboard: LeaderboardEntry[];
   adminAccounts: AdminPlayerSummary[];
+  recoveryRequests?: RecoveryRequestSummary[];
   pixelateMap: boolean;
   sfxEnabled: boolean;
   bgmEnabled: boolean;
@@ -74,6 +81,7 @@ export const GameModals: React.FC<Props> = ({
   market,
   leaderboard,
   adminAccounts,
+  recoveryRequests = [],
   pixelateMap,
   sfxEnabled,
   bgmEnabled,
@@ -113,6 +121,9 @@ export const GameModals: React.FC<Props> = ({
   const [banReason, setBanReason] = useState<string>('Vi phạm quy tắc Sơn Môn');
   const [permaConfirm, setPermaConfirm] = useState<{ id: string; step: 1 | 2 } | null>(null);
   const [showBannedList, setShowBannedList] = useState(false);
+  const [lockedTalentSlots, setLockedTalentSlots] = useState<number[]>([]);
+  const [recAccountMap, setRecAccountMap] = useState<Record<string, string>>({});
+  const [recPassMap, setRecPassMap] = useState<Record<string, string>>({});
   const [inlineBreakthrough, setInlineBreakthrough] = useState(false);
 
   useEffect(() => {
@@ -638,6 +649,126 @@ export const GameModals: React.FC<Props> = ({
                 )}
               </div>
 
+              {/* Thiên Phú · Linh Căn & Mệnh Cách (3 Ô, Khóa Ô, Bảo Hiểm & Combo) */}
+              {(() => {
+                const slots = self.talents || [];
+                const tSum = computeTalentSummary(slots, {
+                  weaponId: self.weaponId,
+                  hpRatio: self.hp / Math.max(1, self.maxHp),
+                  chaosStacks: self.chaosStacks || 0,
+                });
+                const cost = computeTalentRerollCost(lockedTalentSlots.length);
+                const pityEpic = self.pityEpic || 0;
+                const pityLeg = self.pityLeg || 0;
+                const toggleSlotLock = (idx: number) => {
+                  sfx.click();
+                  setLockedTalentSlots((prev) => {
+                    if (prev.includes(idx)) return prev.filter((x) => x !== idx);
+                    if (prev.length >= 2) return [prev[1], idx];
+                    return [...prev, idx];
+                  });
+                };
+                return (
+                  <div className="px-box px-box-indigo" style={{ padding: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#c48bff' }}>
+                        ✨ Thiên Phú Mệnh Cách (3 Ô · Bảo Hiểm &amp; Combo)
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 10 }}>
+                        <span className="px-tag" style={{ borderColor: '#b876ff', color: '#dfb0ff' }}>
+                          Bảo hiểm Tím: {pityEpic}/50
+                        </span>
+                        <span className="px-tag" style={{ borderColor: '#f5c451', color: '#ffe28a' }}>
+                          Bảo hiểm Vàng/Đỏ: {pityLeg}/100
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: 8, marginBottom: 8 }}>
+                      {[0, 1, 2].map((idx) => {
+                        const tid = slots[idx];
+                        const tDef = tid ? TALENT_MAP[tid] : undefined;
+                        const meta = tDef ? TALENT_RARITIES[tDef.rarity] : TALENT_RARITIES.pham;
+                        const locked = lockedTalentSlots.includes(idx);
+                        return (
+                          <div
+                            key={idx}
+                            style={{
+                              padding: '8px 10px',
+                              border: `2px solid ${locked ? '#f5c451' : meta.border}`,
+                              background: meta.bg,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              gap: 6,
+                            }}
+                          >
+                            <div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                                <span style={{ fontSize: 12, fontWeight: 700, color: meta.color }}>
+                                  {tDef?.name || 'Chưa thức tỉnh'}
+                                </span>
+                                <span style={{ fontSize: 10, padding: '1px 5px', border: `1px solid ${meta.border}`, color: meta.color }}>
+                                  {meta.label}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: 11, color: '#d7e3fc', marginTop: 4, lineHeight: 1.35 }}>
+                                {tDef?.desc || 'Bấm Tẩy Luyện để nhận Thiên Phú.'}
+                              </div>
+                            </div>
+                            <button
+                              className={`px-btn ${locked ? 'px-btn-gold' : ''}`}
+                              style={{ fontSize: 10, padding: '3px 6px', alignSelf: 'flex-end' }}
+                              onClick={() => toggleSlotLock(idx)}
+                            >
+                              {locked ? '🔒 Đã Khóa Ô' : '🔓 Khóa Ô Này'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {tSum.activeCombos.length > 0 && (
+                      <div style={{ display: 'grid', gap: 4, marginBottom: 8 }}>
+                        {tSum.activeCombos.map((c) => (
+                          <div
+                            key={c.id}
+                            style={{
+                              background: 'rgba(245, 196, 81, 0.16)',
+                              border: '1px solid #f5c451',
+                              padding: '5px 8px',
+                              fontSize: 11,
+                              color: '#ffe27a',
+                            }}
+                          >
+                            ⚡ <strong>Combo Ẩn [{c.name}]:</strong> {c.desc}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ fontSize: 11, color: '#9aa8c7' }}>
+                        Tổng: Tu luyện {tSum.qiPct >= 0 ? `+${tSum.qiPct}%` : `${tSum.qiPct}%`}
+                        {tSum.cdrPct > 0 ? ` · Hồi chiêu -${tSum.cdrPct}%` : ''}
+                        {tSum.breakthroughPct > 0 ? ` · Đột phá +${tSum.breakthroughPct}%` : ''}
+                        {tSum.hasAbsorbTribulation ? ` · Lôi Kiếp (Tầng ${self.chaosStacks || 0})` : ''}
+                      </div>
+                      <button
+                        className="px-btn px-btn-purple"
+                        disabled={self.role !== 'admin' && self.spiritStones < cost}
+                        onClick={() => {
+                          sfx.breakthrough();
+                          onSend({ type: 'reroll_talents', lockedIndices: lockedTalentSlots });
+                        }}
+                      >
+                        🎲 Tẩy Luyện ({self.role === 'admin' ? 'Admin Free' : `${cost.toLocaleString('en-US')} Đá`})
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Weapon Tempering / Cường Hóa Vũ Khí */}
               {(() => {
                 const wLv = self.weaponLevel || 0;
@@ -863,6 +994,9 @@ export const GameModals: React.FC<Props> = ({
 
           {modal === 'congphap' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 11, color: '#9aa8c7' }}>
+                Công pháp vượt Tầng 10 cần Nguyên Anh I hoặc Thiên Phú <strong style={{ color: '#e2e8f0' }}>Ngũ Hành Tạp Linh Căn</strong> / <strong style={{ color: '#ff5268' }}>Hỗn Độn Thần Thể</strong>.
+              </div>
               {GONGFA_LIST.map((gf) => {
                 const lv = self.gongfa[gf.id] || 0;
                 const cost = gf.baseCost * (lv + 1);
@@ -1677,6 +1811,113 @@ export const GameModals: React.FC<Props> = ({
                           )}
                         </div>
                       )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Forgot Password / Username Requests from Players */}
+                <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#72ffe0' }}>
+                    🔑 Yêu Cầu Quên Tài Khoản / Mật Khẩu ({recoveryRequests.filter((r) => r.status === 'pending').length} chờ duyệt)
+                  </div>
+                  {recoveryRequests.length === 0 ? (
+                    <div style={{ fontSize: 11, color: '#7f8db0' }}>Chưa có yêu cầu khôi phục nào.</div>
+                  ) : (
+                    <div style={{ display: 'grid', gap: 8, maxHeight: 220, overflowY: 'auto' }}>
+                      {recoveryRequests.map((req) => {
+                        const matchedDefault =
+                          adminAccounts.find((a) => a.username === req.matchedUsername)?.id ||
+                          adminAccounts.find((a) => a.id !== self.id)?.id ||
+                          '';
+                        const chosenAccId = recAccountMap[req.id] ?? matchedDefault;
+                        const passInput = recPassMap[req.id] ?? '';
+                        return (
+                          <div
+                            key={req.id}
+                            style={{
+                              background: req.status === 'pending' ? '#131b30' : '#0c101d',
+                              border: `1px solid ${req.status === 'pending' ? '#3a6ea5' : '#26304c'}`,
+                              padding: 8,
+                              display: 'grid',
+                              gap: 6,
+                              fontSize: 11,
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                              <div>
+                                Gợi ý: <strong style={{ color: '#ffe27a' }}>{req.hintName}</strong>
+                                {req.clientIp ? <span style={{ color: '#8da2cc' }}> · IP: {req.clientIp}</span> : null}
+                                {req.matchedUsername ? (
+                                  <span style={{ color: '#58e396' }}> · Khớp: {req.matchedName} (@{req.matchedUsername})</span>
+                                ) : null}
+                              </div>
+                              <span
+                                style={{
+                                  fontWeight: 700,
+                                  color: req.status === 'approved' ? '#58e396' : req.status === 'rejected' ? '#ff6b8b' : '#f5c451',
+                                }}
+                              >
+                                {req.status === 'approved'
+                                  ? `✓ Đã cấp @${req.resolvedUsername} / MK: ${req.tempPassword}`
+                                  : req.status === 'rejected'
+                                  ? '✕ Từ chối'
+                                  : '⏳ Chờ Admin duyệt'}
+                              </span>
+                            </div>
+                            {req.note && <div style={{ color: '#c0cdeb' }}>Lời nhắn: {req.note}</div>}
+                            {req.status === 'pending' && (
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                                <select
+                                  value={chosenAccId}
+                                  onChange={(e) => setRecAccountMap((m) => ({ ...m, [req.id]: e.target.value }))}
+                                  style={{ flex: 1, minWidth: 160, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px', fontSize: 11 }}
+                                >
+                                  {adminAccounts.map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                      {a.name} (@{a.username}) · IP: {a.lastIp || '?'}
+                                    </option>
+                                  ))}
+                                </select>
+                                <input
+                                  type="text"
+                                  value={passInput}
+                                  onChange={(e) => setRecPassMap((m) => ({ ...m, [req.id]: e.target.value }))}
+                                  placeholder="MK mới (trống = ngẫu nhiên)"
+                                  style={{ width: 170, background: '#090d18', border: '1px solid #354166', color: '#fff', padding: '4px 6px', fontSize: 11 }}
+                                />
+                                <button
+                                  className="px-btn px-btn-jade"
+                                  style={{ fontSize: 11, padding: '4px 8px' }}
+                                  onClick={() =>
+                                    onSend({
+                                      type: 'admin_resolve_recovery',
+                                      requestId: req.id,
+                                      action: 'approve',
+                                      targetAccountId: chosenAccId,
+                                      newPassword: passInput || undefined,
+                                    })
+                                  }
+                                >
+                                  ✅ Cấp Lại
+                                </button>
+                                <button
+                                  className="px-btn px-btn-crimson"
+                                  style={{ fontSize: 11, padding: '4px 8px' }}
+                                  onClick={() =>
+                                    onSend({
+                                      type: 'admin_resolve_recovery',
+                                      requestId: req.id,
+                                      action: 'reject',
+                                    })
+                                  }
+                                >
+                                  ❌ Từ Chối
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

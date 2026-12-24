@@ -70,6 +70,55 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/auth/forgot', (req, res) => {
+  const clientIp = extractIp(req);
+  const { hintName, note } = req.body || {};
+  const cleanHint = String(hintName || '').trim().slice(0, 32);
+  const cleanNote = String(note || '').trim().slice(0, 120);
+  if (cleanHint.length < 2) {
+    res.status(400).json({ error: 'Vui lòng nhập tên nhân vật / gợi ý >= 2 ký tự để Admin đối chiếu.' });
+    return;
+  }
+  const byName = db
+    .prepare(
+      "SELECT a.id FROM accounts a JOIN characters c ON c.account_id = a.id WHERE a.is_guest = 0 AND (lower(c.name) LIKE lower(?) OR lower(a.username) LIKE lower(?)) ORDER BY a.last_seen_at DESC LIMIT 1"
+    )
+    .get(`%${cleanHint}%`, `%${cleanHint}%`) as { id: string } | undefined;
+  const byIp = clientIp
+    ? (db.prepare('SELECT id FROM accounts WHERE last_ip = ? AND is_guest = 0 ORDER BY last_seen_at DESC LIMIT 1').get(clientIp) as { id: string } | undefined)
+    : undefined;
+  const reqId = crypto.randomUUID();
+  db.prepare(
+    "INSERT INTO recovery_requests (id, hint_name, note, matched_account_id, client_ip, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)"
+  ).run(reqId, cleanHint, cleanNote, byName?.id || byIp?.id || null, clientIp, Date.now());
+  for (const adm of world.players.values()) {
+    if (adm.role === 'admin' && adm.ws.readyState === 1) {
+      adm.ws.send(JSON.stringify({ type: 'toast', text: `🔑 Có yêu cầu Quên TK/MK mới từ "${cleanHint}" — hãy kiểm tra Admin Panel!`, tone: 'gold' }));
+    }
+  }
+  res.json({ requestId: reqId, status: 'pending' });
+});
+
+app.get('/api/auth/forgot-status', (req, res) => {
+  const reqId = String(req.query.requestId || '');
+  if (!reqId) {
+    res.status(400).json({ error: 'Missing requestId' });
+    return;
+  }
+  const row = db
+    .prepare('SELECT status, resolved_username, temp_password FROM recovery_requests WHERE id = ?')
+    .get(reqId) as { status: string; resolved_username: string; temp_password: string } | undefined;
+  if (!row) {
+    res.status(404).json({ error: 'Không tìm thấy yêu cầu!' });
+    return;
+  }
+  res.json({
+    status: row.status,
+    resolvedUsername: row.status === 'approved' ? row.resolved_username : undefined,
+    tempPassword: row.status === 'approved' ? row.temp_password : undefined,
+  });
+});
+
 app.get('/api/auth/status', (_req, res) => {
   const row = db.prepare("SELECT COUNT(*) as c FROM accounts WHERE role = 'admin'").get() as { c: number };
   res.json({ hasAdmin: row.c > 0 });

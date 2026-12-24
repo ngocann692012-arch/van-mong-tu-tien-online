@@ -13,17 +13,23 @@ import {
   SECT_RETURN_SPAWN,
   SECT_TO_PVP_PORTAL,
   SKINS,
+  TALENT_COMBOS,
+  TALENT_MAP,
+  TALENT_RARITIES,
   TITLE_MAP,
   WEAPONS,
   WEAPON_MAP,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   type SkinId,
+  type TalentId,
   type WeaponId,
   type WorldId,
   canUseWeapon,
   clampToNearestWalkable,
   computeBreakthroughChance,
+  computeTalentRerollCost,
+  computeTalentSummary,
   getWeaponDef,
   getZoneAtPoint,
   isPointWalkable,
@@ -31,6 +37,7 @@ import {
   resolveAllowedSkin,
   resolveAllowedWeapon,
   rollBreakthroughFailureTier,
+  rollTalentSlots,
 } from '../../shared/gameData.js';
 import {
   type CombatActor,
@@ -52,13 +59,14 @@ import type {
   MarketListing,
   PlayerPrivateState,
   PlayerPublicState,
+  RecoveryRequestSummary,
   SectInfo,
   ServerMessage,
   UserRole,
   VfxEvent,
   WorldEntityState,
 } from '../../shared/protocol.js';
-import { db } from './db.js';
+import { db, hashPassword } from './db.js';
 
 interface OnlinePlayer extends PlayerPrivateState {
   ws: WebSocket;
@@ -169,6 +177,16 @@ export class GameWorld {
       }
     }
 
+    const tSum = computeTalentSummary(p.talents, {
+      weaponId: p.weaponId,
+      hpRatio: p.hp / Math.max(1, p.maxHp || realm.maxHp),
+      chaosStacks: p.chaosStacks || 0,
+    });
+    qiBonusPct += tSum.qiPct;
+    hpBonusPct += tSum.hpPct;
+    atkBonusPct += tSum.atkPct + tSum.weaponDmgPct;
+    p.talentSpeedPct = tSum.speedPct;
+
     const zone = getZoneAtPoint(p.x, p.y, p.worldId);
     let mult = zone.qiMultiplier;
 
@@ -198,16 +216,17 @@ export class GameWorld {
     const effectiveAtk = Math.round(realm.baseAtk * (1 + atkBonusPct / 100) * tauHoaAtkMult);
     const wDef = getWeaponDef(p.weaponId);
     p.atk = effectiveAtk;
-    p.critChance = Number(Math.min(0.75, wDef.basicAttack.critChance + p.realmId * 0.006 + (p.weaponLevel || 0) * 0.01).toFixed(3));
-    p.qiPerSec = Math.max(1, Math.round(realm.qiPerSec * (1 + qiBonusPct / 100) * injuredQiMult));
+    p.critChance = Number(Math.min(0.85, wDef.basicAttack.critChance + p.realmId * 0.006 + (p.weaponLevel || 0) * 0.01 + tSum.critChancePct / 100).toFixed(3));
+    p.qiPerSec = Math.max(1, Math.round(realm.qiPerSec * Math.max(0.5, 1 + qiBonusPct / 100) * injuredQiMult));
     p.qiMultiplier = Number(mult.toFixed(1));
     p.combatPower = Math.round(
-      p.maxHp * 1.8 +
+      p.maxHp * 1.8 * (1 + tSum.defPct / 200) +
         p.maxMp * 1.4 +
         effectiveAtk * 32 +
         (p.realmId + 1) * 450 +
         (p.weaponLevel || 0) * 380 +
-        (p.petId ? 1200 : 0)
+        (p.petId ? 1200 : 0) +
+        (p.chaosStacks || 0) * 1800
     );
   }
 
@@ -221,6 +240,12 @@ export class GameWorld {
       const pet = PETS.find((x) => x.id === p.petId);
       if (pet) atkBonusPct += pet.atkBonusPct;
     }
+    const tSum = computeTalentSummary(p.talents, {
+      weaponId: p.weaponId,
+      hpRatio: p.hp / Math.max(1, p.maxHp || realm.maxHp),
+      chaosStacks: p.chaosStacks || 0,
+    });
+    atkBonusPct += tSum.atkPct + tSum.weaponDmgPct;
     const activeDev = (p.deviationUntil || 0) > Date.now() ? p.deviationKind : 'none';
     return Math.round(realm.baseAtk * (1 + atkBonusPct / 100) * (activeDev === 'tau_hoa' ? 1.35 : 1));
   }
@@ -271,12 +296,30 @@ export class GameWorld {
       unlockedSkins = [];
     }
 
+    let talents: TalentId[] = [];
+    try {
+      const parsedT = JSON.parse(row.talents_json || '[]');
+      if (Array.isArray(parsedT)) talents = parsedT.filter((x): x is TalentId => x in TALENT_MAP).slice(0, 3);
+    } catch {
+      talents = [];
+    }
+    if (talents.length === 0) {
+      talents = rollTalentSlots({ current: [], lockedIndices: [], pityEpic: 0, pityLeg: 0 }).talents;
+      db.prepare('UPDATE characters SET talents_json = ? WHERE account_id = ?').run(JSON.stringify(talents), accountId);
+    }
+
     const player: OnlinePlayer = {
       id: accountId,
       name: row.name,
       role,
       skinId: resolveAllowedSkin(row.skin_id, role, unlockedSkins),
       unlockedSkins,
+      talents,
+      pityEpic: row.pity_epic || 0,
+      pityLeg: row.pity_leg || 0,
+      chaosStacks: row.chaos_stacks || 0,
+      talentSpeedPct: 0,
+      stunnedUntil: 0,
       deviationKind: 'none',
       deviationUntil: 0,
       weaponId: resolveAllowedWeapon(row.weapon_id, role, unlockedSkins),
@@ -374,7 +417,8 @@ export class GameWorld {
         active_quest_id = ?, quest_progress = ?, sect_id = ?,
         double_pill_until = ?, tu_linh_buff_until = ?, tribulation_buff_until = ?, pvp_kills = ?, combat_power = ?, god_mode = ?,
         title_id = ?, bio = ?, last_checkin_day = ?, checkin_streak = ?,
-        beasts_killed = ?, pills_crafted = ?, treasures_opened = ?, weapon_level = ?, unlocked_skins_json = ?, updated_at = ?
+        beasts_killed = ?, pills_crafted = ?, treasures_opened = ?, weapon_level = ?, unlocked_skins_json = ?,
+        talents_json = ?, pity_epic = ?, pity_leg = ?, chaos_stacks = ?, updated_at = ?
       WHERE account_id = ?
     `).run(
       p.name,
@@ -411,6 +455,10 @@ export class GameWorld {
       p.treasuresOpened,
       p.weaponLevel || 0,
       JSON.stringify(p.unlockedSkins || []),
+      JSON.stringify(p.talents || []),
+      p.pityEpic || 0,
+      p.pityLeg || 0,
+      p.chaosStacks || 0,
       Date.now(),
       p.id
     );
@@ -455,6 +503,7 @@ export class GameWorld {
       gongfa: p.gongfa,
       deviationKind: (p.deviationUntil || 0) > Date.now() ? p.deviationKind : 'none',
       deviationUntil: (p.deviationUntil || 0) > Date.now() ? p.deviationUntil : 0,
+      stunnedUntil: (p.stunnedUntil || 0) > Date.now() ? p.stunnedUntil : 0,
       moveSeq: p.moveSeq,
     };
   }
@@ -472,6 +521,11 @@ export class GameWorld {
       tuLinhBuffUntil: p.tuLinhBuffUntil,
       tribulationBuffUntil: p.tribulationBuffUntil,
       unlockedSkins: p.unlockedSkins || [],
+      talents: p.talents || [],
+      pityEpic: p.pityEpic || 0,
+      pityLeg: p.pityLeg || 0,
+      chaosStacks: p.chaosStacks || 0,
+      talentSpeedPct: p.talentSpeedPct || 0,
       inventory: p.inventory,
       ownedPets: p.ownedPets,
       activeQuestId: p.activeQuestId,
@@ -1213,11 +1267,20 @@ export class GameWorld {
           p.inventory[ing.itemId] -= ing.qty;
           if (p.inventory[ing.itemId] <= 0) delete p.inventory[ing.itemId];
         }
-        p.inventory[recipe.outputItemId] = (p.inventory[recipe.outputItemId] || 0) + recipe.outputQty;
+        const tAlch = computeTalentSummary(p.talents);
+        const isSupreme = Math.random() * 100 < tAlch.doubleCraftPct + (tAlch.craftSuccessPct >= 10 ? 5 : 0);
+        const qtyOut = isSupreme ? recipe.outputQty * 2 : recipe.outputQty;
+        p.inventory[recipe.outputItemId] = (p.inventory[recipe.outputItemId] || 0) + qtyOut;
         p.pillsCrafted += 1;
         this.advanceQuest(p, 'craft_pill', 1);
         this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'danhoi', x: p.x, y: p.y });
-        this.send(p.ws, { type: 'toast', text: `Luyện thành công ${recipe.outputQty}x ${ITEMS[recipe.outputItemId].name}!`, tone: 'gold' });
+        this.send(p.ws, {
+          type: 'toast',
+          text: isSupreme
+            ? `🌟 ĐAN CỰC PHẨM! Luyện thành công ${qtyOut}x ${ITEMS[recipe.outputItemId].name}!`
+            : `Luyện thành công ${qtyOut}x ${ITEMS[recipe.outputItemId].name}!`,
+          tone: 'gold',
+        });
         break;
       }
 
@@ -1225,6 +1288,15 @@ export class GameWorld {
         const gf = GONGFA_LIST.find((g) => g.id === msg.gongfaId);
         if (!gf) return;
         const lv = p.gongfa[gf.id] || 0;
+        const tGf = computeTalentSummary(p.talents);
+        if (lv >= 10 && !tGf.ignoreGongfaLimit && p.realmId < 15 && p.role !== 'admin') {
+          this.send(p.ws, {
+            type: 'toast',
+            text: 'Công pháp vượt Tầng 10 cần cảnh giới Nguyên Anh I hoặc Thiên Phú [Ngũ Hành Tạp Linh Căn / Hỗn Độn Thần Thể]!',
+            tone: 'error',
+          });
+          return;
+        }
         if (lv >= gf.maxLevel) {
           this.send(p.ws, { type: 'toast', text: 'Công pháp đã đạt tầng tối đa!', tone: 'gold' });
           return;
@@ -1238,6 +1310,36 @@ export class GameWorld {
         p.gongfa[gf.id] = lv + 1;
         this.computeStats(p, now);
         this.send(p.ws, { type: 'toast', text: `Lĩnh ngộ ${gf.name} Tầng ${lv + 1}!`, tone: 'gold' });
+        break;
+      }
+
+      case 'reroll_talents': {
+        const locked = Array.isArray(msg.lockedIndices)
+          ? Array.from(new Set(msg.lockedIndices.filter((n): n is number => typeof n === 'number' && n >= 0 && n < 3))).slice(0, 2)
+          : [];
+        const cost = computeTalentRerollCost(locked.length);
+        if (p.role !== 'admin' && p.spiritStones < cost) {
+          this.send(p.ws, {
+            type: 'toast',
+            text: `Cần ${cost.toLocaleString('en-US')} Linh Thạch để tẩy luyện Thiên Phú (khóa ${locked.length} ô)!`,
+            tone: 'error',
+          });
+          return;
+        }
+        if (p.role !== 'admin') p.spiritStones -= cost;
+        const rolled = rollTalentSlots({
+          current: p.talents || [],
+          lockedIndices: locked,
+          pityEpic: p.pityEpic || 0,
+          pityLeg: p.pityLeg || 0,
+        });
+        p.talents = rolled.talents;
+        p.pityEpic = rolled.pityEpic;
+        p.pityLeg = rolled.pityLeg;
+        this.computeStats(p, now);
+        this.persistPlayer(p);
+        this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: p.x, y: p.y });
+        this.send(p.ws, { type: 'toast', text: 'Đã tẩy luyện Thiên Phú thành công!', tone: 'gold' });
         break;
       }
 
@@ -1428,7 +1530,54 @@ export class GameWorld {
       // ======================== ADMIN PRIVILEGES ========================
       case 'admin_get_accounts': {
         if (p.role !== 'admin') return;
-        this.send(p.ws, { type: 'admin_accounts', accounts: this.getAdminAccountSummaries() });
+        const recs = db
+          .prepare(
+            `SELECT r.id, r.hint_name as hintName, r.note, r.client_ip as clientIp, r.status,
+                    r.resolved_username as resolvedUsername, r.temp_password as tempPassword, r.created_at as createdAt,
+                    a.username as matchedUsername, c.name as matchedName
+             FROM recovery_requests r
+             LEFT JOIN accounts a ON a.id = r.matched_account_id
+             LEFT JOIN characters c ON c.account_id = r.matched_account_id
+             ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.created_at DESC
+             LIMIT 30`
+          )
+          .all() as unknown as RecoveryRequestSummary[];
+        this.send(p.ws, { type: 'admin_accounts', accounts: this.getAdminAccountSummaries(), recoveryRequests: recs });
+        break;
+      }
+
+      case 'admin_resolve_recovery': {
+        if (p.role !== 'admin') return;
+        if (msg.action === 'reject') {
+          db.prepare("UPDATE recovery_requests SET status = 'rejected', resolved_at = ? WHERE id = ?").run(now, msg.requestId);
+          this.send(p.ws, { type: 'toast', text: 'Đã từ chối yêu cầu khôi phục.', tone: 'info' });
+        } else if (msg.targetAccountId) {
+          const accRow = db.prepare('SELECT id, username FROM accounts WHERE id = ?').get(msg.targetAccountId) as { id: string; username: string } | undefined;
+          if (!accRow) return;
+          const resetPass = String(msg.newPassword || '').trim() || `tutien${Math.floor(1000 + Math.random() * 9000)}`;
+          if (resetPass.length < 4) {
+            this.send(p.ws, { type: 'toast', text: 'Mật khẩu mới phải >= 4 ký tự!', tone: 'error' });
+            return;
+          }
+          db.prepare('UPDATE accounts SET password_hash = ? WHERE id = ?').run(hashPassword(resetPass), accRow.id);
+          db.prepare(
+            "UPDATE recovery_requests SET status = 'approved', matched_account_id = ?, resolved_username = ?, temp_password = ?, resolved_at = ? WHERE id = ?"
+          ).run(accRow.id, accRow.username, resetPass, now, msg.requestId);
+          this.send(p.ws, { type: 'toast', text: `Đã cấp lại @${accRow.username} / MK: ${resetPass}`, tone: 'gold' });
+        }
+        const recs = db
+          .prepare(
+            `SELECT r.id, r.hint_name as hintName, r.note, r.client_ip as clientIp, r.status,
+                    r.resolved_username as resolvedUsername, r.temp_password as tempPassword, r.created_at as createdAt,
+                    a.username as matchedUsername, c.name as matchedName
+             FROM recovery_requests r
+             LEFT JOIN accounts a ON a.id = r.matched_account_id
+             LEFT JOIN characters c ON c.account_id = r.matched_account_id
+             ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.created_at DESC
+             LIMIT 30`
+          )
+          .all() as unknown as RecoveryRequestSummary[];
+        this.send(p.ws, { type: 'admin_accounts', accounts: this.getAdminAccountSummaries(), recoveryRequests: recs });
         break;
       }
 

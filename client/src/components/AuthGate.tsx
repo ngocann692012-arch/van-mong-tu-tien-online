@@ -29,13 +29,23 @@ const DAO_NAMES = [
 ];
 
 export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
-  const [mode, setMode] = useState<'quick' | 'register' | 'login'>('quick');
+  const [mode, setMode] = useState<'quick' | 'register' | 'login' | 'forgot'>('quick');
   const [displayName, setDisplayName] = useState('Lâm Phàm');
   const [skinId, setSkinId] = useState<SkinId>('male_thanhvan');
   const [weaponId, setWeaponId] = useState<WeaponId>('kiem');
   const [genderFilter, setGenderFilter] = useState<'all' | 'male' | 'female'>('all');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [forgotHint, setForgotHint] = useState('');
+  const [forgotNote, setForgotNote] = useState('');
+  const [forgotReqId, setForgotReqId] = useState<string>(() => {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem('vmtt_forgot_req_id') || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [forgotResult, setForgotResult] = useState<{ status: string; resolvedUsername?: string; tempPassword?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [hasAdmin, setHasAdmin] = useState<boolean>(true);
@@ -84,6 +94,50 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
       onAuthenticated(data);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Không thể kết nối server');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    sfx.click();
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/auth/forgot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hintName: forgotHint, note: forgotNote }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gửi yêu cầu thất bại');
+      setForgotReqId(data.requestId);
+      setForgotResult({ status: 'pending' });
+      try {
+        window.localStorage.setItem('vmtt_forgot_req_id', data.requestId);
+      } catch {
+        // ignore
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Lỗi kết nối server');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const checkForgotStatus = async (reqId = forgotReqId) => {
+    if (!reqId) return;
+    sfx.click();
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/auth/forgot-status?requestId=${encodeURIComponent(reqId)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Không kiểm tra được trạng thái');
+      setForgotResult(data);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Lỗi kết nối server');
     } finally {
       setLoading(false);
     }
@@ -155,7 +209,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
         className="px-box px-box-gold"
         style={{
           position: 'relative',
-          width: mode === 'login' ? 'min(430px, 95vw)' : 'min(960px, 96vw)',
+          width: mode === 'login' || mode === 'forgot' ? 'min(450px, 95vw)' : 'min(960px, 96vw)',
           maxHeight: '95vh',
           overflowY: 'auto',
           padding: '16px 18px',
@@ -273,7 +327,118 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
             <button type="submit" disabled={loading} className="px-btn px-btn-gold" style={{ padding: '11px', fontSize: 15 }}>
               Vào Thế Giới Tu Tiên
             </button>
+            <button
+              type="button"
+              className="px-btn"
+              style={{ fontSize: 12, color: '#9ed2ff', borderColor: '#3a5485' }}
+              onClick={() => {
+                sfx.click();
+                setError('');
+                setMode('forgot');
+                if (forgotReqId) void checkForgotStatus(forgotReqId);
+              }}
+            >
+              🔑 Quên Tên Tài Khoản / Mật Khẩu? (Hỏi Admin cấp lại)
+            </button>
           </form>
+        ) : mode === 'forgot' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontSize: 14, color: '#ffe28a', fontWeight: 700 }}>
+              🔑 Khôi Phục Tài Khoản &amp; Mật Khẩu (Cần Admin Xác Nhận)
+            </div>
+            <div style={{ fontSize: 12, color: '#b7c7eb', background: 'rgba(30, 44, 78, 0.55)', border: '1px solid #3b5387', padding: '8px 10px' }}>
+              Nếu bạn quên tên đăng nhập hoặc mật khẩu, hãy gửi yêu cầu để <strong>Admin</strong> đối chiếu &amp; cấp lại. Bạn phải hỏi/chờ Admin duyệt mới nhận được tài khoản và mật khẩu mới!
+            </div>
+
+            {forgotReqId && (
+              <div className="px-box px-box-indigo" style={{ padding: 10, display: 'grid', gap: 6 }}>
+                <div style={{ fontSize: 12, color: '#96ffe0', fontWeight: 700 }}>
+                  Trạng thái yêu cầu gần nhất:{' '}
+                  <span style={{ color: forgotResult?.status === 'approved' ? '#58e396' : forgotResult?.status === 'rejected' ? '#ff6b8b' : '#f5c451' }}>
+                    {forgotResult?.status === 'approved'
+                      ? 'ĐÃ ĐƯỢC ADMIN DUYỆT!'
+                      : forgotResult?.status === 'rejected'
+                      ? 'Bị từ chối — hãy liên hệ Admin'
+                      : 'Đang chờ Admin xác nhận...'}
+                  </span>
+                </div>
+                {forgotResult?.status === 'approved' && forgotResult.resolvedUsername && (
+                  <div style={{ background: '#09141d', border: '2px solid #3ec79a', padding: 8, fontSize: 12, color: '#eef3ff', display: 'grid', gap: 4 }}>
+                    <div>
+                      Tên tài khoản: <strong style={{ color: '#f5c451' }}>{forgotResult.resolvedUsername}</strong>
+                    </div>
+                    <div>
+                      Mật khẩu mới: <strong style={{ color: '#58e396' }}>{forgotResult.tempPassword}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      className="px-btn px-btn-jade"
+                      style={{ marginTop: 4 }}
+                      onClick={() => {
+                        sfx.click();
+                        setUsername(forgotResult.resolvedUsername || '');
+                        setPassword(forgotResult.tempPassword || '');
+                        setMode('login');
+                      }}
+                    >
+                      Điền &amp; Chuyển Sang Đăng Nhập
+                    </button>
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button type="button" disabled={loading} className="px-btn px-btn-gold" style={{ fontSize: 11 }} onClick={() => void checkForgotStatus()}>
+                    🔄 Kiểm Tra Admin Đã Duyệt Chưa
+                  </button>
+                  <button
+                    type="button"
+                    className="px-btn"
+                    style={{ fontSize: 11 }}
+                    onClick={() => {
+                      setForgotReqId('');
+                      setForgotResult(null);
+                      try { window.localStorage.removeItem('vmtt_forgot_req_id'); } catch {}
+                    }}
+                  >
+                    Gửi Yêu Cầu Mới
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleForgotSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <input
+                type="text"
+                value={forgotHint}
+                onChange={(e) => setForgotHint(e.target.value)}
+                placeholder="Tên nhân vật / Đạo hiệu trong game (để Admin tìm)"
+                required
+                style={{ width: '100%', background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '9px 12px', fontSize: 13 }}
+              />
+              <input
+                type="text"
+                value={forgotNote}
+                onChange={(e) => setForgotNote(e.target.value)}
+                placeholder="Lời nhắn / Chứng minh cho Admin (cảnh giới, tông môn, biệt danh...)"
+                style={{ width: '100%', background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '9px 12px', fontSize: 13 }}
+              />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="px-btn"
+                  onClick={() => {
+                    sfx.click();
+                    setError('');
+                    setMode('login');
+                  }}
+                >
+                  ← Quay Lại
+                </button>
+                <button type="submit" disabled={loading} className="px-btn px-btn-gold" style={{ flex: 1, padding: '10px', fontSize: 14 }}>
+                  Gửi Yêu Cầu Hỏi Admin
+                </button>
+              </div>
+            </form>
+          </div>
         ) : (
           <div
             style={{

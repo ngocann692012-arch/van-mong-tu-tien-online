@@ -11,6 +11,7 @@ import type {
   MarketListing,
   PlayerPrivateState,
   PlayerPublicState,
+  RecoveryRequestSummary,
   SectInfo,
   ServerMessage,
   VfxEvent,
@@ -44,6 +45,7 @@ export function App() {
   const [market, setMarket] = useState<MarketListing[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [adminAccounts, setAdminAccounts] = useState<AdminPlayerSummary[]>([]);
+  const [recoveryRequests, setRecoveryRequests] = useState<RecoveryRequestSummary[]>([]);
   const [inkStrokes, setInkStrokes] = useState<InkStrokeEvent[]>([]);
   const [brushDrawActive, setBrushDrawActive] = useState(false);
   const [inkColor, setInkColor] = useState('#ffe28a');
@@ -197,6 +199,7 @@ export function App() {
             break;
           case 'admin_accounts':
             setAdminAccounts(msg.accounts);
+            if (msg.recoveryRequests) setRecoveryRequests(msg.recoveryRequests);
             break;
           case 'ink_stroke':
             setInkStrokes((prev) => [...prev.filter((s) => s.expiresAt > Date.now()).slice(-55), msg.stroke]);
@@ -493,6 +496,7 @@ export function App() {
         market={market}
         leaderboard={leaderboard}
         adminAccounts={adminAccounts}
+        recoveryRequests={recoveryRequests}
         pixelateMap={pixelateMap}
         sfxEnabled={sfxEnabled}
         bgmEnabled={bgmEnabled}

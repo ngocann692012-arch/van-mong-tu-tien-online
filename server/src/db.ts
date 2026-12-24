@@ -96,6 +96,19 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS recovery_requests (
+    id TEXT PRIMARY KEY,
+    hint_name TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    matched_account_id TEXT DEFAULT NULL,
+    client_ip TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    resolved_username TEXT NOT NULL DEFAULT '',
+    temp_password TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER NOT NULL DEFAULT 0
+  );
+
   CREATE TABLE IF NOT EXISTS chat_history (
     id TEXT PRIMARY KEY,
     channel TEXT NOT NULL,
@@ -134,6 +147,10 @@ for (const sql of [
   `ALTER TABLE characters ADD COLUMN weapon_level INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN tribulation_buff_until INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN unlocked_skins_json TEXT NOT NULL DEFAULT '[]';`,
+  `ALTER TABLE characters ADD COLUMN talents_json TEXT NOT NULL DEFAULT '[]';`,
+  `ALTER TABLE characters ADD COLUMN pity_epic INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN pity_leg INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN chaos_stacks INTEGER NOT NULL DEFAULT 0;`,
 ]) {
   try {
     db.exec(sql);

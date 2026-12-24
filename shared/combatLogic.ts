@@ -31,6 +31,10 @@ export interface CombatActor {
   shieldUntil: number;
   cooldowns: Record<string, number>;
   comboCount?: number;
+  cdrPct?: number;
+  bonusDmgPct?: number;
+  bonusCritChance?: number;
+  critStunChance?: number;
 }
 
 export interface CombatTarget {
@@ -54,6 +58,7 @@ export interface CombatCallbacks {
   pushVfx: (v: VfxEvent) => void;
   pushText: (t: FloatingTextEvent) => void;
   toast: (text: string, tone?: 'info' | 'gold' | 'error') => void;
+  onStunTarget?: (targetId: string, durationMs: number) => void;
 }
 
 export function facingToAngle(facing: FacingDir): number {
@@ -157,7 +162,10 @@ export function executeBasicAttack(
   const weapon = getWeaponDef(p.weaponId);
   const b = weapon.basicAttack;
   if ((p.cooldowns['basic'] || 0) > now) return false;
-  p.cooldowns['basic'] = now + (p.godMode ? Math.min(180, b.cooldownMs) : b.cooldownMs);
+  const cdrFactor = Math.max(0.45, 1 - (p.cdrPct || 0) / 100);
+  const dmgFactor = 1 + (p.bonusDmgPct || 0) / 100;
+  const critBonus = (p.bonusCritChance || 0) / 100;
+  p.cooldowns['basic'] = now + (p.godMode ? Math.min(180, b.cooldownMs) : Math.max(120, Math.round(b.cooldownMs * cdrFactor)));
   cb.setCastAnimUntil(now + 320);
   const basicSkillId = `basic_${weapon.id}`;
 
@@ -252,8 +260,74 @@ export function executeBasicAttack(
     return true;
   }
 
-  // 4, 5, 8 & 9. PHÁP / HOẠ / GUITAR / NGỌC LONG: Ranged Projectile with Splash AoE at impact!
-  if (weapon.id === 'phap' || weapon.id === 'hoa' || weapon.id === 'guitar' || weapon.id === 'ngoclong') {
+  // 4 & 8. GUITAR: Unique 3-Beat Musical Sonic Chord Fan + Encore Beat Resonance!
+  if (weapon.id === 'guitar') {
+    const combo = p.comboCount || 0;
+    const isEncoreBeat = combo % 3 === 2;
+    p.comboCount = combo + 1;
+    const chordAngles = [ang - 0.19, ang, ang + 0.19];
+    const waveLen = b.range;
+    const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 210;
+    const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 210;
+
+    cb.pushVfx({
+      id: crypto.randomUUID(),
+      kind: isEncoreBeat ? 'guitar_encore' : b.vfx,
+      skillId: isEncoreBeat ? 'basic_guitar_chord3' : basicSkillId,
+      casterSkinId: p.skinId,
+      x: p.x,
+      y: p.y,
+      tx: impactX,
+      ty: impactY,
+      angle: ang,
+      radius: isEncoreBeat ? (b.aoeRadius || 110) * 1.35 : b.aoeRadius || 110,
+      color: isEncoreBeat ? '#ffe27a' : weapon.color,
+    });
+
+    if (isEncoreBeat) {
+      cb.healSelf(0, 18);
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 44, text: '♫ HÒA ÂM PHÁCH 3!', color: '#ffe27a', kind: 'qi' });
+    }
+
+    const hitByFan = (tx: number, ty: number) => {
+      let fanHits = 0;
+      for (const ca of chordAngles) {
+        const ex = p.x + Math.cos(ca) * waveLen;
+        const ey = p.y + Math.sin(ca) * waveLen;
+        if (pointToSegDist(tx, ty, p.x, p.y, ex, ey) <= 58) fanHits++;
+      }
+      const inBeatBurst = isEncoreBeat && Math.hypot(tx - impactX, ty - impactY) <= (b.aoeRadius || 110) * 1.35;
+      return fanHits > 0 ? fanHits : inBeatBurst ? 1 : 0;
+    };
+
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      const hits = hitByFan(e.x, e.y);
+      if (hits > 0) {
+        const isCrit = Math.random() < b.critChance + critBonus || isEncoreBeat;
+        const mult = b.damageMult * (0.68 + hits * 0.24) * (isEncoreBeat ? 1.25 : 1) * dmgFactor;
+        cb.damageEntity(e.id, Math.round(p.atk * mult * (isCrit ? b.critMult : 1)), isCrit);
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        const hits = hitByFan(op.x, op.y);
+        if (hits > 0) {
+          const isCrit = Math.random() < b.critChance + critBonus || isEncoreBeat;
+          const mult = b.damageMult * (0.68 + hits * 0.24) * (isEncoreBeat ? 1.25 : 1) * dmgFactor;
+          cb.damagePlayer(op.id, Math.round(p.atk * mult * (isCrit ? b.critMult : 1)), isCrit);
+          if (isCrit && p.critStunChance && Math.random() * 100 < p.critStunChance) {
+            cb.onStunTarget?.(op.id, 1600);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  // 4, 5 & 9. PHÁP / HOẠ / NGỌC LONG: Ranged Projectile with Splash AoE at impact!
+  if (weapon.id === 'phap' || weapon.id === 'hoa' || weapon.id === 'ngoclong') {
     const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 235;
     const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 235;
     const splashR = b.aoeRadius || 95;
@@ -262,16 +336,19 @@ export function executeBasicAttack(
     for (const e of entities) {
       if (e.worldId !== p.worldId) continue;
       if (Math.hypot(e.x - impactX, e.y - impactY) <= splashR) {
-        const isCrit = Math.random() < b.critChance;
-        cb.damageEntity(e.id, Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1)), isCrit);
+        const isCrit = Math.random() < b.critChance + critBonus;
+        cb.damageEntity(e.id, Math.round(p.atk * b.damageMult * dmgFactor * (isCrit ? b.critMult : 1)), isCrit);
       }
     }
     if (p.worldId === 'pvp') {
       for (const op of enemies) {
         if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
         if (Math.hypot(op.x - impactX, op.y - impactY) <= splashR) {
-          const isCrit = Math.random() < b.critChance;
-          cb.damagePlayer(op.id, Math.round(p.atk * b.damageMult * (isCrit ? b.critMult : 1)), isCrit);
+          const isCrit = Math.random() < b.critChance + critBonus;
+          cb.damagePlayer(op.id, Math.round(p.atk * b.damageMult * dmgFactor * (isCrit ? b.critMult : 1)), isCrit);
+          if (isCrit && p.critStunChance && Math.random() * 100 < p.critStunChance) {
+            cb.onStunTarget?.(op.id, 1600);
+          }
         }
       }
     }
@@ -341,10 +418,12 @@ export function executeWeaponSkill(
   }
 
   if (!p.godMode) cb.spendMp(skill.mpCost);
-  p.cooldowns[cdKey] = p.godMode ? now + 550 : now + skill.cooldownMs;
+  const cdrFactor = Math.max(0.45, 1 - (p.cdrPct || 0) / 100);
+  const dmgFactor = 1 + (p.bonusDmgPct || 0) / 100;
+  p.cooldowns[cdKey] = p.godMode ? now + 550 : now + Math.max(600, Math.round(skill.cooldownMs * cdrFactor));
   cb.setCastAnimUntil(now + 580);
 
-  const dmgBase = Math.round(p.atk * skill.damageMult);
+  const dmgBase = Math.round(p.atk * skill.damageMult * dmgFactor);
   const aimAng = resolveAimAngle(p, aimAngleInput, enemies, entities, Math.max(240, skill.range));
 
   if (skill.behavior === 'shield' || skill.behavior === 'dash_shield' || skill.behavior === 'backstep_shield') {

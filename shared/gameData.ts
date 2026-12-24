@@ -681,19 +681,19 @@ export const WEAPONS: WeaponDef[] = [
     color: '#ff5eb8',
     accent: '#ffe27a',
     requiredSkinId: 'admin_yui',
-    mechanicTitle: 'Độc Quyền Yui · Sóng Âm Anh Đào',
-    mechanicDesc: 'Binh khí riêng của Skin Yui (K-ON!). Gẩy đàn tung vệt trảm vàng-hồng & nốt nhạc nổ lan 95px, hồi đồng minh & bùng nổ Fuwa Encore.',
+    mechanicTitle: 'Độc Quyền Yui · Sóng Âm Rẽ Quạt 3 Phách',
+    mechanicDesc: 'Binh khí riêng của Skin Yui (K-ON!). Gẩy đàn nhịp nhanh 215ms phóng 3 Sóng Âm rẽ quạt; mỗi phách thứ 3 nổ Trọng Âm Ngôi Sao quanh mục tiêu & hồi nhẹ Linh Lực.',
     stats: { atk: 96, range: 86, control: 88, sustain: 90 },
     basicAttack: {
       name: 'GẨY ĐÀN',
-      desc: 'Gẩy Giita phóng vệt âm trảm & nốt nhạc tầm 390px, nổ lan 95px.',
-      cooldownMs: 280,
-      range: 390,
-      damageMult: 1.15,
+      desc: 'Gẩy Giita phóng 3 sóng âm rẽ quạt tầm 340px; phách thứ 3 nổ Trọng Âm 110px + hồi 18 Linh Lực.',
+      cooldownMs: 215,
+      range: 340,
+      damageMult: 0.98,
       vfx: 'guitar_strum',
-      critChance: 0.3,
+      critChance: 0.32,
       critMult: 1.85,
-      aoeRadius: 95,
+      aoeRadius: 110,
     },
     skills: [
       {
@@ -1972,4 +1972,468 @@ export function getZoneAtPoint(x: number, y: number, worldId: WorldId = 'sect'):
     }
   }
   return best;
+}
+
+// ==================== HỆ THỐNG THIÊN PHÚ (TALENTS, PITY & COMBO) ====================
+
+export type TalentRarity = 'pham' | 'linh' | 'huyen' | 'dia' | 'thien' | 'tien';
+
+export type TalentId =
+  | 'phe_linh_can'
+  | 'da_day_thit_tho'
+  | 'ngu_hanh_tap'
+  | 'tam_linh_can'
+  | 'ban_tay_kheo_leo'
+  | 'mat_tinh'
+  | 'song_linh_can'
+  | 'kiem_tam_thong_minh'
+  | 'khang_doc_chi_the'
+  | 'thien_linh_can'
+  | 'dan_vuong_tai_the'
+  | 'bat_khuat_chien_y'
+  | 'hoang_co_thanh_the'
+  | 'khi_van_chi_tu'
+  | 'luan_hoi_gia'
+  | 'hon_don_than_the'
+  | 'thoi_gian_dao_chu';
+
+export interface TalentRarityMeta {
+  id: TalentRarity;
+  label: string;
+  color: string;
+  bg: string;
+  border: string;
+  weight: number;
+}
+
+export const TALENT_RARITIES: Record<TalentRarity, TalentRarityMeta> = {
+  pham: { id: 'pham', label: 'Phàm phẩm', color: '#e2e8f0', bg: 'rgba(148, 163, 184, 0.14)', border: '#94a3b8', weight: 44 },
+  linh: { id: 'linh', label: 'Linh phẩm', color: '#58e396', bg: 'rgba(62, 199, 154, 0.14)', border: '#3ec79a', weight: 28 },
+  huyen: { id: 'huyen', label: 'Huyền phẩm', color: '#52a8eb', bg: 'rgba(82, 168, 235, 0.16)', border: '#52a8eb', weight: 16 },
+  dia: { id: 'dia', label: 'Địa phẩm', color: '#c48bff', bg: 'rgba(184, 118, 255, 0.18)', border: '#b876ff', weight: 8 },
+  thien: { id: 'thien', label: 'Thiên phẩm', color: '#f5c451', bg: 'rgba(245, 196, 81, 0.2)', border: '#f5c451', weight: 3.2 },
+  tien: { id: 'tien', label: 'Tiên phẩm', color: '#ff5268', bg: 'rgba(255, 82, 104, 0.22)', border: '#ff5268', weight: 0.8 },
+};
+
+export interface TalentDef {
+  id: TalentId;
+  name: string;
+  rarity: TalentRarity;
+  desc: string;
+  qiPct?: number;
+  hpPct?: number;
+  defPct?: number;
+  speedPct?: number;
+  cdrPct?: number;
+  swordDmgPct?: number;
+  elemDmgPct?: number;
+  breakthroughPct?: number;
+  craftSuccessPct?: number;
+  doubleCraftPct?: number;
+  gatherBonusPct?: number;
+  encounterPct?: number;
+  rareDropPct?: number;
+  toxinImmunePct?: number;
+  lowHpAtkPct?: number;
+  lowHpMpRegen?: boolean;
+  armorPenPct?: number;
+  grandEncounterYears?: number;
+  reincarnateRetainPct?: number;
+  ignoreGongfaLimit?: boolean;
+  absorbTribulationBonus?: boolean;
+  critStunChance?: number;
+}
+
+export const TALENTS: TalentDef[] = [
+  // Phàm phẩm (Trắng)
+  {
+    id: 'phe_linh_can',
+    name: 'Phế Linh Căn',
+    rarity: 'pham',
+    desc: 'Tốc độ tu luyện -10%, nhưng tỉ lệ gặp kỳ ngộ +5%.',
+    qiPct: -10,
+    encounterPct: 5,
+  },
+  {
+    id: 'da_day_thit_tho',
+    name: 'Da Dày Thịt Thô',
+    rarity: 'pham',
+    desc: 'Máu (HP) +5%, Thân pháp -3%.',
+    hpPct: 5,
+    speedPct: -3,
+  },
+  {
+    id: 'ngu_hanh_tap',
+    name: 'Ngũ Hành Tạp Linh Căn',
+    rarity: 'pham',
+    desc: 'Tốc độ hấp thụ linh khí bình thường, không kén công pháp (mở khóa Tầng 15 sớm).',
+    ignoreGongfaLimit: true,
+  },
+  // Linh phẩm (Lục)
+  {
+    id: 'tam_linh_can',
+    name: 'Tam Linh Căn',
+    rarity: 'linh',
+    desc: 'Tốc độ tu luyện +15%.',
+    qiPct: 15,
+  },
+  {
+    id: 'ban_tay_kheo_leo',
+    name: 'Bàn Tay Khéo Léo',
+    rarity: 'linh',
+    desc: 'Tỉ lệ thành công khi Luyện đan / Luyện khí +10%.',
+    craftSuccessPct: 10,
+  },
+  {
+    id: 'mat_tinh',
+    name: 'Mắt Tinh',
+    rarity: 'linh',
+    desc: 'Tỉ lệ phát hiện thảo dược / kho báu trong bí cảnh +12%.',
+    gatherBonusPct: 12,
+  },
+  // Huyền phẩm (Lam)
+  {
+    id: 'song_linh_can',
+    name: 'Song Linh Căn',
+    rarity: 'huyen',
+    desc: 'Tốc độ tu luyện +35%, sát thương nguyên tố +10%.',
+    qiPct: 35,
+    elemDmgPct: 10,
+  },
+  {
+    id: 'kiem_tam_thong_minh',
+    name: 'Kiếm Tâm Thông Minh',
+    rarity: 'huyen',
+    desc: 'Sát thương vũ khí hệ Kiếm +20%, giảm 10% hồi chiêu.',
+    swordDmgPct: 20,
+    cdrPct: 10,
+  },
+  {
+    id: 'khang_doc_chi_the',
+    name: 'Kháng Độc Chi Thể',
+    rarity: 'huyen',
+    desc: 'Miễn nhiễm 50% sát thương độc, tẩu hỏa và hiệu ứng bất lợi.',
+    toxinImmunePct: 50,
+  },
+  // Địa phẩm (Tím)
+  {
+    id: 'thien_linh_can',
+    name: 'Thiên Linh Căn',
+    rarity: 'dia',
+    desc: 'Tốc độ tu luyện +60%, tỉ lệ đột phá cảnh giới +15%.',
+    qiPct: 60,
+    breakthroughPct: 15,
+  },
+  {
+    id: 'dan_vuong_tai_the',
+    name: 'Đan Vương Tái Thế',
+    rarity: 'dia',
+    desc: 'Luyện đan có 25% tỉ lệ ra đan dược cực phẩm (x2 hiệu ứng/số lượng).',
+    doubleCraftPct: 25,
+  },
+  {
+    id: 'bat_khuat_chien_y',
+    name: 'Bất Khuất Chiến Ý',
+    rarity: 'dia',
+    desc: 'Khi HP dưới 30%, tấn công tăng 40% và hồi nhẹ nội lực.',
+    lowHpAtkPct: 40,
+    lowHpMpRegen: true,
+  },
+  // Thiên phẩm (Vàng)
+  {
+    id: 'hoang_co_thanh_the',
+    name: 'Hoang Cổ Thánh Thể',
+    rarity: 'thien',
+    desc: 'HP & Phòng thủ +50%, bỏ qua 20% phòng thủ của kẻ địch.',
+    hpPct: 50,
+    defPct: 50,
+    armorPenPct: 20,
+  },
+  {
+    id: 'khi_van_chi_tu',
+    name: 'Khí Vận Chi Tử',
+    rarity: 'thien',
+    desc: 'Tăng 50% tỉ lệ rơi đồ hiếm, mỗi 10 năm trong game chắc chắn kích hoạt 1 kỳ ngộ lớn.',
+    rareDropPct: 50,
+    grandEncounterYears: 10,
+  },
+  {
+    id: 'luan_hoi_gia',
+    name: 'Luân Hồi Giả',
+    rarity: 'thien',
+    desc: 'Giữ lại 30% tu vi hoặc bảo toàn công pháp khi nhân vật tử trận / chuyển sinh.',
+    reincarnateRetainPct: 30,
+  },
+  // Tiên phẩm (Đỏ)
+  {
+    id: 'hon_don_than_the',
+    name: 'Hỗn Độn Thần Thể',
+    rarity: 'tien',
+    desc: 'Tốc độ tu luyện +150%, dùng mọi công pháp không giới hạn linh căn; mỗi lần độ kiếp hấp thụ lôi kiếp tăng vĩnh viễn +8% Công & +8% HP.',
+    qiPct: 150,
+    ignoreGongfaLimit: true,
+    absorbTribulationBonus: true,
+  },
+  {
+    id: 'thoi_gian_dao_chu',
+    name: 'Thời Gian Đạo Chủ',
+    rarity: 'tien',
+    desc: 'Giảm 25% hồi chiêu toàn bộ kỹ năng, có 15% tỉ lệ đóng băng thời gian (làm choáng địch 1.6s) khi ra đòn chí mạng.',
+    cdrPct: 25,
+    critStunChance: 15,
+  },
+];
+
+export const TALENT_MAP: Record<TalentId, TalentDef> = Object.fromEntries(
+  TALENTS.map((t) => [t.id, t])
+) as Record<TalentId, TalentDef>;
+
+export interface TalentComboDef {
+  id: string;
+  name: string;
+  requires: TalentId[];
+  desc: string;
+  critChancePct?: number;
+  atkPct?: number;
+  doubleCraftPct?: number;
+}
+
+export const TALENT_COMBOS: TalentComboDef[] = [
+  {
+    id: 'kiem_tien_chuyen_the',
+    name: 'Kiếm Tiên Chuyển Thế',
+    requires: ['kiem_tam_thong_minh', 'thien_linh_can'],
+    desc: 'Kiếm Tâm Thông Minh + Thiên Linh Căn → Kích hoạt +15% Bạo Kích!',
+    critChancePct: 15,
+  },
+  {
+    id: 'chien_than_bat_diet',
+    name: 'Chiến Thần Bất Diệt',
+    requires: ['hoang_co_thanh_the', 'bat_khuat_chien_y'],
+    desc: 'Hoang Cổ Thánh Thể + Bất Khuất Chiến Ý → Kích hoạt +12% Công Kích vĩnh viễn!',
+    atkPct: 12,
+  },
+  {
+    id: 'dan_dao_tong_su',
+    name: 'Đan Đạo Tông Sư',
+    requires: ['dan_vuong_tai_the', 'ban_tay_kheo_leo'],
+    desc: 'Đan Vương Tái Thế + Bàn Tay Khéo Léo → Thêm +10% tỉ lệ Đan Cực Phẩm!',
+    doubleCraftPct: 10,
+  },
+];
+
+export interface TalentSummary {
+  qiPct: number;
+  hpPct: number;
+  defPct: number;
+  atkPct: number;
+  speedPct: number;
+  cdrPct: number;
+  critChancePct: number;
+  weaponDmgPct: number;
+  armorPenPct: number;
+  breakthroughPct: number;
+  craftSuccessPct: number;
+  doubleCraftPct: number;
+  gatherBonusPct: number;
+  encounterPct: number;
+  rareDropPct: number;
+  toxinImmunePct: number;
+  critStunChance: number;
+  reincarnateRetainPct: number;
+  ignoreGongfaLimit: boolean;
+  lowHpActive: boolean;
+  lowHpMpRegen: boolean;
+  hasGrandEncounter: boolean;
+  hasAbsorbTribulation: boolean;
+  activeCombos: TalentComboDef[];
+}
+
+export function computeTalentSummary(
+  talentIds: readonly TalentId[] | undefined | null,
+  ctx?: { weaponId?: WeaponId; hpRatio?: number; chaosStacks?: number }
+): TalentSummary {
+  const uniqueIds = Array.from(new Set((talentIds || []).filter((id): id is TalentId => id in TALENT_MAP)));
+  let qiPct = 0;
+  let hpPct = 0;
+  let defPct = 0;
+  let atkPct = 0;
+  let speedPct = 0;
+  let cdrPct = 0;
+  let critChancePct = 0;
+  let weaponDmgPct = 0;
+  let armorPenPct = 0;
+  let breakthroughPct = 0;
+  let craftSuccessPct = 0;
+  let doubleCraftPct = 0;
+  let gatherBonusPct = 0;
+  let encounterPct = 0;
+  let rareDropPct = 0;
+  let toxinImmunePct = 0;
+  let critStunChance = 0;
+  let reincarnateRetainPct = 0;
+  let ignoreGongfaLimit = false;
+  let lowHpActive = false;
+  let lowHpMpRegen = false;
+  let hasGrandEncounter = false;
+  let hasAbsorbTribulation = false;
+
+  const isSword = ctx?.weaponId === 'kiem';
+  const isElemWeapon = ctx?.weaponId === 'phap' || ctx?.weaponId === 'quat' || ctx?.weaponId === 'ngoclong' || ctx?.weaponId === 'guitar' || ctx?.weaponId === 'hoa';
+  const lowHp = (ctx?.hpRatio ?? 1) < 0.3;
+
+  for (const id of uniqueIds) {
+    const t = TALENT_MAP[id];
+    qiPct += t.qiPct || 0;
+    hpPct += t.hpPct || 0;
+    defPct += t.defPct || 0;
+    speedPct += t.speedPct || 0;
+    cdrPct += t.cdrPct || 0;
+    breakthroughPct += t.breakthroughPct || 0;
+    craftSuccessPct += t.craftSuccessPct || 0;
+    doubleCraftPct += t.doubleCraftPct || 0;
+    gatherBonusPct += t.gatherBonusPct || 0;
+    encounterPct += t.encounterPct || 0;
+    rareDropPct += t.rareDropPct || 0;
+    toxinImmunePct = Math.max(toxinImmunePct, t.toxinImmunePct || 0);
+    critStunChance += t.critStunChance || 0;
+    reincarnateRetainPct = Math.max(reincarnateRetainPct, t.reincarnateRetainPct || 0);
+    if (t.swordDmgPct && isSword) weaponDmgPct += t.swordDmgPct;
+    if (t.elemDmgPct && isElemWeapon) weaponDmgPct += t.elemDmgPct;
+    if (t.armorPenPct) armorPenPct += t.armorPenPct;
+    if (t.ignoreGongfaLimit) ignoreGongfaLimit = true;
+    if (t.lowHpMpRegen && lowHp) lowHpMpRegen = true;
+    if (t.lowHpAtkPct && lowHp) {
+      atkPct += t.lowHpAtkPct;
+      lowHpActive = true;
+    }
+    if (t.grandEncounterYears) hasGrandEncounter = true;
+    if (t.absorbTribulationBonus) hasAbsorbTribulation = true;
+  }
+
+  const activeCombos: TalentComboDef[] = [];
+  for (const c of TALENT_COMBOS) {
+    if (c.requires.every((req) => uniqueIds.includes(req))) {
+      activeCombos.push(c);
+      critChancePct += c.critChancePct || 0;
+      atkPct += c.atkPct || 0;
+      doubleCraftPct += c.doubleCraftPct || 0;
+    }
+  }
+
+  if (hasAbsorbTribulation && (ctx?.chaosStacks || 0) > 0) {
+    const stacks = ctx?.chaosStacks || 0;
+    atkPct += stacks * 8;
+    hpPct += stacks * 8;
+  }
+
+  return {
+    qiPct,
+    hpPct,
+    defPct,
+    atkPct,
+    speedPct,
+    cdrPct: Math.min(55, cdrPct),
+    critChancePct,
+    weaponDmgPct,
+    armorPenPct: Math.min(60, armorPenPct),
+    breakthroughPct,
+    craftSuccessPct,
+    doubleCraftPct,
+    gatherBonusPct,
+    encounterPct,
+    rareDropPct,
+    toxinImmunePct: Math.min(80, toxinImmunePct),
+    critStunChance,
+    reincarnateRetainPct,
+    ignoreGongfaLimit,
+    lowHpActive,
+    lowHpMpRegen,
+    hasGrandEncounter,
+    hasAbsorbTribulation,
+    activeCombos,
+  };
+}
+
+export function computeTalentRerollCost(lockedCount: number): number {
+  if (lockedCount <= 0) return 250;
+  if (lockedCount === 1) return 650;
+  return 1400;
+}
+
+function pickWeightedTalent(allowedRarities: readonly TalentRarity[], exclude: Set<TalentId>): TalentDef {
+  const pool = TALENTS.filter((t) => allowedRarities.includes(t.rarity) && !exclude.has(t.id));
+  const candidates = pool.length > 0 ? pool : TALENTS.filter((t) => !exclude.has(t.id));
+  let totalWeight = 0;
+  for (const t of candidates) totalWeight += TALENT_RARITIES[t.rarity].weight;
+  let r = Math.random() * Math.max(0.01, totalWeight);
+  for (const t of candidates) {
+    r -= TALENT_RARITIES[t.rarity].weight;
+    if (r <= 0) return t;
+  }
+  return candidates[candidates.length - 1] || TALENTS[0];
+}
+
+export function rollTalentSlots(params: {
+  current: readonly TalentId[];
+  lockedIndices: readonly number[];
+  pityEpic: number;
+  pityLeg: number;
+}): {
+  talents: TalentId[];
+  pityEpic: number;
+  pityLeg: number;
+  triggeredPity: 'none' | 'epic' | 'legendary';
+} {
+  const validLocked = Array.from(new Set(params.lockedIndices.filter((i) => i >= 0 && i < 3))).slice(0, 2);
+  const nextSlots: (TalentId | null)[] = [null, null, null];
+  const used = new Set<TalentId>();
+
+  for (const idx of validLocked) {
+    const existing = params.current[idx];
+    if (existing && existing in TALENT_MAP && !used.has(existing)) {
+      nextSlots[idx] = existing;
+      used.add(existing);
+    }
+  }
+
+  const openIndices = [0, 1, 2].filter((idx) => !nextSlots[idx]);
+  let nextPityEpic = params.pityEpic + 1;
+  let nextPityLeg = params.pityLeg + 1;
+  let triggeredPity: 'none' | 'epic' | 'legendary' = 'none';
+
+  const allRarities: TalentRarity[] = ['pham', 'linh', 'huyen', 'dia', 'thien', 'tien'];
+
+  for (let k = 0; k < openIndices.length; k++) {
+    const idx = openIndices[k];
+    let picked: TalentDef;
+    if (k === 0 && nextPityLeg >= 100) {
+      picked = pickWeightedTalent(['thien', 'tien'], used);
+      triggeredPity = 'legendary';
+    } else if (k === 0 && nextPityEpic >= 50) {
+      picked = pickWeightedTalent(['dia', 'thien', 'tien'], used);
+      triggeredPity = 'epic';
+    } else {
+      picked = pickWeightedTalent(allRarities, used);
+    }
+    nextSlots[idx] = picked.id;
+    used.add(picked.id);
+  }
+
+  const rolledRarities = openIndices.map((idx) => TALENT_MAP[nextSlots[idx]!].rarity);
+  if (rolledRarities.some((r) => r === 'thien' || r === 'tien')) {
+    nextPityLeg = 0;
+    nextPityEpic = 0;
+  } else {
+    if (rolledRarities.some((r) => r === 'dia')) {
+      nextPityEpic = 0;
+    }
+  }
+
+  return {
+    talents: nextSlots.map((id) => id || 'tam_linh_can'),
+    pityEpic: nextPityEpic,
+    pityLeg: nextPityLeg,
+    triggeredPity,
+  };
 }

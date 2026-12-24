@@ -41,6 +41,7 @@ export function getVfxDuration(v: ActiveVfx): number {
     sid === 'fuwa_fuwa_encore' ||
     sid === 'cuu_thien_thanh_long' ||
     sid === 'giang_son_nhu_hoa';
+  if (sid === 'basic_guitar_chord3') return 0.72;
   if (
     v.casterSkinId === 'admin_yui' ||
     v.casterSkinId === 'special_thanhhuyen' ||
@@ -736,53 +737,121 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
   ctx.restore();
 }
 
+function drawConcertStageFloor(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  prog: number,
+  tint: string,
+  accent: string
+) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const tileCount = 6;
+  const beat = 0.65 + 0.35 * Math.sin(prog * Math.PI * 10);
+  for (let gx = -tileCount; gx <= tileCount; gx++) {
+    for (let gy = -2; gy <= 2; gy++) {
+      if ((Math.abs(gx) + Math.abs(gy)) % 2 !== 0) continue;
+      const rx = gx * (radius * 0.14);
+      const ry = gy * (radius * 0.085);
+      if (Math.hypot(rx, ry * 2.2) > radius * 0.85) continue;
+      ctx.fillStyle = (gx + gy) % 4 === 0 ? tint : accent;
+      ctx.globalAlpha = 0.14 * beat * (1 - prog * 0.4);
+      ctx.fillRect(x + rx - 10, y + ry - 5, 20, 10);
+    }
+  }
+  // Concentric neon soundwave beat rings instead of Daoist glyph rings
+  for (let r = 0; r < 2; r++) {
+    const waveP = (prog * 1.8 + r * 0.5) % 1;
+    ctx.globalAlpha = (1 - waveP) * 0.7;
+    ctx.strokeStyle = r === 0 ? tint : accent;
+    ctx.lineWidth = 3 - waveP * 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 4, radius * (0.28 + waveP * 0.72), radius * (0.11 + waveP * 0.28), 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawConcertLaserSweeps(ctx: CanvasRenderingContext2D, x: number, y: number, span: number, height: number, prog: number) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const beamColors = ['#ff5eb8', '#ffe27a', '#72ffe0'];
+  for (let i = 0; i < 4; i++) {
+    const side = i < 2 ? -1 : 1;
+    const baseX = x + side * (span * (0.35 + (i % 2) * 0.3));
+    const sway = Math.sin(prog * Math.PI * 3.5 + i * 1.4) * 55;
+    const topX = x + sway + (i % 2 === 0 ? -38 : 38);
+    ctx.globalAlpha = 0.24 * Math.sin(prog * Math.PI);
+    ctx.fillStyle = beamColors[i % beamColors.length];
+    ctx.beginPath();
+    ctx.moveTo(baseX - 18, y + 8);
+    ctx.lineTo(baseX + 18, y + 8);
+    ctx.lineTo(topX + 46, y - height);
+    ctx.lineTo(topX - 46, y - height);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, yuiVfxImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
   const PINK_HOT = '#ff5eb8';
   const PINK_SOFT = '#ffb8e6';
   const GOLD = '#ffe27a';
+  const MINT = '#72ffe0';
 
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // 1) Basic Guitar Strum (8-frame guitar_slash row 6 + animated notes row 2 + sakura petals)
+  // 1) Basic Guitar Strum: 3-Fan Sonic Chord Waves + Phách 3 Power Chord Starburst!
   if (sid.startsWith('basic_')) {
+    const isBeat3 = sid === 'basic_guitar_chord3' || v.kind === 'guitar_encore';
     const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
-    const tx = v.tx ?? v.x + Math.cos(ang) * 175;
-    const ty = v.ty ?? v.y + Math.sin(ang) * 175;
-    const fly = clamp01(prog * 1.42);
-    const cx = v.x + (tx - v.x) * fly;
-    const cy = v.y - 26 + (ty - v.y) * fly;
-    const slashF = animFrame(prog, 1, 0, true);
+    const fly = clamp01(prog * 1.35);
 
-    if (!drawYuiAnim(ctx, yuiVfxImg, 6, slashF, cx, cy, 98 + prog * 24, ang, false, false, 1, 0.94)) {
+    // 3 Diverging Fan Soundwave Chords flying out from Giita!
+    for (const off of [-0.19, 0, 0.19]) {
+      const a = ang + off;
+      const dist = (isBeat3 ? 255 : 230) * fly;
+      const wx = v.x + Math.cos(a) * dist;
+      const wy = v.y - 24 + Math.sin(a) * dist;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.translate(cx, cy);
-      ctx.rotate(ang);
-      ctx.strokeStyle = PINK_HOT;
-      ctx.lineWidth = 10 * (1 - prog * 0.5);
+      ctx.translate(wx, wy);
+      ctx.rotate(a);
+      ctx.strokeStyle = off === 0 ? (isBeat3 ? GOLD : PINK_HOT) : PINK_SOFT;
+      ctx.lineWidth = (off === 0 ? 5.5 : 3.5) * (1 - prog * 0.45);
       ctx.beginPath();
-      ctx.arc(-8, 0, 32, -1.05, 1.05);
+      ctx.arc(-10, 0, isBeat3 ? 24 : 18, -0.95, 0.95);
       ctx.stroke();
       ctx.restore();
-    } else {
-      drawYuiAnim(ctx, yuiVfxImg, 6, slashF, cx, cy, 106 + prog * 26, ang, true, false, 1, 0.58);
+      drawPixelNote(ctx, wx + 4, wy - Math.sin(prog * 9 + off * 10) * 10, off === 0 ? 1.8 : 1.3, off === 0 ? GOLD : PINK_SOFT, true);
     }
-    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(prog, 1.5), cx + 10, cy - 18 - prog * 24, 68, 0, true);
-    if (prog > 0.45 && prog < 0.85) {
-      drawImpactFlashBurst(ctx, tx, ty - 24, 38, PINK_SOFT, (prog - 0.45) / 0.4);
+
+    const tx = v.tx ?? v.x + Math.cos(ang) * 195;
+    const ty = v.ty ?? v.y + Math.sin(ang) * 195;
+    const cx = v.x + (tx - v.x) * fly;
+    const cy = v.y - 26 + (ty - v.y) * fly;
+    drawYuiAnim(ctx, yuiVfxImg, 6, animFrame(prog, 1.3, 0, true), cx, cy, isBeat3 ? 114 : 92, ang, true, false, 1, 0.85);
+
+    if (isBeat3 && prog > 0.28) {
+      const imp = clamp01((prog - 0.28) / 0.72);
+      drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(imp, 1.6, 0), tx, ty - 34, 118 + imp * 34, imp * 1.8, true);
+      drawConcertStageFloor(ctx, tx, ty, v.radius || 135, imp, PINK_HOT, GOLD);
     }
-    for (let i = 0; i < 5; i++) {
-      const pa = ang + (i - 2) * 0.45;
-      drawPixelSakuraPetal(ctx, cx + Math.cos(pa) * (24 + prog * 18), cy + Math.sin(pa) * 22, prog * 6 + i, 3.8, i % 2 === 0 ? PINK_SOFT : GOLD);
+    for (let i = 0; i < 4; i++) {
+      const pa = ang + (i - 1.5) * 0.48;
+      drawPixelSakuraPetal(ctx, cx + Math.cos(pa) * (20 + prog * 24), cy + Math.sin(pa) * 20, prog * 7 + i, 3.6, i % 2 === 0 ? PINK_SOFT : MINT);
     }
     ctx.restore();
     return;
   }
 
-  // 2) Skill s1: Live Beat Shield / Dash (animated music_circle row 0 + 3 staggered live equalizers row 1 + sakura trail)
+  // 2) Skill s1: Rhythm Dash + Live Beat Equalizer Cage & Spotlights!
   if (
     sid === 'kiem_dot' ||
     sid === 'thiet_bo_sam' ||
@@ -798,22 +867,21 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
         const f = i / 6;
         const px = v.tx + (v.x - v.tx) * f;
         const py = v.ty + (v.y - v.ty) * f;
-        drawPixelSakuraPetal(ctx, px, py - 24 + Math.sin(i * 2 + prog * 8) * 12, i + prog * 5, 4.2, i % 2 === 0 ? PINK_HOT : GOLD);
+        drawPixelNote(ctx, px, py - 24 + Math.sin(i * 2 + prog * 8) * 14, 1.6, i % 2 === 0 ? PINK_HOT : GOLD, true);
       }
-      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(prog, 2), (v.x + v.tx) / 2, (v.y + v.ty) / 2 - 28, 84, 0, true);
     }
-    drawGroundRuneArray(ctx, v.x, v.y, 92, prog * Math.PI * 2.2, PINK_HOT, 6, alpha * 0.88);
-    drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 2, 0), v.x, v.y - 8, 140 + prog * 18, 0, true);
-    // 3 Staggered Live Equalizers bouncing rhythmically!
-    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3, 0), v.x - 56, v.y - 34, 96, 0, true, false, 1, 0.88);
-    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3, 3), v.x, v.y - 46 - Math.sin(prog * Math.PI) * 14, 118, 0, true);
-    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3, 5), v.x + 56, v.y - 34, 96, 0, true, false, 1, 0.88);
-    drawLingeringEmbers(ctx, v.x, v.y, 76, 6, [PINK_HOT, GOLD, '#ffffff'], prog, 1.7);
+    drawConcertStageFloor(ctx, v.x, v.y, 110, prog, PINK_HOT, GOLD);
+    drawConcertLaserSweeps(ctx, v.x, v.y, 120, 210, prog);
+    drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 2.2, 0), v.x, v.y - 8, 138 + prog * 18, 0, true);
+    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3.5, 0), v.x - 58, v.y - 34, 96, 0, true, false, 1, 0.9);
+    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3.5, 3), v.x, v.y - 48 - Math.sin(prog * Math.PI) * 14, 120, 0, true);
+    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3.5, 5), v.x + 58, v.y - 34, 96, 0, true, false, 1, 0.9);
+    drawLingeringEmbers(ctx, v.x, v.y, 76, 6, [PINK_HOT, GOLD, MINT], prog, 1.7);
     ctx.restore();
     return;
   }
 
-  // 3) Skill s3: Sakura Tea Time Heal (telegraph -> blooming sakura_branch row 5 + warm spotlight + ascending notes row 2)
+  // 3) Skill s3: Ho-kago Sakura Tea Time (Canopy of Sakura Branches + Warm Teacup Glow & Soothing Notes!)
   if (
     sid === 'thanh_tam_kiem' ||
     sid === 'huyet_chien' ||
@@ -824,26 +892,23 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'xuan_phong_hoa_vu' ||
     sid === 'tra_chieu_anh_dao'
   ) {
-    if (prog < 0.22) {
-      drawTelegraphRing(ctx, v.x, v.y, 102, PINK_SOFT, prog / 0.22);
-    }
-    drawGroundRuneArray(ctx, v.x, v.y, 104, prog * 2.5, PINK_SOFT, 8, alpha * 0.88);
-    if (prog > 0.14) {
-      const s2 = clamp01((prog - 0.14) / 0.86);
-      drawSkyBeam(ctx, v.x, v.y, 50, 220, PINK_SOFT, s2);
-      drawCounterRotatingHalos(ctx, v.x, v.y, 56, 165, 2, PINK_HOT, GOLD, s2);
-      drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(s2, 2), v.x, v.y - 6, 132, 0, true, false, 1, 0.82);
-      drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 0), v.x + 28, v.y - 36, 134, -0.08 + s2 * 0.12, false);
-      drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 4), v.x - 32, v.y - 26, 114, 0.08 - s2 * 0.1, false, true);
-      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2, 1), v.x - 24, v.y - 44 - s2 * 44, 84, 0, true);
-      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2, 5), v.x + 28, v.y - 32 - s2 * 52, 76, 0.15, true);
+    drawConcertStageFloor(ctx, v.x, v.y, 115, prog, PINK_SOFT, GOLD);
+    const s2 = clamp01(prog);
+    drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 0), v.x + 34, v.y - 40, 140, -0.1 + s2 * 0.14, false);
+    drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 4), v.x - 36, v.y - 30, 122, 0.1 - s2 * 0.12, false, true);
+    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2.5, 1), v.x - 26, v.y - 40 - s2 * 48, 86, 0, true);
+    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2.5, 5), v.x + 28, v.y - 28 - s2 * 56, 78, 0.16, true);
+    for (let k = 0; k < 10; k++) {
+      const fallY = v.y - 95 + s2 * 105 + Math.sin(k * 2.1) * 18;
+      const swayX = v.x + Math.sin(s2 * 5 + k * 1.3) * 58;
+      drawPixelSakuraPetal(ctx, swayX, fallY, k + s2 * 4, 4.2, k % 2 === 0 ? PINK_SOFT : PINK_HOT);
     }
     drawLingeringEmbers(ctx, v.x, v.y, 82, 8, [PINK_SOFT, GOLD, '#ffffff'], prog, 2.9);
     ctx.restore();
     return;
   }
 
-  // 4) Skill s2: Chord Cannon (Stage 1 telegraph -> Stage 2 undulating music_staff row 3 -> Spotlight Beam + Star Detonation row 4!)
+  // 4) Skill s2: Chord Cannon (Undulating Musical Staff Highway -> Stage Strobe Lasers & Pop-Star Pop!)
   if (
     sid === 'thien_loi_kiem' ||
     sid === 'liet_dia_tram' ||
@@ -858,95 +923,85 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     const sy = v.ty ?? v.y;
     const ex = v.x;
     const ey = v.y;
-    const rad = Math.min(142, v.radius || 118);
+    const rad = Math.min(145, v.radius || 120);
     const ang = Math.atan2(ey - sy, ex - sx);
 
-    if (prog < 0.24) {
-      drawTelegraphRing(ctx, ex, ey, rad, PINK_HOT, prog / 0.24);
-    }
-    drawGroundRuneArray(ctx, ex, ey, rad, prog * 5, PINK_HOT, 8, alpha);
+    drawConcertStageFloor(ctx, ex, ey, rad, prog, PINK_HOT, GOLD);
 
-    const fly = clamp01((prog - 0.08) / 0.44);
+    const fly = clamp01((prog - 0.05) / 0.44);
     const mx = sx + (ex - sx) * fly;
     const my = sy - 26 + (ey - sy) * fly;
     const staffRot = Math.max(-0.55, Math.min(0.55, ang * 0.4));
-    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(prog, 2.5, 0), mx, my, 152, staffRot, true);
-    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(prog, 2.5, 2), (sx + mx) / 2, (sy + my) / 2 - 22, 82, 0, true);
+    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(prog, 2.5, 0), mx, my, 158, staffRot, true);
+    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(prog, 2.5, 2), (sx + mx) / 2, (sy + my) / 2 - 22, 86, 0, true);
 
-    if (prog > 0.34) {
-      const imp = clamp01((prog - 0.34) / 0.66);
-      if (imp < 0.24) {
-        drawImpactFlashBurst(ctx, ex, ey - 22, 92, GOLD, imp / 0.24);
+    if (prog > 0.32) {
+      const imp = clamp01((prog - 0.32) / 0.68);
+      if (imp < 0.22) {
+        drawImpactFlashBurst(ctx, ex, ey - 22, 88, GOLD, imp / 0.22);
       }
-      drawSkyBeam(ctx, ex, ey, 58, 280, PINK_HOT, imp);
-      drawCounterRotatingHalos(ctx, ex, ey, 68, 210, 3, PINK_HOT, GOLD, imp);
-      drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(imp, 1.5, 0), ex, ey - 40, 128 + imp * 42, imp * 1.4, true);
-      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(imp, 3, 2), ex, ey - 18, 122, 0, true, false, 1, 0.85);
+      drawConcertLaserSweeps(ctx, ex, ey, rad * 0.9, 250, imp);
+      drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(imp, 1.8, 0), ex, ey - 42, 134 + imp * 42, imp * 1.9, true);
+      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(imp, 3.5, 2), ex - 44, ey - 18, 108, 0, true, false, 1, 0.88);
+      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(imp, 3.5, 5), ex + 44, ey - 18, 108, 0, true, false, 1, 0.88);
     }
-    drawLingeringEmbers(ctx, ex, ey, rad * 0.85, 10, [PINK_HOT, PINK_SOFT, GOLD], prog, 5.1);
+    drawLingeringEmbers(ctx, ex, ey, rad * 0.85, 10, [PINK_HOT, PINK_SOFT, GOLD, MINT], prog, 5.1);
     ctx.restore();
     return;
   }
 
-  // 5) Ultimate s4: Fuwa Fuwa Encore! (Full 3-Stage Concert Spectacle!)
+  // 5) Ultimate s4: Fuwa Fuwa Encore! (Budokan Concert Stage Spectacle — NO Daoist Pillar!)
   const rad = Math.min(350, v.radius || 295);
+  drawConcertStageFloor(ctx, v.x, v.y, rad * 0.86, prog, PINK_HOT, GOLD);
+  drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 3.2, 0), v.x, v.y + 4, 198, 0, true, false, 1, 0.92);
 
-  if (prog < 0.24) {
-    drawTelegraphRing(ctx, v.x, v.y, rad * 0.8, PINK_HOT, prog / 0.24);
-  }
-  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.78, prog * Math.PI * 2.5, PINK_HOT, 10, alpha);
-  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.48, -prog * Math.PI * 3.5, GOLD, 6, alpha);
-  drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 3, 0), v.x, v.y + 4, 192, 0, true, false, 1, 0.9);
-
-  if (prog > 0.16) {
-    const s2 = clamp01((prog - 0.16) / 0.84);
-    if (s2 < 0.18) {
-      drawImpactFlashBurst(ctx, v.x, v.y - 44, 146, GOLD, s2 / 0.18);
+  if (prog > 0.14) {
+    const s2 = clamp01((prog - 0.14) / 0.86);
+    if (s2 < 0.16) {
+      drawImpactFlashBurst(ctx, v.x, v.y - 44, 136, GOLD, s2 / 0.16);
     }
 
-    // Grand Concert Spotlight Pillar + 3 Counter-Rotating Pink-Gold Halos
-    drawSkyBeam(ctx, v.x, v.y, 88, 365, PINK_HOT, s2);
-    drawCounterRotatingHalos(ctx, v.x, v.y, 106, 275, 3, PINK_HOT, GOLD, s2);
+    // Sweeping Criss-Cross Concert Spotlights instead of single sky beam
+    drawConcertLaserSweeps(ctx, v.x, v.y, rad * 0.85, 340, s2);
 
-    // 6 Staggered Live-Beating Equalizer Columns in a Concert Stage Semicircle!
-    for (let e = 0; e < 6; e++) {
-      const ea = Math.PI + ((e + 0.5) / 6) * Math.PI;
-      const ex = v.x + Math.cos(ea) * 124;
-      const ey = v.y - 26 + Math.sin(ea) * 44;
-      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(s2, 3.5, e * 2), ex, ey, 114, 0, true, false, 1, 0.9);
+    // 8 Staggered Live-Beating Spectrum Equalizer Columns forming a Stage Arch!
+    for (let e = 0; e < 8; e++) {
+      const ea = Math.PI + ((e + 0.5) / 8) * Math.PI;
+      const ex = v.x + Math.cos(ea) * 140;
+      const ey = v.y - 26 + Math.sin(ea) * 48;
+      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(s2, 3.8, e * 2), ex, ey, 114, 0, true, false, 1, 0.92);
     }
 
-    // Colossal Blazing Star (row 4) overhead
-    drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(s2, 2, 0), v.x, v.y - 78, 168 + Math.sin(s2 * Math.PI) * 52, s2 * Math.PI * 1.1, true);
+    // Rotating Pop-Star Emblem + Twin Smaller Orbiting Stars
+    drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(s2, 2.2, 0), v.x, v.y - 84, 174 + Math.sin(s2 * Math.PI) * 52, s2 * Math.PI * 1.4, true);
 
-    // Twin Expanding Undulating Music Staffs (row 3)
-    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3, 0), v.x - 52 - 68 * s2, v.y - 54, 148, -0.26, true);
-    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3, 4), v.x + 52 + 68 * s2, v.y - 54, 148, 0.26, true, true);
+    // Twin Expanding Undulating Musical Staff Highways
+    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3.2, 0), v.x - 56 - 72 * s2, v.y - 54, 152, -0.28, true);
+    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3.2, 4), v.x + 56 + 72 * s2, v.y - 54, 152, 0.28, true, true);
 
-    // Framing Blooming Sakura Branches (row 5)
-    drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 0), v.x + 76, v.y + 8, 140, -0.06, false);
-    drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 4), v.x - 76, v.y + 8, 140, 0.06, false, true);
+    // Framing Blooming Sakura Branches
+    drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2.2, 0), v.x + 82, v.y + 8, 144, -0.06, false);
+    drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2.2, 4), v.x - 82, v.y + 8, 144, 0.06, false, true);
 
-    // Orbiting Animated Notes (row 2) + Sakura Petal Blizzard
-    for (let n = 0; n < 4; n++) {
-      const na = s2 * Math.PI * 3.2 + (n * Math.PI) / 2;
-      const nx = v.x + Math.cos(na) * rad * 0.55;
+    for (let n = 0; n < 5; n++) {
+      const na = s2 * Math.PI * 3.6 + (n * Math.PI * 2) / 5;
+      const nx = v.x + Math.cos(na) * rad * 0.56;
       const ny = v.y - 36 + Math.sin(na) * rad * 0.24 - s2 * 28;
-      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 3, n * 2), nx, ny, 84, 0, true);
+      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 3.2, n * 2), nx, ny, 86, 0, true);
     }
 
-    for (let i = 0; i < 12; i++) {
-      const a = (i * Math.PI * 2) / 12 + s2 * 4.6;
-      const ox = v.x + Math.cos(a) * rad * (0.32 + 0.48 * s2);
+    for (let i = 0; i < 14; i++) {
+      const a = (i * Math.PI * 2) / 14 + s2 * 4.8;
+      const ox = v.x + Math.cos(a) * rad * (0.3 + 0.5 * s2);
       const oy = v.y - 24 + Math.sin(a) * rad * 0.28 - s2 * 38;
-      if (i % 3 === 0) {
-        drawPixelNote(ctx, ox, oy, 2.3, i % 2 === 0 ? GOLD : PINK_SOFT, true);
+      if (i % 2 === 0) {
+        drawPixelNote(ctx, ox, oy, 2.4, i % 4 === 0 ? GOLD : MINT, true);
       } else {
-        drawPixelSakuraPetal(ctx, ox, oy, a * 2.2, 4.6, i % 2 === 0 ? PINK_HOT : PINK_SOFT);
+        drawPixelSakuraPetal(ctx, ox, oy, a * 2.2, 4.6, i % 3 === 0 ? PINK_HOT : PINK_SOFT);
       }
     }
   }
-  drawLingeringEmbers(ctx, v.x, v.y, rad * 0.78, 14, [PINK_HOT, GOLD, '#ffffff'], prog, 7.2);
+  drawLingeringEmbers(ctx, v.x, v.y, rad * 0.78, 14, [PINK_HOT, GOLD, MINT], prog, 7.2);
   ctx.restore();
 }
 
@@ -969,6 +1024,7 @@ export function renderUniqueSkillVfx(
       v.kind === 'guitar_strum' ||
       v.kind === 'guitar_encore' ||
       sidCheck === 'basic_guitar' ||
+      sidCheck === 'basic_guitar_chord3' ||
       sidCheck === 'nhip_dieu_khien' ||
       sidCheck === 'khuong_nhac_phao' ||
       sidCheck === 'tra_chieu_anh_dao' ||
