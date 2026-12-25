@@ -150,6 +150,16 @@ export function App() {
     [sendMsg]
   );
 
+  // Switch BGM automatically between peaceful Sect pentatonic & Reversed Slowed-Down Slowcore Horror BGM in Glitch world!
+  useEffect(() => {
+    const inGlitchAudio =
+      self?.worldId === 'glitch' ||
+      glitchPhase === 'corridor_dialogue' ||
+      glitchPhase === 'blackout' ||
+      glitchPhase === 'boss_intro';
+    sfx.setGlitchBgmMode(Boolean(inGlitchAudio));
+  }, [self?.worldId, glitchPhase]);
+
   useEffect(() => {
     if (!token) return;
     let disposed = false;
@@ -232,6 +242,10 @@ export function App() {
                   sfx.ultramanBeam(v.skillId || v.kind);
                 } else if (v.casterSkinId === 'special_mio' || v.kind === 'mio_bass_wave' || v.kind === 'mio_amp_drop') {
                   sfx.mioBass(v.skillId || v.kind);
+                } else if (v.kind === 'unknown_slash' || v.kind === 'unknown_beam' || v.kind === 'unknown_pillar' || v.kind === 'unknown_vortex') {
+                  sfx.unknownAttack();
+                } else if (v.kind === 'unknown_halo') {
+                  sfx.unknownCmd();
                 }
               }
             }
@@ -275,21 +289,21 @@ export function App() {
             );
             break;
           case 'glitch_kicked':
-            sfx.glitch(true);
+            sfx.unknownCmd();
             setKickedCommandText(msg.commandText || '/kick @player');
             setGlitchPhase('kicked_flash');
             showToast(msg.reason, 'error');
             window.setTimeout(() => setGlitchPhase('none'), 1600);
             break;
           case 'glitch_clone_split':
-            sfx.glitch(true);
+            sfx.unknownCmd();
             setKickedCommandText(msg.commandText || '/clone --split @player');
             setGlitchPhase('clone_split_flash');
             showToast(msg.reason, 'gold');
             window.setTimeout(() => setGlitchPhase('none'), 1350);
             break;
           case 'key_pickup_glitch':
-            sfx.glitch(true);
+            sfx.unknownFlee();
             setActiveModal(null);
             setGlitchPhase('key_pickup_freeze');
             window.setTimeout(() => {

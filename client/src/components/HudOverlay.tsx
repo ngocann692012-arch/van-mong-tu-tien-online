@@ -97,6 +97,7 @@ export const HudOverlay: React.FC<Props> = ({
   onInteractNpc,
 }) => {
   const [chatExpanded, setChatExpanded] = useState(false);
+  const [confirmLeaveGlitchUntil, setConfirmLeaveGlitchUntil] = useState(0);
   const [chatTab, setChatTab] = useState<ChatChannel>('world');
   const [chatInput, setChatInput] = useState('');
   const [unread, setUnread] = useState(0);
@@ -696,10 +697,16 @@ export const HudOverlay: React.FC<Props> = ({
               style={{ padding: '2px 7px', fontSize: isMobile ? 9 : 11, flexShrink: 0 }}
               onClick={() => {
                 sfx.click();
-                onLeaveGlitch?.();
+                const now = Date.now();
+                if (confirmLeaveGlitchUntil > now) {
+                  setConfirmLeaveGlitchUntil(0);
+                  onLeaveGlitch?.();
+                } else {
+                  setConfirmLeaveGlitchUntil(now + 3500);
+                }
               }}
             >
-              ↩ Thoát
+              {confirmLeaveGlitchUntil > nowTick ? 'Xác nhận thoát?' : '↩ Thoát'}
             </button>
           </div>
           <div

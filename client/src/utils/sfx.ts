@@ -6,6 +6,99 @@ class CultivationAudio {
   private bgmTimer: number | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private bgmStep = 0;
+  private glitchBgmActive = false;
+  private glitchBgmEl: HTMLAudioElement | null = null;
+  private sampleCache = new Map<string, AudioBuffer>();
+  private sampleLoading = new Set<string>();
+  private lastSampleAt = new Map<string, number>();
+
+  private preloadSample(url: string) {
+    if (typeof window === 'undefined' || this.sampleCache.has(url) || this.sampleLoading.has(url)) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    this.sampleLoading.add(url);
+    fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((ab) => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
+      .then((decoded) => {
+        if (decoded) this.sampleCache.set(url, decoded);
+      })
+      .catch(() => {})
+      .finally(() => this.sampleLoading.delete(url));
+  }
+
+  private playCorruptedSample(url: string, vol = 0.55, jitterRate = true, minGapMs = 70) {
+    if (!this.enabled || typeof window === 'undefined') return;
+    const now = Date.now();
+    if (now - (this.lastSampleAt.get(url) || 0) < minGapMs) return;
+    this.lastSampleAt.set(url, now);
+    const ctx = this.ensureCtx();
+    const cached = this.sampleCache.get(url);
+    if (ctx && cached) {
+      const src = ctx.createBufferSource();
+      src.buffer = cached;
+      src.playbackRate.value = jitterRate ? 0.84 + Math.random() * 0.36 : 1.0;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(vol, ctx.currentTime);
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(ctx.currentTime);
+      return;
+    }
+    this.preloadSample(url);
+    try {
+      const a = new Audio(url);
+      a.volume = Math.max(0, Math.min(1, vol));
+      if (jitterRate) a.playbackRate = 0.86 + Math.random() * 0.3;
+      a.play().catch(() => {});
+    } catch {
+      // ignore autoplay block
+    }
+  }
+
+  preloadGlitchAudio() {
+    this.preloadSample('/assets/audio/glitch_dialogue_open.mp3');
+    this.preloadSample('/assets/audio/glitch_dialogue_char.mp3');
+    this.preloadSample('/assets/audio/unknown_attack.mp3');
+    this.preloadSample('/assets/audio/unknown_cmd.mp3');
+    this.preloadSample('/assets/audio/unknown_flee.mp3');
+  }
+
+  setGlitchBgmMode(active: boolean) {
+    if (this.glitchBgmActive === active) {
+      if (active && this.enabled && this.bgmEnabled && this.glitchBgmEl && this.glitchBgmEl.paused) {
+        this.glitchBgmEl.play().catch(() => {});
+      }
+      return;
+    }
+    this.glitchBgmActive = active;
+    if (active) {
+      this.preloadGlitchAudio();
+      if (this.bgmTimer !== null) {
+        window.clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      if (typeof window !== 'undefined') {
+        if (!this.glitchBgmEl) {
+          const el = new Audio('/assets/audio/glitch_bgm.mp3');
+          el.loop = true;
+          el.volume = 0.42;
+          this.glitchBgmEl = el;
+        }
+        if (this.enabled && this.bgmEnabled) {
+          this.glitchBgmEl.currentTime = 0;
+          this.glitchBgmEl.play().catch(() => {});
+        }
+      }
+    } else {
+      if (this.glitchBgmEl) {
+        this.glitchBgmEl.pause();
+      }
+      if (this.enabled && this.bgmEnabled) {
+        this.unlockAndStartBgm();
+      }
+    }
+  }
 
   private ensureCtx(): AudioContext | null {
     if (!this.enabled) return null;
@@ -30,6 +123,12 @@ class CultivationAudio {
 
   unlockAndStartBgm() {
     const ctx = this.ensureCtx();
+    if (this.glitchBgmActive) {
+      if (this.enabled && this.bgmEnabled && this.glitchBgmEl && this.glitchBgmEl.paused) {
+        this.glitchBgmEl.play().catch(() => {});
+      }
+      return;
+    }
     if (!ctx || !this.bgmEnabled || this.bgmTimer !== null) return;
     // Peaceful Chinese Pentatonic (C4 D4 E4 G4 A4 C5 D5 E5) guqin-like plucked notes
     const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25];
@@ -56,11 +155,18 @@ class CultivationAudio {
 
   setBgmEnabled(on: boolean) {
     this.bgmEnabled = on;
-    if (!on && this.bgmTimer !== null) {
-      window.clearInterval(this.bgmTimer);
-      this.bgmTimer = null;
-    } else if (on) {
-      this.unlockAndStartBgm();
+    if (!on) {
+      if (this.bgmTimer !== null) {
+        window.clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      if (this.glitchBgmEl) this.glitchBgmEl.pause();
+    } else {
+      if (this.glitchBgmActive && this.glitchBgmEl && this.enabled) {
+        this.glitchBgmEl.play().catch(() => {});
+      } else {
+        this.unlockAndStartBgm();
+      }
     }
   }
 
@@ -397,14 +503,32 @@ class CultivationAudio {
     this.tone(196.0, 185.0, 0.12, 'triangle', 0.06, 0.01);
   }
 
+  glitchDialogueOpen() {
+    this.playCorruptedSample('/assets/audio/glitch_dialogue_open.mp3', 0.68, true, 120);
+  }
+
+  glitchDialogueChar() {
+    this.playCorruptedSample('/assets/audio/glitch_dialogue_char.mp3', 0.44, true, 90);
+  }
+
+  unknownAttack() {
+    this.playCorruptedSample('/assets/audio/unknown_attack.mp3', 0.56, true, 140);
+  }
+
+  unknownCmd() {
+    this.playCorruptedSample('/assets/audio/unknown_cmd.mp3', 0.65, true, 180);
+  }
+
+  unknownFlee() {
+    this.playCorruptedSample('/assets/audio/unknown_flee.mp3', 0.72, false, 200);
+  }
+
   glitch(heavy = false) {
-    this.unlockAndStartBgm();
-    const steps = heavy ? 6 : 3;
-    for (let i = 0; i < steps; i++) {
-      const f = 90 + ((i * 317 + Math.floor(Math.random() * 600)) % 1200);
-      this.tone(f, f * (i % 2 === 0 ? 0.45 : 1.75), 0.07, i % 2 === 0 ? 'sawtooth' : 'square', heavy ? 0.1 : 0.065, i * 0.045);
+    if (heavy) {
+      this.glitchDialogueOpen();
+    } else {
+      this.glitchDialogueChar();
     }
-    this.noise(heavy ? 0.34 : 0.15, heavy ? 2200 : 3400, 1.1, heavy ? 0.11 : 0.065, 0.02);
   }
 
   healPotion() {

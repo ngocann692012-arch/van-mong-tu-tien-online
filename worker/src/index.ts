@@ -135,6 +135,7 @@ interface OnlinePlayer extends PlayerPrivateState {
   killStreak?: number;
   killStreakUntil?: number;
   glitchInstId?: string;
+  glitchHitIFrameUntil?: number;
 }
 
 interface EntityAiState {
@@ -187,6 +188,7 @@ export class GameWorldDO extends DurableObject<Env> {
   unknownLastStepAt = new Map<string, number>();
   glitchPendingSplits = new Map<string, { joinerId: string; hostInstId: string; commandText: string; startedAt: number; executeAt: number }>();
   glitchIntroLocks = new Map<string, { targetId: string; targetName: string; commandText: string; startedAt: number; executeAt: number }>();
+  glitchReconnectCache = new Map<string, { x: number; y: number; hp: number; mp: number; glitchInstId: string; expiresAt: number }>();
   lastWorldBossSpawnAt = 0;
   worldBossRotation = 0;
   lastCombatAt = 0;
@@ -756,6 +758,10 @@ export class GameWorldDO extends DurableObject<Env> {
   }
 
   private loadPlayerIntoMemory(accountId: string): { seconds: number; tuViGained: number } | undefined {
+    // Preserve active live player session (e.g. mobile WS reconnect mid-Glitch/Trial fight!)
+    if (this.players.has(accountId)) {
+      return undefined;
+    }
     const sql = this.ctx.storage.sql;
     const rows = sql.exec<any>('SELECT * FROM characters WHERE account_id = ?', accountId).toArray();
     const accs = sql.exec<{ username: string; last_seen_at: number; role: string; banned: number; muted: number }>('SELECT username, last_seen_at, role, banned, muted FROM accounts WHERE id = ?', accountId).toArray();
@@ -933,6 +939,21 @@ export class GameWorldDO extends DurableObject<Env> {
     };
 
     this.computeStats(player, now);
+    const cachedGlitch = this.glitchReconnectCache.get(accountId);
+    if (cachedGlitch && cachedGlitch.expiresAt > now) {
+      this.glitchReconnectCache.delete(accountId);
+      player.worldId = 'glitch';
+      player.glitchInstId = cachedGlitch.glitchInstId;
+      player.x = cachedGlitch.x;
+      player.y = cachedGlitch.y;
+      player.hp = Math.max(100, Math.min(player.maxHp, cachedGlitch.hp));
+      player.mp = Math.max(50, Math.min(player.maxMp, cachedGlitch.mp));
+      player.lastTeleportAt = now;
+      const hasBoss = this.entities.some((e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.ownerId === cachedGlitch.glitchInstId && e.hp > 0);
+      if (!hasBoss) {
+        this.spawnUnknownInstance(cachedGlitch.glitchInstId, player, now, cachedGlitch.glitchInstId !== player.id);
+      }
+    }
     this.players.set(accountId, player);
     return offlineReport;
   }
@@ -962,6 +983,16 @@ export class GameWorldDO extends DurableObject<Env> {
         const p = this.players.get(att.accountId);
         this.clearPlayerTrialBoss(att.accountId);
         if (p) {
+          if (p.worldId === 'glitch' && p.hp > 0) {
+            this.glitchReconnectCache.set(att.accountId, {
+              x: p.x,
+              y: p.y,
+              hp: p.hp,
+              mp: p.mp,
+              glitchInstId: p.glitchInstId || p.id,
+              expiresAt: Date.now() + 60000,
+            });
+          }
           this.persistPlayer(p);
           this.ctx.storage.sql.exec('UPDATE accounts SET last_seen_at = ? WHERE id = ?', Date.now(), p.id);
           this.players.delete(att.accountId);
@@ -1777,8 +1808,6 @@ export class GameWorldDO extends DurableObject<Env> {
             this.teleportToWorld(p, 'sect', now);
           } else if (p.worldId === 'trial' && Math.hypot(p.x - TRIAL_EXIT_PORTAL.x, p.y - TRIAL_EXIT_PORTAL.y) <= TRIAL_EXIT_PORTAL.radius) {
             this.leaveBreakthroughTrial(p, now, 'retreat');
-          } else if (p.worldId === 'glitch' && Math.hypot(p.x - GLITCH_EXIT_PORTAL.x, p.y - GLITCH_EXIT_PORTAL.y) <= GLITCH_EXIT_PORTAL.radius) {
-            this.leaveGlitchWorld(p, now, 'retreat');
           }
         }
         break;
@@ -4740,6 +4769,9 @@ export class GameWorldDO extends DurableObject<Env> {
       } else if (act.type === 'damage_player' && act.targetId && act.damage) {
         const tgt = this.players.get(act.targetId);
         if (!tgt || tgt.worldId !== 'glitch' || tgt.godMode) continue;
+        // Brief 550ms hit i-frame prevents simultaneous overlapping telegraphs from instant 1-frame double-killing!
+        if ((tgt.glitchHitIFrameUntil || 0) > now) continue;
+        tgt.glitchHitIFrameUntil = now + 550;
         let dmg = act.damage;
         if (tgt.shieldUntil > now) dmg = Math.round(dmg * 0.45);
         if (tgt.tribulationBuffUntil > now) dmg = Math.round(dmg * 0.72);

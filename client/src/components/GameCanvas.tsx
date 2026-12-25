@@ -23,7 +23,6 @@ import {
   MAX_INK_TOTAL_LEN_PX,
 } from '../../../shared/combatLogic';
 import {
-  GLITCH_EXIT_PORTAL,
   zalgoify,
 } from '../../../shared/unknownEngine';
 import {
@@ -1208,20 +1207,16 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.restore();
       }
 
-      // Draw Teleport Portal (Sect <-> PvP or Trial Exit Portal)
-      {
+      // Draw Teleport Portal (Sect <-> PvP or Trial Exit Portal; NO walk-over trap portal in Glitch!)
+      if (curSelf.worldId !== 'glitch') {
         const portal =
           curSelf.worldId === 'trial'
             ? TRIAL_EXIT_PORTAL
-            : curSelf.worldId === 'glitch'
-            ? GLITCH_EXIT_PORTAL
             : curSelf.worldId === 'pvp'
             ? PVP_TO_SECT_PORTAL
             : SECT_TO_PVP_PORTAL;
         const pCol =
-          curSelf.worldId === 'glitch'
-            ? '#e85cff'
-            : curSelf.worldId === 'trial'
+          curSelf.worldId === 'trial'
             ? '#c48bff'
             : curSelf.worldId === 'pvp'
             ? '#52e8b8'
@@ -1246,9 +1241,7 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.font = 'bold 13px "Pixelify Sans", monospace';
         ctx.textAlign = 'center';
         const pLabel =
-          curSelf.worldId === 'glitch'
-            ? '↩ THOÁT VÙNG LỖI'
-            : curSelf.worldId === 'trial'
+          curSelf.worldId === 'trial'
             ? '↩ RÚT LUI VỀ ĐẠI ĐIỆN'
             : curSelf.worldId === 'pvp'
             ? '⛩ VỀ CỔNG SƠN MÔN'

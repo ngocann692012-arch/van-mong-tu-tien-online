@@ -6,6 +6,7 @@ import {
   zalgoify,
   type NpcDialogueChoice,
 } from '../../../shared/unknownEngine';
+import { sfx } from '../utils/sfx';
 
 interface GlitchDialogueOverlayProps {
   phase: 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze' | 'clone_split_flash';
@@ -39,9 +40,16 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
 
   useEffect(() => {
     setLineIdx(0);
+    if (phase === 'corridor_dialogue' || phase === 'boss_intro') {
+      sfx.glitchDialogueOpen();
+    } else if (phase === 'kicked_flash' || phase === 'clone_split_flash') {
+      sfx.unknownCmd();
+    } else if (phase === 'key_pickup_freeze') {
+      sfx.unknownFlee();
+    }
   }, [phase]);
 
-  // Irregular real-crash stutter clock (alternating quick bursts & micro-freezes)
+  // Irregular real-crash stutter clock (alternating quick bursts & micro-freezes) + chaotic databent micro-glitches
   useEffect(() => {
     if (phase === 'blackout') return;
     let alive = true;
@@ -49,6 +57,9 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
     const step = () => {
       if (!alive) return;
       setTick((t) => (t + 1) % 10000);
+      if ((phase === 'corridor_dialogue' || phase === 'boss_intro') && Math.random() < 0.085) {
+        sfx.glitchDialogueChar();
+      }
       const nextMs = Math.random() < 0.24 ? 220 : 48 + Math.floor(Math.random() * 64);
       timer = window.setTimeout(step, nextMs);
     };
@@ -219,10 +230,13 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
 
   const handleAdvance = () => {
     if (lineIdx + 1 < lines.length) {
+      sfx.glitchDialogueChar();
       setLineIdx((i) => i + 1);
     } else if (phase === 'corridor_dialogue') {
+      sfx.glitchDialogueOpen();
       onFinishCorridor();
     } else {
+      sfx.unknownCmd();
       onFinishBossIntro();
     }
   };
