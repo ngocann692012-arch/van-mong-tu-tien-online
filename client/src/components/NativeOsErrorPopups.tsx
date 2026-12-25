@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { sfx } from '../utils/sfx';
 
 type ClientOsKind = 'windows10' | 'android_chrome' | 'ios' | 'macos';
 
@@ -84,6 +85,7 @@ export const NativeOsErrorPopups: React.FC<Props> = ({ activeUntil, inGlitchWorl
   if (activeUntil !== lastUntilRef.current) {
     if (activeUntil > Date.now() && (lastUntilRef.current <= Date.now() || activeUntil > lastUntilRef.current + 1200)) {
       waveStartRef.current = Date.now();
+      sfx.unknownCmd();
     }
     lastUntilRef.current = activeUntil;
   }

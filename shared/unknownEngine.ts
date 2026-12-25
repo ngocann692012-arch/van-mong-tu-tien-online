@@ -726,7 +726,7 @@ export function stepUnknownEngine(
             kc.cmdKind === 'corrupt_ui'
               ? 8800
               : kc.cmdKind === 'fake_error'
-                ? 5400
+                ? 4600
                 : kc.cmdKind === 'cd_lock'
                   ? 7000
                   : kc.cmdKind === 'ban_skill'
@@ -781,9 +781,9 @@ export function stepUnknownEngine(
       commandText = `/kick @${handle}`;
       castMs = 2600;
     } else if (Math.random() < 0.75) {
-      // 75% Vision-Obstruction / Screen-Glitch Commands!
+      // 75% Vision-Obstruction / Screen-Glitch Commands (58% Native OS Error Dialogs, 42% Screen Corrupt)!
       const visRoll = Math.random();
-      if (visRoll < 0.34) {
+      if (visRoll < 0.58) {
         cmdKind = 'fake_error';
         commandText = `/spawn_err_box @${handle} --x3`;
       } else {
