@@ -144,7 +144,7 @@ export interface PlayerPrivateState extends PlayerPublicState {
 export interface WorldEntityState {
   id: string;
   worldId: WorldId;
-  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure';
+  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure' | 'trial_boss';
   name: string;
   zoneId: string;
   x: number;
@@ -153,6 +153,8 @@ export interface WorldEntityState {
   maxHp: number;
   respawnAt: number;
   hitFlashUntil: number;
+  bossRealmId?: number;
+  ownerId?: string;
 }
 
 export interface ChatMessage {
@@ -238,6 +240,8 @@ export type ClientMessage =
   | { type: 'draw_ink'; points: { x: number; y: number }[]; color: string; attack?: boolean }
   | { type: 'interact'; entityId: string }
   | { type: 'breakthrough'; choice?: BreakthroughChoice; qteScore?: number; dangerContext?: boolean }
+  | { type: 'enter_breakthrough_trial' }
+  | { type: 'leave_breakthrough_trial' }
   | { type: 'use_item'; itemId: string }
   | { type: 'craft_pill'; recipeId: string }
   | { type: 'upgrade_gongfa'; gongfaId: string }

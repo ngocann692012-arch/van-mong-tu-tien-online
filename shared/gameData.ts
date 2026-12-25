@@ -1,7 +1,7 @@
 export const WORLD_WIDTH = 3840;
 export const WORLD_HEIGHT = 2160;
 
-export type WeaponId = 'kiem' | 'dao' | 'thuong' | 'phap' | 'hoa' | 'cung' | 'quat' | 'guitar' | 'ngoclong';
+export type WeaponId = 'kiem' | 'dao' | 'thuong' | 'phap' | 'hoa' | 'cung' | 'quat' | 'guitar' | 'ngoclong' | 'spacium' | 'bass';
 export type SkillSlotId = 's1' | 's2' | 's3' | 's4';
 
 export type VfxKind =
@@ -27,6 +27,11 @@ export type VfxKind =
   | 'guitar_encore'
   | 'ngoclong_slash'
   | 'ngoclong_ulti'
+  | 'ultraman_slash'
+  | 'ultraman_beam'
+  | 'ultraman_pillar'
+  | 'mio_bass_wave'
+  | 'mio_amp_drop'
   | 'thien_kiep';
 
 export interface WeaponSkillDef {
@@ -847,6 +852,187 @@ export const WEAPONS: WeaponDef[] = [
       },
     ],
   },
+  {
+    id: 'spacium',
+    name: 'Spacium',
+    weaponLabel: 'Quang Lõi Spacium (Ultra)',
+    sectName: 'Tinh Vân M78 · Quang Chi Quốc',
+    title: 'Quang Trảm · Tia Spacium',
+    color: '#58b4ff',
+    accent: '#c8f4ff',
+    requiredSkinId: 'special_ultraman',
+    mechanicTitle: 'Độc Quyền Ultraman · Quang Trảm & Tia Spacium',
+    mechanicDesc: 'Năng lượng riêng của Skin Ultraman. Chém Trăng Lưỡi Liềm Quang Năng tầm 420px; mỗi đòn thứ 3 tự bắn Tia Spacium xuyên thẳng 520px!',
+    stats: { atk: 100, range: 94, control: 88, sustain: 90 },
+    basicAttack: {
+      name: 'QUANG TRẢM',
+      desc: 'Chém bán nguyệt năng lượng xanh tầm 420px; đòn thứ 3 bắn Tia Spacium xuyên thẳng 520px.',
+      cooldownMs: 260,
+      range: 420,
+      damageMult: 1.2,
+      vfx: 'ultraman_slash',
+      critChance: 0.32,
+      critMult: 1.88,
+      aoeRadius: 95,
+      comboEvery: 3,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'ultra_barrier',
+        name: 'Quang Thuẫn',
+        hotkey: '1',
+        mpCost: 50,
+        cooldownMs: 6800,
+        damageMult: 1.35,
+        color: '#58b4ff',
+        vfx: 'hothe',
+        behavior: 'dash_shield',
+        range: 260,
+        dashPx: 195,
+        knockbackPx: 95,
+        description: 'Lướt quang tốc 195px, dựng Ultra Barrier giảm 50% sát thương 6s & đẩy lùi địch.',
+      },
+      {
+        slot: 's2',
+        id: 'ultra_pillar',
+        name: 'Quang Trụ',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 3600,
+        damageMult: 3.0,
+        color: '#8ce0ff',
+        vfx: 'ultraman_pillar',
+        behavior: 'aoe_targeted',
+        range: 480,
+        aoeRadius: 175,
+        description: 'Triệu hồi Cột Quang Năng M78 giáng nổ bùng vùng 175px.',
+      },
+      {
+        slot: 's3',
+        id: 'color_timer_surge',
+        name: 'Color Timer',
+        hotkey: '3',
+        mpCost: 35,
+        cooldownMs: 5600,
+        damageMult: 0,
+        color: '#ffe27a',
+        vfx: 'danhoi',
+        behavior: 'heal',
+        range: 0,
+        description: 'Kích hoạt Color Timer nạp năng lượng mặt trời hồi 42% Khí Huyết & 38% Linh Lực.',
+      },
+      {
+        slot: 's4',
+        id: 'spacium_beam',
+        name: 'Spacium Beam',
+        hotkey: '4',
+        mpCost: 135,
+        cooldownMs: 6600,
+        damageMult: 4.45,
+        color: '#62c8ff',
+        vfx: 'ultraman_beam',
+        behavior: 'line_pierce',
+        range: 600,
+        aoeRadius: 140,
+        knockbackPx: 110,
+        lifestealPct: 0.1,
+        description: 'Chữ thập tay bắn Đại Tia Spacium xuyên hủy 600px bùng nổ Tinh Mang!',
+      },
+    ],
+  },
+  {
+    id: 'bass',
+    name: 'Bass',
+    weaponLabel: 'Bass Elizabass (Mio)',
+    sectName: 'Khinh Âm Bộ · Mio Akiyama',
+    title: 'Trầm Âm · Loa Chấn Động',
+    color: '#9c78ff',
+    accent: '#dcd2ff',
+    requiredSkinId: 'special_mio',
+    mechanicTitle: 'Độc Quyền Mio · Trầm Âm Chấn Động & Amp Resonance',
+    mechanicDesc: 'Đàn Bass tay trái độc quyền của Skin Mio Akiyama. Gẩy sóng trầm nổ vùng & đẩy lùi; mỗi phách thứ 3 thả Loa Bass chấn động hồi +22 Linh Lực!',
+    stats: { atk: 96, range: 88, control: 94, sustain: 92 },
+    basicAttack: {
+      name: 'ĐÁNH BASS',
+      desc: 'Gẩy Elizabass phóng sóng trầm tím tầm 380px nổ lan 110px; phách thứ 3 thả Loa Bass hồi +22 LL.',
+      cooldownMs: 250,
+      range: 380,
+      damageMult: 1.14,
+      vfx: 'mio_bass_wave',
+      critChance: 0.31,
+      critMult: 1.85,
+      aoeRadius: 110,
+      knockbackPx: 38,
+      comboEvery: 3,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'mio_groove_shield',
+        name: 'Âm Vực',
+        hotkey: '1',
+        mpCost: 50,
+        cooldownMs: 7000,
+        damageMult: 1.3,
+        color: '#9c78ff',
+        vfx: 'hothe',
+        behavior: 'dash_shield',
+        range: 250,
+        dashPx: 180,
+        knockbackPx: 85,
+        description: 'Lướt lùi/tiến 180px bật Vòng Trầm Âm hộ thể giảm 50% sát thương 6s & đẩy lùi kẻ áp sát.',
+      },
+      {
+        slot: 's2',
+        id: 'mio_amp_shock',
+        name: 'Loa Chấn',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 3600,
+        damageMult: 2.95,
+        color: '#b89eff',
+        vfx: 'mio_amp_drop',
+        behavior: 'aoe_targeted',
+        range: 460,
+        aoeRadius: 175,
+        knockbackPx: 90,
+        description: 'Thả Loa Amp Bass phóng sóng Equalizer tím nổ rung chấn 175px.',
+      },
+      {
+        slot: 's3',
+        id: 'mio_lullaby',
+        name: 'Khúc Dịu',
+        hotkey: '3',
+        mpCost: 35,
+        cooldownMs: 5600,
+        damageMult: 0,
+        color: '#dcd2ff',
+        vfx: 'danhoi',
+        behavior: 'heal_ally',
+        range: 380,
+        aoeRadius: 380,
+        description: 'Ngân giai điệu Bass trầm ấm hồi 40% Khí Huyết, 40% Linh Lực & hồi 22% máu đồng minh.',
+      },
+      {
+        slot: 's4',
+        id: 'mio_bass_solo',
+        name: 'Bass Solo',
+        hotkey: '4',
+        mpCost: 135,
+        cooldownMs: 6800,
+        damageMult: 4.35,
+        color: '#a884ff',
+        vfx: 'mio_amp_drop',
+        behavior: 'aoe_self',
+        range: 450,
+        aoeRadius: 450,
+        lifestealPct: 0.14,
+        knockbackPx: 100,
+        description: 'Bùng nổ sân khấu Bass Solo với Loa Amp, Khuông Nhạc Tím & Equalizer quét 450px + hút 14% máu.',
+      },
+    ],
+  },
 ];
 
 export const WEAPON_MAP: Record<WeaponId, WeaponDef> = Object.fromEntries(
@@ -880,7 +1066,9 @@ export type SkinId =
   | 'female_hoadao'
   | 'female_huyennu'
   | 'admin_yui'
-  | 'special_thanhhuyen';
+  | 'special_thanhhuyen'
+  | 'special_ultraman'
+  | 'special_mio';
 
 export interface SkinDef {
   id: SkinId;
@@ -895,12 +1083,12 @@ export interface SkinDef {
 }
 
 export const SKINS: SkinDef[] = [
-  { id: 'male_thanhvan', label: 'Nam · Thanh Vân', gender: 'male', row: 0, accent: '#52a8eb' },
-  { id: 'male_kiemton', label: 'Nam · Kiếm Tôn', gender: 'male', row: 1, accent: '#d4404e' },
-  { id: 'male_kimdan', label: 'Nam · Kim Đan', gender: 'male', row: 2, accent: '#f5c451' },
-  { id: 'female_bachlien', label: 'Nữ · Bạch Liên', gender: 'female', row: 3, accent: '#58e3c4' },
-  { id: 'female_hoadao', label: 'Nữ · Hoa Đào', gender: 'female', row: 4, accent: '#f282a8' },
-  { id: 'female_huyennu', label: 'Nữ · Tử Hà', gender: 'female', row: 5, accent: '#b876ff' },
+  { id: 'male_thanhvan', label: 'Nam · Thanh Vân', gender: 'male', row: 0, accent: '#52a8eb', portraitUrl: '/assets/sprites/male_thanhvan_portrait.png?v=4' },
+  { id: 'male_kiemton', label: 'Nam · Kiếm Tôn', gender: 'male', row: 1, accent: '#d4404e', portraitUrl: '/assets/sprites/male_kiemton_portrait.png?v=4' },
+  { id: 'male_kimdan', label: 'Nam · Kim Đan', gender: 'male', row: 2, accent: '#f5c451', portraitUrl: '/assets/sprites/male_kimdan_portrait.png?v=4' },
+  { id: 'female_bachlien', label: 'Nữ · Bạch Liên', gender: 'female', row: 3, accent: '#58e3c4', portraitUrl: '/assets/sprites/female_bachlien_portrait.png?v=4' },
+  { id: 'female_hoadao', label: 'Nữ · Hoa Đào', gender: 'female', row: 4, accent: '#f282a8', portraitUrl: '/assets/sprites/female_hoadao_portrait.png?v=4' },
+  { id: 'female_huyennu', label: 'Nữ · Tử Hà', gender: 'female', row: 5, accent: '#b876ff', portraitUrl: '/assets/sprites/female_huyennu_portrait.png?v=4' },
   {
     id: 'admin_yui',
     label: 'K-ON! · Yui (Đặc Biệt)',
@@ -909,7 +1097,7 @@ export const SKINS: SkinDef[] = [
     accent: '#ff78c8',
     adminOnly: true,
     signatureWeaponId: 'guitar',
-    portraitUrl: '/assets/sprites/yui_portrait.png?v=3',
+    portraitUrl: '/assets/sprites/yui_portrait.png?v=4',
     tagline: 'Vũ khí riêng: Guitar Giita · Sóng Âm Equalizer & Hoa Anh Đào',
   },
   {
@@ -920,8 +1108,30 @@ export const SKINS: SkinDef[] = [
     accent: '#61afb1',
     adminOnly: true,
     signatureWeaponId: 'ngoclong',
-    portraitUrl: '/assets/sprites/thanhhuyen_portrait.png?v=3',
+    portraitUrl: '/assets/sprites/thanhhuyen_portrait.png?v=4',
     tagline: 'Vũ khí riêng: Thanh Long Ngọc Hoàn · Liên Hoa Bích Ngọc & Thiên Hoàn',
+  },
+  {
+    id: 'special_ultraman',
+    label: 'Ultraman · Quang Chiến Sĩ',
+    gender: 'male',
+    row: 8,
+    accent: '#58b4ff',
+    adminOnly: true,
+    signatureWeaponId: 'spacium',
+    portraitUrl: '/assets/sprites/ultraman_portrait.png?v=4',
+    tagline: 'Vũ khí riêng: Quang Lõi Spacium · Tia Spacium Beam & Quang Trụ M78',
+  },
+  {
+    id: 'special_mio',
+    label: 'K-ON! · Mio Akiyama',
+    gender: 'female',
+    row: 9,
+    accent: '#a884ff',
+    adminOnly: true,
+    signatureWeaponId: 'bass',
+    portraitUrl: '/assets/sprites/mio_portrait.png?v=4',
+    tagline: 'Vũ khí riêng: Bass Elizabass · Sóng Trầm Equalizer & Loa Amp Bass Solo',
   },
 ];
 
@@ -1807,12 +2017,74 @@ function closestPointOnSegment(px: number, py: number, ax: number, ay: number, b
   return [ax + t * dx, ay + t * dy];
 }
 
-export type WorldId = 'sect' | 'pvp';
+export type WorldId = 'sect' | 'pvp' | 'trial';
 
 export const SECT_TO_PVP_PORTAL = { x: 1935, y: 2100, radius: 75 };
 export const PVP_TO_SECT_PORTAL = { x: 1920, y: 2095, radius: 75 };
 export const PVP_SPAWN = { x: 1920, y: 1945 };
 export const SECT_RETURN_SPAWN = { x: 1935, y: 1960 };
+export const TRIAL_SPAWN = { x: 1920, y: 1260 };
+export const TRIAL_BOSS_SPAWN = { x: 1920, y: 920 };
+export const TRIAL_EXIT_PORTAL = { x: 1920, y: 1365, radius: 72 };
+
+export interface RealmBossDef {
+  realmId: number;
+  name: string;
+  title: string;
+  hp: number;
+  atk: number;
+}
+
+export const REALM_BOSSES: RealmBossDef[] = [
+  { realmId: 0, name: 'Huyền Thủy Linh Sĩ', title: 'Luyện Khí I · Tâm Ma', hp: 1300, atk: 55 },
+  { realmId: 1, name: 'Huyền Thạch Ma Khôi', title: 'Luyện Khí II · Thủ Hộ', hp: 2100, atk: 80 },
+  { realmId: 2, name: 'Thương Lang Yêu Vương', title: 'Luyện Khí III · Yêu Tướng', hp: 3300, atk: 118 },
+  { realmId: 3, name: 'Thanh Mộc Kiếm Khách', title: 'Luyện Khí IV · Đạo Vệ', hp: 5000, atk: 165 },
+  { realmId: 4, name: 'Băng Tinh Cự Khôi', title: 'Luyện Khí V · Hàn Băng', hp: 7600, atk: 225 },
+  { realmId: 5, name: 'Thiết Giáp Chiến Tướng', title: 'Luyện Khí VI · Kim Giáp', hp: 11200, atk: 305 },
+  { realmId: 6, name: 'Bạch Hổ Thánh Thú', title: 'Luyện Khí VII · Thần Thú', hp: 16500, atk: 410 },
+  { realmId: 7, name: 'Thương Long Hộ Pháp', title: 'Luyện Khí VIII · Long Vệ', hp: 24000, atk: 545 },
+  { realmId: 8, name: 'Hoàng Kim Cự Nhân', title: 'Luyện Khí IX · Đỉnh Phong', hp: 36000, atk: 740 },
+  { realmId: 9, name: 'Cổ Thạch Thần Khôi', title: 'Trúc Cơ I · Địa Mạch', hp: 54000, atk: 1050 },
+  { realmId: 10, name: 'Huyền Băng Thiết Kỵ', title: 'Trúc Cơ II · Hàn Uyên', hp: 80000, atk: 1480 },
+  { realmId: 11, name: 'Linh Lộc Thần Sứ', title: 'Trúc Cơ III · Linh Tháp', hp: 120000, atk: 2100 },
+  { realmId: 12, name: 'Dung Nham Viêm Khôi', title: 'Kim Đan I · Địa Hỏa', hp: 185000, atk: 3050 },
+  { realmId: 13, name: 'Chu Tước Hỏa Hoàng', title: 'Kim Đan II · Niết Bàn', hp: 270000, atk: 4250 },
+  { realmId: 14, name: 'Xích Viêm Chiến Thần', title: 'Kim Đan III · Đan Kiếp', hp: 410000, atk: 6000 },
+  { realmId: 15, name: 'U Minh Tử Đế', title: 'Nguyên Anh I · Tâm Ma', hp: 620000, atk: 8800 },
+  { realmId: 16, name: 'Cửu Dực Thiên Sứ', title: 'Nguyên Anh II · Thánh Vệ', hp: 960000, atk: 13000 },
+  { realmId: 17, name: 'Tử Tiêu Hư Không Long', title: 'Hóa Thần I · Tinh Không', hp: 1480000, atk: 19200 },
+  { realmId: 18, name: 'Tinh Hải Cự Kình', title: 'Hóa Thần II · Thương Hải', hp: 2250000, atk: 28000 },
+  { realmId: 19, name: 'Thái Hư Đạo Tôn', title: 'Hóa Thần III · Hỗn Độn', hp: 3450000, atk: 41000 },
+  { realmId: 20, name: 'Hoàng Kim Kỳ Lân', title: 'Đại Thừa I · Thánh Thú', hp: 5200000, atk: 60000 },
+  { realmId: 21, name: 'Cửu Thiên Thanh Long', title: 'Đại Thừa II · Long Vương', hp: 8000000, atk: 88000 },
+  { realmId: 22, name: 'Lôi Đình Kiếp Chủ', title: 'Độ Kiếp Kỳ · Thiên Phạt', hp: 12800000, atk: 132000 },
+  { realmId: 23, name: 'Thái Cổ Chân Tiên Đế', title: 'Chân Tiên · Vĩnh Hằng', hp: 21000000, atk: 198000 },
+];
+
+export function getRealmBossDef(realmId: number): RealmBossDef {
+  return REALM_BOSSES[Math.max(0, Math.min(REALM_BOSSES.length - 1, Math.round(realmId)))];
+}
+
+export const TRIAL_ZONES: ZoneDef[] = [
+  {
+    id: 'trial-arena',
+    name: 'THIÊN KIẾP ĐỘ PHÁ ĐÀI',
+    subtitle: 'Bí Cảnh Độ Kiếp · Trảm Boss Đột Phá',
+    centerX: 1920,
+    centerY: 1055,
+    qiMultiplier: 2.2,
+    description: 'Đánh bại Boss Thủ Hộ Cảnh Giới để đột phá lên cảnh giới tiếp theo! Đi về vòng sáng phía Nam để rút lui.',
+    color: '#c48bff',
+    walkPolys: [
+      [
+        [1365, 960], [1480, 815], [1720, 745], [2120, 745], [2360, 815], [2475, 960],
+        [2475, 1170], [2360, 1315], [2120, 1385], [1720, 1385], [1480, 1315], [1365, 1170],
+      ],
+    ],
+    meditationSpot: { x: 1920, y: 1055, radius: 190 },
+  },
+];
 
 export const PVP_ZONES: ZoneDef[] = [
   {
@@ -1879,7 +2151,7 @@ export const PVP_ZONES: ZoneDef[] = [
 ];
 
 export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect'): boolean {
-  const list = worldId === 'pvp' ? PVP_ZONES : ZONES;
+  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : ZONES;
   let inAnyZone = false;
   for (const zone of list) {
     for (const poly of zone.walkPolys) {
@@ -1901,7 +2173,7 @@ export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect')
 
 export function clampToNearestWalkable(x: number, y: number, worldId: WorldId = 'sect'): { x: number; y: number } {
   if (isPointWalkable(x, y, worldId)) return { x, y };
-  const list = worldId === 'pvp' ? PVP_ZONES : ZONES;
+  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : ZONES;
   let bestX = x;
   let bestY = y;
   let bestDist = Infinity;
@@ -1935,7 +2207,7 @@ export function clampToNearestWalkable(x: number, y: number, worldId: WorldId = 
 }
 
 export function getBridgeElevationAt(x: number, y: number, isFlying: boolean, worldId: WorldId = 'sect'): number {
-  if (isFlying || worldId === 'pvp') return 0;
+  if (isFlying || worldId !== 'sect') return 0;
   for (const b of BRIDGES) {
     if (x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2) {
       if (b.kind === 'arch' || b.kind === 'suspension') {
@@ -1952,7 +2224,7 @@ export function getBridgeElevationAt(x: number, y: number, isFlying: boolean, wo
 }
 
 export function getZoneAtPoint(x: number, y: number, worldId: WorldId = 'sect'): ZoneDef {
-  const list = worldId === 'pvp' ? PVP_ZONES : ZONES;
+  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : ZONES;
   for (const zone of list) {
     for (const poly of zone.walkPolys) {
       if (pointInPoly(x, y, poly)) {

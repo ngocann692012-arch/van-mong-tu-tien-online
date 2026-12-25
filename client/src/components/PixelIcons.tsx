@@ -303,6 +303,48 @@ export const PixelIcon: React.FC<{ name: string; size?: number }> = ({ name, siz
           <rect x="10" y="11" width="2" height="3" fill="#a9eedf" />
         </svg>
       );
+    case 'weapon_spacium':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="6" y="1" width="4" height="14" fill="#58b4ff" />
+          <rect x="1" y="6" width="14" height="4" fill="#58b4ff" />
+          <rect x="7" y="2" width="2" height="12" fill="#c8f4ff" />
+          <rect x="2" y="7" width="12" height="2" fill="#c8f4ff" />
+          <rect x="6" y="6" width="4" height="4" fill="#ffffff" />
+          <rect x="4" y="4" width="2" height="2" fill="#d83a4a" />
+          <rect x="10" y="10" width="2" height="2" fill="#d83a4a" />
+        </svg>
+      );
+    case 'weapon_bass':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="11" y="1" width="3" height="2" fill="#2b2948" />
+          <rect x="9" y="3" width="3" height="2" fill="#9c78ff" />
+          <rect x="7" y="5" width="3" height="2" fill="#dcd2ff" />
+          <rect x="3" y="7" width="6" height="6" fill="#b83c34" />
+          <rect x="4" y="8" width="4" height="4" fill="#e68c48" />
+          <rect x="4" y="10" width="3" height="2" fill="#f5d8a8" />
+          <rect x="2" y="9" width="2" height="4" fill="#7c52f2" />
+        </svg>
+      );
+    case 'spacium_beam':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="1" y="6" width="14" height="4" fill="#3b8cff" />
+          <rect x="2" y="7" width="12" height="2" fill="#ffffff" />
+          <rect x="11" y="3" width="2" height="10" fill="#8ce0ff" />
+          <rect x="10" y="5" width="4" height="6" fill="#c8f4ff" />
+        </svg>
+      );
+    case 'bass_amp':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="2" y="3" width="12" height="10" fill="#2f2654" />
+          <rect x="3" y="4" width="10" height="2" fill="#a884ff" />
+          <rect x="4" y="7" width="8" height="5" fill="#4e30b8" />
+          <rect x="6" y="8" width="4" height="3" fill="#dcd2ff" />
+        </svg>
+      );
     case 'guitar_note':
       return (
         <svg viewBox="0 0 16 16" style={s}>

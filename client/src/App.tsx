@@ -203,6 +203,10 @@ export function App() {
                   sfx.yuiGuitar(v.skillId || v.kind);
                 } else if (v.casterSkinId === 'special_thanhhuyen' || v.kind === 'ngoclong_slash' || v.kind === 'ngoclong_ulti') {
                   sfx.thanhHuyen(v.skillId || v.kind);
+                } else if (v.casterSkinId === 'special_ultraman' || v.kind === 'ultraman_slash' || v.kind === 'ultraman_beam' || v.kind === 'ultraman_pillar') {
+                  sfx.ultramanBeam(v.skillId || v.kind);
+                } else if (v.casterSkinId === 'special_mio' || v.kind === 'mio_bass_wave' || v.kind === 'mio_amp_drop') {
+                  sfx.mioBass(v.skillId || v.kind);
                 }
               }
             }
@@ -495,6 +499,8 @@ export function App() {
         }}
         onAdminQuickToggleGod={() => sendMsg({ type: 'admin_toggle_godmode' })}
         onAdminQuickHealAll={() => sendMsg({ type: 'admin_heal_all' })}
+        trialBoss={entities.find((e) => e.kind === 'trial_boss' && e.respawnAt <= Date.now()) || null}
+        onLeaveTrial={() => sendMsg({ type: 'leave_breakthrough_trial' })}
         onBasicAttack={triggerBasicAttack}
         onCastSkill={triggerCastSkill}
         onToggleFly={() => sendMsg({ type: 'toggle_fly' })}

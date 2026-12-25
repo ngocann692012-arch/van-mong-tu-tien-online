@@ -43,6 +43,18 @@
       "label": "Thanh Huyền · Dạ Ngọc",
       "gender": "male",
       "adminOnly": true
+    },
+    {
+      "id": "special_ultraman",
+      "label": "Ultraman · Quang Chiến Sĩ",
+      "gender": "male",
+      "adminOnly": true
+    },
+    {
+      "id": "special_mio",
+      "label": "K-ON! · Mio Akiyama",
+      "gender": "female",
+      "adminOnly": true
     }
   ],
   "animations": {

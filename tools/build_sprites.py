@@ -13,6 +13,19 @@ from build_thanhhuyen_skin import (
     build_thanhhuyen_vfx_sheet,
     draw_thanhhuyen_frame,
 )
+from build_new_assets import (
+    build_boss_sheet,
+    build_portraits,
+    build_trial_arena_assets,
+    build_vfx_sheet as build_custom_vfx_sheet,
+    draw_default_skin_frame,
+    draw_mio_frame,
+    draw_ultraman_frame,
+    MIO_VFX,
+    MIO_VFX_PAL,
+    ULTRAMAN_VFX,
+    ULTRA_VFX_PAL,
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, "client", "public", "assets", "sprites")
@@ -132,6 +145,34 @@ SKINS = {
         "band": (175, 219, 218, 255),
         "sash": (63, 133, 145, 255),
         "aura": (132, 236, 222, 225),
+    },
+    "special_ultraman": {
+        "gender": "male",
+        "label": "Ultraman · Quang Chiến Sĩ",
+        "adminOnly": True,
+        "hair": (196, 204, 224, 255),
+        "hair_hi": (240, 246, 255, 255),
+        "robe": (208, 54, 70, 255),
+        "robe_dark": (118, 28, 52, 255),
+        "robe_hi": (244, 96, 108, 255),
+        "inner": (196, 204, 224, 255),
+        "band": (88, 174, 252, 255),
+        "sash": (255, 222, 130, 255),
+        "aura": (88, 174, 252, 230),
+    },
+    "special_mio": {
+        "gender": "female",
+        "label": "K-ON! · Mio Akiyama",
+        "adminOnly": True,
+        "hair": (54, 54, 92, 255),
+        "hair_hi": (88, 92, 146, 255),
+        "robe": (76, 88, 138, 255),
+        "robe_dark": (44, 48, 84, 255),
+        "robe_hi": (118, 142, 198, 255),
+        "inner": (246, 248, 255, 255),
+        "band": (132, 108, 224, 255),
+        "sash": (172, 146, 255, 255),
+        "aura": (152, 118, 255, 230),
     },
 }
 
@@ -512,8 +553,12 @@ def build_cultivator_sheet():
                     tile = draw_yui_frame(anim_name, direction, f)
                 elif sname == "special_thanhhuyen":
                     tile = draw_thanhhuyen_frame(anim_name, direction, f)
+                elif sname == "special_ultraman":
+                    tile = draw_ultraman_frame(anim_name, direction, f)
+                elif sname == "special_mio":
+                    tile = draw_mio_frame(anim_name, direction, f)
                 else:
-                    tile = draw_cultivator_frame(anim_name, direction, f, pal)
+                    tile = draw_default_skin_frame(sname, anim_name, direction, f)
                 sheet.alpha_composite(tile, dest=((col + f) * W, row * H))
         col += count
 
@@ -775,9 +820,14 @@ def main():
     build_yui_vfx_sheet(OUT_DIR)
     build_thanhhuyen_portrait(OUT_DIR)
     build_thanhhuyen_vfx_sheet(OUT_DIR)
+    build_portraits(OUT_DIR)
+    build_custom_vfx_sheet(OUT_DIR, "ultraman", ULTRAMAN_VFX, ULTRA_VFX_PAL)
+    build_custom_vfx_sheet(OUT_DIR, "mio", MIO_VFX, MIO_VFX_PAL)
+    build_boss_sheet(OUT_DIR)
+    build_trial_arena_assets()
     build_entities_sheet()
     build_vfx_sheet()
-    print("8-skin (incl. 1:1 Traced Yui + Thanh Huyền · Dạ Ngọc + VFX) built successfully!")
+    print("10-skin (6 Remade Default + Yui + Thanh Huyền + Ultraman + Mio) + 24 Bosses + Trial Arena built successfully!")
 
 
 if __name__ == "__main__":

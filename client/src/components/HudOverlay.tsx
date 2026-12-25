@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
-import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState } from '../../../shared/protocol';
+import { PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, TRIAL_ZONES, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
+import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState, WorldEntityState } from '../../../shared/protocol';
 import { PixelIcon } from './PixelIcons';
 import { VirtualJoystick } from './VirtualJoystick';
 import { isFullscreenActive, toggleAppFullscreen } from '../utils/fullscreen';
@@ -50,6 +50,8 @@ interface Props {
   onUseQuickPill: () => void;
   onAdminQuickToggleGod?: () => void;
   onAdminQuickHealAll?: () => void;
+  trialBoss?: WorldEntityState | null;
+  onLeaveTrial?: () => void;
 }
 
 export const HudOverlay: React.FC<Props> = ({
@@ -78,6 +80,8 @@ export const HudOverlay: React.FC<Props> = ({
   onUseQuickPill,
   onAdminQuickToggleGod,
   onAdminQuickHealAll,
+  trialBoss,
+  onLeaveTrial,
 }) => {
   const [chatExpanded, setChatExpanded] = useState(false);
   const [chatTab, setChatTab] = useState<ChatChannel>('world');
@@ -129,7 +133,7 @@ export const HudOverlay: React.FC<Props> = ({
   const realm = REALMS[Math.min(REALMS.length - 1, self.realmId)];
   const weaponDef = WEAPON_MAP[self.weaponId || 'kiem'] || WEAPON_MAP.kiem;
   const currentZone = getZoneAtPoint(self.x, self.y, self.worldId);
-  const minimapZones = self.worldId === 'pvp' ? PVP_ZONES : ZONES;
+  const minimapZones = self.worldId === 'pvp' ? PVP_ZONES : self.worldId === 'trial' ? TRIAL_ZONES : ZONES;
   const activeQuest = QUESTS.find((q) => q.id === self.activeQuestId) || QUESTS[0];
   const questDone = self.questProgress >= activeQuest.targetCount;
 
@@ -243,7 +247,7 @@ export const HudOverlay: React.FC<Props> = ({
                 transformOrigin: 'top center',
                 marginLeft: isCompactPortrait ? -8 : isMobile ? -4 : 6,
                 marginTop: 0,
-                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)',
+                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)',
                 backgroundRepeat: 'no-repeat',
                 backgroundPosition: `0px -${skinRow * 56}px`,
                 imageRendering: 'pixelated',
@@ -456,9 +460,62 @@ export const HudOverlay: React.FC<Props> = ({
           {currentZone.name} · {currentZone.subtitle.split('·')[0].trim()}
         </div>
         <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          NV: {activeQuest.title} ({self.questProgress}/{activeQuest.targetCount}) {questDone ? '✓ Nhận!' : ''}
+          {self.worldId === 'trial'
+            ? `⚔ Hạ Boss Độ Kiếp để đột phá lên ${REALMS[Math.min(REALMS.length - 1, self.realmId + 1)]?.name}!`
+            : `NV: ${activeQuest.title} (${self.questProgress}/${activeQuest.targetCount}) ${questDone ? '✓ Nhận!' : ''}`}
         </div>
       </div>
+
+      {/* DEDICATED BREAKTHROUGH TRIAL BOSS BAR */}
+      {self.worldId === 'trial' && (
+        <div
+          className="px-box"
+          style={{
+            position: 'absolute',
+            top: isMobile ? 48 : 66,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: isMobile ? 'min(265px, 60vw)' : 420,
+            padding: isMobile ? '5px 8px' : '8px 12px',
+            borderColor: '#ff5268',
+            background: 'rgba(24, 8, 22, 0.92)',
+            pointerEvents: 'auto',
+            zIndex: 24,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#ffe27a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              👹 {trialBoss ? trialBoss.name : 'Đang triệu hồi Boss...'}
+            </span>
+            <button
+              className="px-btn px-btn-crimson"
+              style={{ padding: '2px 7px', fontSize: isMobile ? 9 : 11, flexShrink: 0 }}
+              onClick={() => {
+                sfx.click();
+                onLeaveTrial?.();
+              }}
+            >
+              ↩ Rút Lui
+            </button>
+          </div>
+          {trialBoss && (
+            <>
+              <div className="px-bar-track" style={{ height: isMobile ? 10 : 13, borderColor: '#ff5268' }}>
+                <div
+                  className="px-bar-fill px-bar-hp"
+                  style={{ width: `${Math.max(0, Math.min(100, (trialBoss.hp / Math.max(1, trialBoss.maxHp)) * 100))}%` }}
+                />
+              </div>
+              <div style={{ fontSize: isMobile ? 9 : 11, color: '#ff9eb0', textAlign: 'right' }}>
+                HP: {trialBoss.hp.toLocaleString('en-US')} / {trialBoss.maxHp.toLocaleString('en-US')}
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* TOP-RIGHT CURRENCIES, QUICK BUTTONS & PIXEL MINIMAP */}
       <div
@@ -1119,6 +1176,10 @@ export const HudOverlay: React.FC<Props> = ({
                 ? 'guitar_note'
                 : self.weaponId === 'ngoclong'
                 ? 'jade_dragon'
+                : self.weaponId === 'spacium'
+                ? 'spacium_beam'
+                : self.weaponId === 'bass'
+                ? 'bass_amp'
                 : 'loiphap',
             angleDeg: 174,
           },
@@ -1131,13 +1192,17 @@ export const HudOverlay: React.FC<Props> = ({
                 ? 'guitar_star'
                 : self.weaponId === 'ngoclong'
                 ? 'jade_dragon'
+                : self.weaponId === 'spacium'
+                ? 'spacium_beam'
+                : self.weaponId === 'bass'
+                ? 'bass_amp'
                 : 'vankiem',
             angleDeg: 145,
           },
           {
             slot: 's1',
             icon:
-              self.weaponId === 'guitar'
+              self.weaponId === 'guitar' || self.weaponId === 'bass'
                 ? 'guitar_note'
                 : self.weaponId === 'ngoclong'
                 ? 'jade_lotus'

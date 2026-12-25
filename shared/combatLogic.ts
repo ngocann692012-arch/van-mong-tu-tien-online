@@ -326,6 +326,121 @@ export function executeBasicAttack(
     return true;
   }
 
+  // 10. SPACIUM (Ultraman Exclusive): Cyan Crescent Slash + 3rd-Hit Piercing Spacium Pulse Beam!
+  if (weapon.id === 'spacium') {
+    const combo = p.comboCount || 0;
+    const isBeamBeat = combo % 3 === 2;
+    p.comboCount = combo + 1;
+    const beamLen = isBeamBeat ? 520 : b.range;
+    const endX = p.x + Math.cos(ang) * beamLen;
+    const endY = p.y + Math.sin(ang) * beamLen;
+    const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 240;
+    const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 240;
+
+    cb.pushVfx({
+      id: crypto.randomUUID(),
+      kind: isBeamBeat ? 'ultraman_beam' : 'ultraman_slash',
+      skillId: isBeamBeat ? 'basic_spacium_beam' : basicSkillId,
+      casterSkinId: p.skinId,
+      x: p.x,
+      y: p.y,
+      tx: isBeamBeat ? endX : impactX,
+      ty: isBeamBeat ? endY : impactY,
+      angle: ang,
+      radius: isBeamBeat ? 115 : b.aoeRadius || 95,
+      color: isBeamBeat ? '#c8f4ff' : weapon.color,
+    });
+
+    if (isBeamBeat) {
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 48, text: '✦ TIA SPACIUM!', color: '#8ce0ff', kind: 'crit' });
+    }
+
+    const hitTarget = (tx: number, ty: number) =>
+      isBeamBeat
+        ? pointToSegDist(tx, ty, p.x, p.y, endX, endY) <= 82
+        : Math.hypot(tx - impactX, ty - impactY) <= (b.aoeRadius || 95) || pointToSegDist(tx, ty, p.x, p.y, impactX, impactY) <= 58;
+
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      if (hitTarget(e.x, e.y)) {
+        const isCrit = Math.random() < b.critChance + critBonus || isBeamBeat;
+        const mult = b.damageMult * (isBeamBeat ? 1.55 : 1) * dmgFactor;
+        cb.damageEntity(e.id, Math.round(p.atk * mult * (isCrit ? b.critMult : 1)), isCrit);
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        if (hitTarget(op.x, op.y)) {
+          const isCrit = Math.random() < b.critChance + critBonus || isBeamBeat;
+          const mult = b.damageMult * (isBeamBeat ? 1.55 : 1) * dmgFactor;
+          cb.damagePlayer(op.id, Math.round(p.atk * mult * (isCrit ? b.critMult : 1)), isCrit);
+          if (isCrit && p.critStunChance && Math.random() * 100 < p.critStunChance) {
+            cb.onStunTarget?.(op.id, 1600);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  // 11. BASS (Mio Akiyama Exclusive): Heavy Indigo Bass Shockwave + 3rd-Beat Amp Resonance!
+  if (weapon.id === 'bass') {
+    const combo = p.comboCount || 0;
+    const isAmpBeat = combo % 3 === 2;
+    p.comboCount = combo + 1;
+    const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 230;
+    const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 230;
+    const splashR = isAmpBeat ? 150 : b.aoeRadius || 110;
+
+    cb.pushVfx({
+      id: crypto.randomUUID(),
+      kind: isAmpBeat ? 'mio_amp_drop' : 'mio_bass_wave',
+      skillId: isAmpBeat ? 'basic_bass_amp3' : basicSkillId,
+      casterSkinId: p.skinId,
+      x: p.x,
+      y: p.y,
+      tx: impactX,
+      ty: impactY,
+      angle: ang,
+      radius: splashR,
+      color: isAmpBeat ? '#dcd2ff' : weapon.color,
+    });
+
+    if (isAmpBeat) {
+      cb.healSelf(0, 22);
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 46, text: '♬ TRẦM ÂM CỘNG HƯỞNG!', color: '#c4a8ff', kind: 'qi' });
+    }
+
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      if (Math.hypot(e.x - impactX, e.y - impactY) <= splashR) {
+        const isCrit = Math.random() < b.critChance + critBonus || isAmpBeat;
+        const mult = b.damageMult * (isAmpBeat ? 1.42 : 1) * dmgFactor;
+        cb.damageEntity(e.id, Math.round(p.atk * mult * (isCrit ? b.critMult : 1)), isCrit);
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        if (Math.hypot(op.x - impactX, op.y - impactY) <= splashR) {
+          const isCrit = Math.random() < b.critChance + critBonus || isAmpBeat;
+          const mult = b.damageMult * (isAmpBeat ? 1.42 : 1) * dmgFactor;
+          cb.damagePlayer(op.id, Math.round(p.atk * mult * (isCrit ? b.critMult : 1)), isCrit);
+          if (b.knockbackPx) {
+            const kAng = Math.atan2(op.y - impactY, op.x - impactX);
+            const kb = stepPosition(op.x, op.y, Math.cos(kAng) * b.knockbackPx, Math.sin(kAng) * b.knockbackPx, false, op.worldId);
+            cb.moveActor(op.id, kb.x, kb.y);
+          }
+          if (isCrit && p.critStunChance && Math.random() * 100 < p.critStunChance) {
+            cb.onStunTarget?.(op.id, 1600);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
   // 4, 5 & 9. PHÁP / HOẠ / NGỌC LONG: Ranged Projectile with Splash AoE at impact!
   if (weapon.id === 'phap' || weapon.id === 'hoa' || weapon.id === 'ngoclong') {
     const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 235;

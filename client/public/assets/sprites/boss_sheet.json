@@ -1,0 +1,151 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "frames": 4,
+  "bosses": {
+    "0": {
+      "row": 0,
+      "name": "Huyền Thủy Linh Sĩ",
+      "title": "Luyện Khí I · Tâm Ma",
+      "frames": 4
+    },
+    "1": {
+      "row": 1,
+      "name": "Huyền Thạch Ma Khôi",
+      "title": "Luyện Khí II · Thủ Hộ",
+      "frames": 4
+    },
+    "2": {
+      "row": 2,
+      "name": "Thương Lang Yêu Vương",
+      "title": "Luyện Khí III · Yêu Tướng",
+      "frames": 4
+    },
+    "3": {
+      "row": 3,
+      "name": "Thanh Mộc Kiếm Khách",
+      "title": "Luyện Khí IV · Đạo Vệ",
+      "frames": 4
+    },
+    "4": {
+      "row": 4,
+      "name": "Băng Tinh Cự Khôi",
+      "title": "Luyện Khí V · Hàn Băng",
+      "frames": 4
+    },
+    "5": {
+      "row": 5,
+      "name": "Thiết Giáp Chiến Tướng",
+      "title": "Luyện Khí VI · Kim Giáp",
+      "frames": 4
+    },
+    "6": {
+      "row": 6,
+      "name": "Bạch Hổ Thánh Thú",
+      "title": "Luyện Khí VII · Thần Thú",
+      "frames": 4
+    },
+    "7": {
+      "row": 7,
+      "name": "Thương Long Hộ Pháp",
+      "title": "Luyện Khí VIII · Long Vệ",
+      "frames": 4
+    },
+    "8": {
+      "row": 8,
+      "name": "Hoàng Kim Cự Nhân",
+      "title": "Luyện Khí IX · Đỉnh Phong",
+      "frames": 4
+    },
+    "9": {
+      "row": 9,
+      "name": "Cổ Thạch Thần Khôi",
+      "title": "Trúc Cơ I · Địa Mạch",
+      "frames": 4
+    },
+    "10": {
+      "row": 10,
+      "name": "Huyền Băng Thiết Kỵ",
+      "title": "Trúc Cơ II · Hàn Uyên",
+      "frames": 4
+    },
+    "11": {
+      "row": 11,
+      "name": "Linh Lộc Thần Sứ",
+      "title": "Trúc Cơ III · Linh Tháp",
+      "frames": 4
+    },
+    "12": {
+      "row": 12,
+      "name": "Dung Nham Viêm Khôi",
+      "title": "Kim Đan I · Địa Hỏa",
+      "frames": 4
+    },
+    "13": {
+      "row": 13,
+      "name": "Chu Tước Hỏa Hoàng",
+      "title": "Kim Đan II · Niết Bàn",
+      "frames": 4
+    },
+    "14": {
+      "row": 14,
+      "name": "Xích Viêm Chiến Thần",
+      "title": "Kim Đan III · Đan Kiếp",
+      "frames": 4
+    },
+    "15": {
+      "row": 15,
+      "name": "U Minh Tử Đế",
+      "title": "Nguyên Anh I · Tâm Ma",
+      "frames": 4
+    },
+    "16": {
+      "row": 16,
+      "name": "Cửu Dực Thiên Sứ",
+      "title": "Nguyên Anh II · Thánh Vệ",
+      "frames": 4
+    },
+    "17": {
+      "row": 17,
+      "name": "Tử Tiêu Hư Không Long",
+      "title": "Hóa Thần I · Tinh Không",
+      "frames": 4
+    },
+    "18": {
+      "row": 18,
+      "name": "Tinh Hải Cự Kình",
+      "title": "Hóa Thần II · Thương Hải",
+      "frames": 4
+    },
+    "19": {
+      "row": 19,
+      "name": "Thái Hư Đạo Tôn",
+      "title": "Hóa Thần III · Hỗn Độn",
+      "frames": 4
+    },
+    "20": {
+      "row": 20,
+      "name": "Hoàng Kim Kỳ Lân",
+      "title": "Đại Thừa I · Thánh Thú",
+      "frames": 4
+    },
+    "21": {
+      "row": 21,
+      "name": "Cửu Thiên Thanh Long",
+      "title": "Đại Thừa II · Long Vương",
+      "frames": 4
+    },
+    "22": {
+      "row": 22,
+      "name": "Lôi Đình Kiếp Chủ",
+      "title": "Độ Kiếp Kỳ · Thiên Phạt",
+      "frames": 4
+    },
+    "23": {
+      "row": 23,
+      "name": "Thái Cổ Chân Tiên Đế",
+      "title": "Chân Tiên · Vĩnh Hằng",
+      "frames": 4
+    }
+  }
+}

@@ -307,7 +307,7 @@ export const GameModals: React.FC<Props> = ({
                       <div
                         style={{
                           width: 56, height: 56, transform: 'scale(1.4)', transformOrigin: 'top center', marginLeft: 8,
-                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)', backgroundRepeat: 'no-repeat',
+                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)', backgroundRepeat: 'no-repeat',
                           backgroundPosition: `0px -${skinRow * 56}px`, imageRendering: 'pixelated',
                         }}
                       />
@@ -457,7 +457,7 @@ export const GameModals: React.FC<Props> = ({
                         <div
                           style={{
                             width: 56, height: 56, transform: 'scale(1.35)', transformOrigin: 'top center', marginLeft: 6,
-                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)', backgroundRepeat: 'no-repeat',
+                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)', backgroundRepeat: 'no-repeat',
                             backgroundPosition: `0px -${pSkinRow * 56}px`, imageRendering: 'pixelated',
                           }}
                         />
@@ -944,7 +944,11 @@ export const GameModals: React.FC<Props> = ({
                             w.requiredSkinId && unlocked && !active
                               ? w.id === 'guitar'
                                 ? 'linear-gradient(180deg, rgba(84,26,58,0.75), rgba(34,18,46,0.9))'
-                                : 'linear-gradient(180deg, rgba(24,58,68,0.78), rgba(18,24,44,0.9))'
+                                : w.id === 'spacium'
+                                  ? 'linear-gradient(180deg, rgba(20,56,112,0.82), rgba(26,20,48,0.92))'
+                                  : w.id === 'bass'
+                                    ? 'linear-gradient(180deg, rgba(58,34,108,0.82), rgba(24,18,46,0.92))'
+                                    : 'linear-gradient(180deg, rgba(24,58,68,0.78), rgba(18,24,44,0.9))'
                               : undefined,
                         }}
                       >
@@ -954,7 +958,7 @@ export const GameModals: React.FC<Props> = ({
                           {w.name}
                         </span>
                         <span style={{ fontSize: 9, opacity: 0.88 }}>
-                          {unlocked ? w.title : w.id === 'guitar' ? 'Cần Skin Yui' : 'Cần Skin Thanh Huyền'}
+                          {unlocked ? w.title : `Cần ${reqSkinLabel || w.requiredSkinId}`}
                         </span>
                       </button>
                     );
@@ -988,7 +992,11 @@ export const GameModals: React.FC<Props> = ({
                             isSpecial && !active
                               ? sk.id === 'special_thanhhuyen'
                                 ? 'linear-gradient(180deg, rgba(24,58,68,0.88), rgba(18,24,44,0.92))'
-                                : 'linear-gradient(180deg, rgba(84,26,58,0.85), rgba(34,18,46,0.9))'
+                                : sk.id === 'special_ultraman'
+                                  ? 'linear-gradient(180deg, rgba(22,52,110,0.88), rgba(44,18,38,0.92))'
+                                  : sk.id === 'special_mio'
+                                    ? 'linear-gradient(180deg, rgba(58,34,108,0.88), rgba(22,18,46,0.92))'
+                                    : 'linear-gradient(180deg, rgba(84,26,58,0.85), rgba(34,18,46,0.9))'
                               : undefined,
                           gridColumn: isSpecial ? 'span 3' : undefined,
                         }}
@@ -1007,7 +1015,7 @@ export const GameModals: React.FC<Props> = ({
                                 width: 56,
                                 height: 56,
                                 transform: 'scale(0.95)',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',
@@ -1015,7 +1023,7 @@ export const GameModals: React.FC<Props> = ({
                             />
                             <div style={{ textAlign: 'left' }}>
                               <div style={{ fontSize: 12, fontWeight: 700, color: active ? '#1a1204' : sk.accent }}>
-                                {sk.id === 'special_thanhhuyen' ? '🐉 ' : '🎸 '}
+                                {sk.id === 'special_thanhhuyen' ? '🐉 ' : sk.id === 'special_ultraman' ? '⚡ ' : sk.id === 'special_mio' ? '🎵 ' : '🎸 '}
                                 {sk.label}
                               </div>
                               <div style={{ fontSize: 10, opacity: 0.9 }}>
@@ -1031,7 +1039,7 @@ export const GameModals: React.FC<Props> = ({
                                 height: 56,
                                 transform: 'scale(0.85)',
                                 margin: '-4px 0',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=3)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',

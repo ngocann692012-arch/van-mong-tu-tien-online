@@ -38,15 +38,26 @@ export function getVfxDuration(v: ActiveVfx): number {
     v.kind === 'quat_tornado' ||
     v.kind === 'guitar_encore' ||
     v.kind === 'ngoclong_ulti' ||
+    v.kind === 'ultraman_beam' ||
+    v.kind === 'mio_amp_drop' ||
     sid === 'fuwa_fuwa_encore' ||
     sid === 'cuu_thien_thanh_long' ||
+    sid === 'spacium_beam' ||
+    sid === 'mio_bass_solo' ||
     sid === 'giang_son_nhu_hoa';
-  if (sid === 'basic_guitar_chord3') return 0.72;
+  if (sid === 'basic_guitar_chord3' || sid === 'basic_spacium_beam' || sid === 'basic_bass_amp3') return 0.78;
   if (
     v.casterSkinId === 'admin_yui' ||
     v.casterSkinId === 'special_thanhhuyen' ||
+    v.casterSkinId === 'special_ultraman' ||
+    v.casterSkinId === 'special_mio' ||
     sid.includes('guitar') ||
     sid.includes('ngoclong') ||
+    sid.includes('spacium') ||
+    sid.includes('ultra_') ||
+    sid.includes('mio_') ||
+    sid.includes('bass') ||
+    sid === 'color_timer_surge' ||
     sid === 'nhip_dieu_khien' ||
     sid === 'khuong_nhac_phao' ||
     sid === 'tra_chieu_anh_dao' ||
@@ -56,9 +67,9 @@ export function getVfxDuration(v: ActiveVfx): number {
     sid === 'ngoc_lo_lien_hoa' ||
     sid === 'cuu_thien_thanh_long'
   ) {
-    if (isUltimate) return v.casterSkinId === 'special_thanhhuyen' || sid.includes('ngoclong') || sid === 'cuu_thien_thanh_long' ? 1.48 : 1.42;
-    if (sid && !sid.startsWith('basic_')) return 0.96;
-    return 0.56;
+    if (isUltimate && !sid.startsWith('basic_')) return 1.45;
+    if (sid && !sid.startsWith('basic_')) return 0.98;
+    return 0.58;
   }
   if (
     isUltimate ||
@@ -265,6 +276,8 @@ function drawJaggedLightning(
 export interface SpecialVfxSheets {
   yui?: HTMLImageElement;
   thanhHuyen?: HTMLImageElement;
+  ultraman?: HTMLImageElement;
+  mio?: HTMLImageElement;
 }
 
 const ANIM_FRAMES = 8;
@@ -1005,6 +1018,256 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
   ctx.restore();
 }
 
+function drawSingleRowVfxSprite(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | undefined,
+  col: number,
+  x: number,
+  y: number,
+  size: number,
+  rot = 0,
+  additive = true,
+  scaleX = 1,
+  scaleY = 1
+) {
+  if (!img || !img.complete || img.naturalWidth === 0) return;
+  ctx.save();
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  if (scaleX !== 1 || scaleY !== 1) ctx.scale(scaleX, scaleY);
+  if (additive) ctx.globalCompositeOperation = 'lighter';
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, col * 64, 0, 64, 64, -size / 2, -size / 2, size, size);
+  ctx.restore();
+}
+
+function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, ultraImg?: HTMLImageElement) {
+  const sid = v.skillId || '';
+  const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
+  const BLUE = '#3b8cff';
+  const CYAN = '#7ae4ff';
+  const WHITE = '#ffffff';
+  const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // 1) Spacium Beam (Ultimate or 3rd-Hit Pulse Beam!)
+  if (v.kind === 'ultraman_beam' || sid === 'spacium_beam' || sid === 'basic_spacium_beam') {
+    const isUlt = sid === 'spacium_beam';
+    const len = isUlt ? 600 : 500;
+    const tx = v.tx ?? v.x + Math.cos(ang) * len;
+    const ty = v.ty ?? v.y + Math.sin(ang) * len;
+    const charge = clamp01(prog / 0.2);
+    const fire = clamp01((prog - 0.14) / 0.18);
+
+    // Charging cross-arm starburst at caster
+    drawSingleRowVfxSprite(ctx, ultraImg, 5, v.x + Math.cos(ang) * 26, v.y - 24 + Math.sin(ang) * 26, (isUlt ? 118 : 76) * (0.6 + 0.5 * Math.sin(prog * Math.PI)), prog * 4.5, true);
+
+    if (fire > 0) {
+      const curX = v.x + (tx - v.x) * fire;
+      const curY = v.y - 24 + (ty - v.y) * fire;
+      const pulse = 1 + 0.16 * Math.sin(prog * 38);
+      const beamW = (isUlt ? 46 : 26) * pulse * (1 - Math.max(0, prog - 0.75) * 2.4);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      // Outer cobalt plasma glow
+      ctx.strokeStyle = 'rgba(42, 114, 255, 0.55)';
+      ctx.lineWidth = beamW * 1.9;
+      ctx.beginPath();
+      ctx.moveTo(v.x, v.y - 24);
+      ctx.lineTo(curX, curY);
+      ctx.stroke();
+      // Electric cyan mid layer
+      ctx.strokeStyle = CYAN;
+      ctx.lineWidth = beamW;
+      ctx.beginPath();
+      ctx.moveTo(v.x, v.y - 24);
+      ctx.lineTo(curX, curY);
+      ctx.stroke();
+      // Blazing white plasma core
+      ctx.strokeStyle = WHITE;
+      ctx.lineWidth = Math.max(4, beamW * 0.42);
+      ctx.beginPath();
+      ctx.moveTo(v.x, v.y - 24);
+      ctx.lineTo(curX, curY);
+      ctx.stroke();
+      ctx.restore();
+
+      // Traced pixel beam segments & starburst impact
+      const segs = isUlt ? 5 : 3;
+      for (let i = 1; i <= segs; i++) {
+        const tSeg = (i / segs) * fire;
+        const sx = v.x + (tx - v.x) * tSeg;
+        const sy = v.y - 24 + (ty - v.y) * tSeg;
+        drawSingleRowVfxSprite(ctx, ultraImg, 4, sx, sy, isUlt ? 128 : 88, ang, true, 1.35, 1);
+      }
+      drawSingleRowVfxSprite(ctx, ultraImg, 5, curX, curY, (isUlt ? 175 : 112) * pulse, -prog * 5, true);
+      drawSingleRowVfxSprite(ctx, ultraImg, 0, curX, curY + 12, isUlt ? 145 : 95, 0, true);
+    } else {
+      // Converging charge ring
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = CYAN;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y - 24, 65 * (1 - charge * 0.72), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 2) M78 Light Pillar (Skill 2: ultra_pillar)
+  if (v.kind === 'ultraman_pillar' || sid === 'ultra_pillar' || v.kind === 'loiphap') {
+    const px = v.tx ?? v.x;
+    const py = v.ty ?? v.y;
+    const r = v.radius || 175;
+    const slam = clamp01(prog * 2.4);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const colW = (62 + Math.sin(prog * Math.PI) * 44) * (1 - prog * 0.35);
+    const grad = ctx.createLinearGradient(px - colW, py, px + colW, py);
+    grad.addColorStop(0, 'rgba(42,114,255,0)');
+    grad.addColorStop(0.3, 'rgba(92,196,255,0.65)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.7, 'rgba(92,196,255,0.65)');
+    grad.addColorStop(1, 'rgba(42,114,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(px - colW, py - 420 * slam, colW * 2, 420 * slam);
+    ctx.restore();
+
+    drawSingleRowVfxSprite(ctx, ultraImg, 2, px, py - 65, 195 * (0.7 + 0.4 * slam), 0, true, 1.1, 1.4);
+    drawSingleRowVfxSprite(ctx, ultraImg, 1, px, py + 8, r * (0.85 + 0.55 * prog), 0, true, 1.35, 0.7);
+    drawSingleRowVfxSprite(ctx, ultraImg, 0, px, py - 8, 165 * slam, 0, true);
+    drawSingleRowVfxSprite(ctx, ultraImg, 5, px, py - 52, 130 * Math.sin(prog * Math.PI), prog * 4, true);
+    ctx.restore();
+    return;
+  }
+
+  // 3) Ultra Barrier / Color Timer Heal (Skills 1 & 3)
+  if (v.kind === 'hothe' || v.kind === 'danhoi' || sid === 'ultra_barrier' || sid === 'color_timer_surge') {
+    const isHeal = v.kind === 'danhoi' || sid === 'color_timer_surge';
+    drawSingleRowVfxSprite(ctx, ultraImg, 1, v.x, v.y + 4, 155 * (0.75 + 0.4 * prog), 0, true, 1.3, 0.72);
+    drawSingleRowVfxSprite(ctx, ultraImg, isHeal ? 5 : 0, v.x, v.y - 34 - prog * 22, 130 * (0.65 + 0.5 * Math.sin(prog * Math.PI)), prog * 3, true);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = isHeal ? '#ffe27a' : CYAN;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(v.x, v.y - 26, 36 + prog * 48, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  // 4) Basic Attack: Glowing Cyan Crescent Slash!
+  const fly = clamp01(prog * 1.4);
+  const tx = v.tx ?? v.x + Math.cos(ang) * 260;
+  const ty = v.ty ?? v.y + Math.sin(ang) * 260;
+  const cx = v.x + (tx - v.x) * fly;
+  const cy = v.y - 18 + (ty - v.y) * fly;
+  drawSingleRowVfxSprite(ctx, ultraImg, 3, cx, cy, 98 + prog * 36, ang, true, 1.15, 1.15);
+  drawSingleRowVfxSprite(ctx, ultraImg, 5, cx, cy, 72 * (1 - prog * 0.4), prog * 6, true);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = BLUE;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(v.x, v.y - 18);
+  ctx.lineTo(cx, cy);
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+
+function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, mioImg?: HTMLImageElement) {
+  const sid = v.skillId || '';
+  const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
+  const VIOLET = '#8c62ff';
+  const LAVENDER = '#d4c4ff';
+  const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // 1) Mio Bass Solo Ultimate & Amp Shockwave (Skill 2, Skill 4, 3rd-Beat Amp Drop)
+  if (v.kind === 'mio_amp_drop' || sid === 'mio_bass_solo' || sid === 'mio_amp_shock' || sid === 'basic_bass_amp3') {
+    const isUlt = sid === 'mio_bass_solo';
+    const cx = isUlt ? v.x : v.tx ?? v.x;
+    const cy = isUlt ? v.y : v.ty ?? v.y;
+    const r = v.radius || (isUlt ? 420 : 165);
+    const dropBounce = Math.abs(Math.sin(Math.min(1, prog * 2.2) * Math.PI)) * -28 * (1 - prog);
+
+    // Expanding seismic bass shockwave rings
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < (isUlt ? 3 : 2); k++) {
+      const rp = clamp01(prog * 1.4 - k * 0.16);
+      if (rp <= 0) continue;
+      ctx.save();
+      ctx.translate(cx, cy + 6);
+      ctx.scale(1, 0.48);
+      ctx.strokeStyle = k === 0 ? LAVENDER : VIOLET;
+      ctx.lineWidth = (isUlt ? 6 : 4) * (1 - rp * 0.6);
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 + rp * r * (isUlt ? 0.78 : 0.95), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Ground ring + Equalizer + Pixel Bass Amp(s)!
+    drawSingleRowVfxSprite(ctx, mioImg, 1, cx, cy + 8, (isUlt ? 240 : 155) * (0.8 + 0.4 * prog), 0, true, 1.35, 0.72);
+    drawSingleRowVfxSprite(ctx, mioImg, 2, cx, cy - 36, (isUlt ? 185 : 120) * (0.85 + 0.25 * Math.sin(prog * 22)), 0, true);
+    if (isUlt) {
+      drawSingleRowVfxSprite(ctx, mioImg, 4, cx - 108, cy - 16 + dropBounce, 112, -0.06, false);
+      drawSingleRowVfxSprite(ctx, mioImg, 4, cx + 108, cy - 16 + dropBounce, 112, 0.06, false);
+      for (let i = 0; i < 4; i++) {
+        const sa = prog * 3.8 + (i * Math.PI) / 2;
+        const dist = 85 + prog * 150;
+        drawSingleRowVfxSprite(ctx, mioImg, i % 2 === 0 ? 3 : 5, cx + Math.cos(sa) * dist, cy - 24 + Math.sin(sa) * dist * 0.55, 110, sa * 0.25, true);
+      }
+    } else {
+      drawSingleRowVfxSprite(ctx, mioImg, 4, cx, cy - 14 + dropBounce, 96, 0, false);
+      drawSingleRowVfxSprite(ctx, mioImg, 5, cx, cy - 34, 120 * Math.sin(prog * Math.PI), prog * 3, true);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 2) Groove Shield & Lullaby Heal (Skills 1 & 3)
+  if (v.kind === 'hothe' || v.kind === 'danhoi' || sid === 'mio_groove_shield' || sid === 'mio_lullaby') {
+    drawSingleRowVfxSprite(ctx, mioImg, 1, v.x, v.y + 6, 155 * (0.8 + 0.35 * prog), 0, true, 1.3, 0.7);
+    drawSingleRowVfxSprite(ctx, mioImg, 0, v.x, v.y - 34 - prog * 28, 128, Math.sin(prog * 6) * 0.14, true);
+    drawSingleRowVfxSprite(ctx, mioImg, 2, v.x, v.y - 18, 110 * Math.sin(prog * Math.PI), 0, true);
+    ctx.restore();
+    return;
+  }
+
+  // 3) Basic Attack: Deep Indigo Bass Wave + Flying Musical Staff!
+  const fly = clamp01(prog * 1.38);
+  const tx = v.tx ?? v.x + Math.cos(ang) * 240;
+  const ty = v.ty ?? v.y + Math.sin(ang) * 240;
+  const cx = v.x + (tx - v.x) * fly;
+  const cy = v.y - 16 + (ty - v.y) * fly;
+  drawSingleRowVfxSprite(ctx, mioImg, 3, cx, cy, 112 + prog * 28, ang, true, 1.25, 1);
+  drawSingleRowVfxSprite(ctx, mioImg, 0, cx, cy - 14, 78, Math.sin(prog * 10) * 0.2, true);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = LAVENDER;
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 24 + prog * 54, ang - 0.85, ang + 0.85);
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+
 export function renderUniqueSkillVfx(
   ctx: CanvasRenderingContext2D,
   v: ActiveVfx,
@@ -1017,6 +1280,32 @@ export function renderUniqueSkillVfx(
 
   // Special Skins & Signature Weapons exclusive animations across every skill & basic attack!
   const sidCheck = v.skillId || '';
+  if (
+    v.kind !== 'thien_kiep' &&
+    v.kind !== 'dotpha' &&
+    (v.casterSkinId === 'special_ultraman' ||
+      v.kind === 'ultraman_slash' ||
+      v.kind === 'ultraman_beam' ||
+      v.kind === 'ultraman_pillar' ||
+      sidCheck.includes('spacium') ||
+      sidCheck.startsWith('ultra_') ||
+      sidCheck === 'color_timer_surge')
+  ) {
+    renderUltramanVfx(ctx, v, prog, sheets?.ultraman);
+    return true;
+  }
+  if (
+    v.kind !== 'thien_kiep' &&
+    v.kind !== 'dotpha' &&
+    (v.casterSkinId === 'special_mio' ||
+      v.kind === 'mio_bass_wave' ||
+      v.kind === 'mio_amp_drop' ||
+      sidCheck.includes('bass') ||
+      sidCheck.startsWith('mio_'))
+  ) {
+    renderMioVfx(ctx, v, prog, sheets?.mio);
+    return true;
+  }
   if (
     v.kind !== 'thien_kiep' &&
     v.kind !== 'dotpha' &&
@@ -1053,6 +1342,26 @@ export function renderUniqueSkillVfx(
   const sid = v.skillId || v.kind;
   ctx.save();
   ctx.globalAlpha = alpha;
+
+  // Upgraded Universal Additive Impact Flash & Energy Halo for ALL standard weapons!
+  if (v.kind !== 'thien_kiep' && v.kind !== 'dotpha' && prog < 0.45) {
+    const fx = v.tx ?? v.x;
+    const fy = v.ty ?? v.y;
+    const fp = clamp01(prog / 0.45);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha * (1 - fp) * 0.65;
+    ctx.strokeStyle = v.color || '#72ffe0';
+    ctx.lineWidth = 4 * (1 - fp * 0.5);
+    ctx.beginPath();
+    ctx.arc(fx, fy - 12, 16 + fp * ((v.radius || 88) * 0.85), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(fx, fy - 12, Math.max(2, 14 * (1 - fp)), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   // ================= THIEN KIEP & DOT PHA =================
   if (v.kind === 'thien_kiep') {

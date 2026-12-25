@@ -6,6 +6,8 @@ import {
   SECT_TO_PVP_PORTAL,
   SKINS,
   TITLE_MAP,
+  TRIAL_EXIT_PORTAL,
+  TRIAL_ZONES,
   WEAPON_MAP,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -569,6 +571,28 @@ export const GameCanvas: React.FC<Props> = ({
             ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 330, color: '#d8ccf0', life: -0.28, maxLife: 0.9 });
           }
           spawnBursts(v.x, v.y - 26, isUlt ? 48 : 16, ['#a9eedf', '#61afb1', '#d8ccf0', '#ffffff'], isUlt ? 300 : 200, 50);
+        } else if ((v.casterSkinId === 'special_ultraman' || v.kind === 'ultraman_slash' || v.kind === 'ultraman_beam' || v.kind === 'ultraman_pillar') && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
+          const isUlt = v.kind === 'ultraman_beam' || v.skillId === 'spacium_beam';
+          shakeRef.current = {
+            amp: isUlt ? 13 : 5.5,
+            flashAlpha: isUlt ? 0.18 : 0.05,
+            flashColor: '#8ce0ff',
+          };
+          const bx = v.tx ?? v.x;
+          const by = v.ty ?? v.y;
+          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 250 : 110, color: '#58b4ff', life: 0, maxLife: isUlt ? 0.8 : 0.42 });
+          spawnBursts(bx, by - 22, isUlt ? 44 : 18, ['#ffffff', '#c8f4ff', '#58b4ff', '#d83a4a'], isUlt ? 310 : 210, 60);
+        } else if ((v.casterSkinId === 'special_mio' || v.kind === 'mio_bass_wave' || v.kind === 'mio_amp_drop') && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
+          const isUlt = v.skillId === 'mio_bass_solo' || v.kind === 'mio_amp_drop';
+          shakeRef.current = {
+            amp: isUlt ? 12 : 5,
+            flashAlpha: isUlt ? 0.16 : 0.04,
+            flashColor: '#c4a8ff',
+          };
+          const bx = v.skillId === 'mio_bass_solo' ? v.x : v.tx ?? v.x;
+          const by = v.skillId === 'mio_bass_solo' ? v.y : v.ty ?? v.y;
+          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 245 : 115, color: '#9c78ff', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
+          spawnBursts(bx, by - 22, isUlt ? 46 : 18, ['#ffffff', '#dcd2ff', '#9c78ff', '#5878e6'], isUlt ? 290 : 195, 75);
         } else if (v.kind === 'loiphap') {
           shakeRef.current = { amp: 9, flashAlpha: 0.22, flashColor: '#bfe6ff' };
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 115, color: '#8ce2ff', life: 0, maxLife: 0.42 });
@@ -716,9 +740,10 @@ export const GameCanvas: React.FC<Props> = ({
 
     (async () => {
       try {
-        const [mSect, mPvp, cRes, eRes, vRes] = await Promise.all([
+        const [mSect, mPvp, mTrial, cRes, eRes, vRes] = await Promise.all([
           fetch('/assets/map/manifest.json').then((r) => r.json()),
           fetch('/assets/pvp/manifest.json').then((r) => r.json()),
+          fetch('/assets/trial/manifest.json').then((r) => r.json()).catch(() => null),
           fetch('/assets/sprites/cultivator_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/entities_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/vfx_sheet.json').then((r) => r.json()),
@@ -726,6 +751,7 @@ export const GameCanvas: React.FC<Props> = ({
         if (cancelled) return;
         manifests.set('sect', mSect);
         manifests.set('pvp', mPvp);
+        if (mTrial) manifests.set('trial', mTrial);
         cultMeta = cRes;
         entMeta = eRes;
         vfxMeta = vRes;
@@ -738,11 +764,15 @@ export const GameCanvas: React.FC<Props> = ({
           mPvp.skyBackdrop,
           ...mPvp.islands.map((i: { file: string }) => i.file),
           ...(mPvp.occluders || []).map((o: { file: string }) => o.file),
-          '/assets/sprites/cultivator_sheet.png?v=3',
+          ...(mTrial ? [mTrial.skyBackdrop, ...mTrial.islands.map((i: { file: string }) => i.file)] : []),
+          '/assets/sprites/cultivator_sheet.png?v=4',
           '/assets/sprites/entities_sheet.png',
+          '/assets/sprites/boss_sheet.png?v=4',
           '/assets/sprites/vfx_sheet.png',
           '/assets/sprites/yui_vfx_sheet.png?v=4',
           '/assets/sprites/thanhhuyen_vfx_sheet.png?v=4',
+          '/assets/sprites/ultraman_vfx_sheet.png?v=4',
+          '/assets/sprites/mio_vfx_sheet.png?v=4',
         ];
         await Promise.all(urls.map(loadImage));
       } catch (err) {
@@ -790,6 +820,9 @@ export const GameCanvas: React.FC<Props> = ({
     let lastSentMoving = false;
     let lastSentX = localPosRef.current.x;
     let lastSentY = localPosRef.current.y;
+    let lastSentVx = 0;
+    let lastSentVy = 0;
+    let lastSentFacing: FacingDir = localPosRef.current.facing;
     let lastWorldId = stateRef.current.self.worldId;
     let rafId = 0;
 
@@ -900,12 +933,21 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       const isMovingNow = Math.hypot(vx, vy) > 2;
-      const syncDue = isMovingNow ? now - lastNetSync >= 150 : isMovingNow !== lastSentMoving || (now - lastNetSync >= 220 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
+      const dirChanged =
+        lp.facing !== lastSentFacing ||
+        Math.hypot(vx - lastSentVx, vy - lastSentVy) > 55;
+      // Dead-reckoning smart move sync: send promptly on turn/start/stop (120ms), but only 420ms heartbeat when moving straight!
+      const syncDue = isMovingNow
+        ? (dirChanged && now - lastNetSync >= 120) || now - lastNetSync >= 420
+        : isMovingNow !== lastSentMoving || (now - lastNetSync >= 260 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
       if (syncDue && (isMovingNow || lastSentMoving || Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2)) {
         lastNetSync = now;
         lastSentMoving = isMovingNow;
         lastSentX = lp.x;
         lastSentY = lp.y;
+        lastSentVx = vx;
+        lastSentVy = vy;
+        lastSentFacing = lp.facing;
         moveSeqRef.current += 1;
         callbacksRef.current.onMoveSync(lp.x, lp.y, vx, vy, lp.facing, moveSeqRef.current);
       }
@@ -1004,7 +1046,7 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       // LAYER 2.5: Animated Taiji Formations, Waterfalls, Teleport Portals & Qi Motes
-      const activeZones = curSelf.worldId === 'pvp' ? PVP_ZONES : ZONES;
+      const activeZones = curSelf.worldId === 'pvp' ? PVP_ZONES : curSelf.worldId === 'trial' ? TRIAL_ZONES : ZONES;
       for (const z of activeZones) {
         if (!z.meditationSpot) continue;
         const ms = z.meditationSpot;
@@ -1023,10 +1065,15 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.restore();
       }
 
-      // Draw Stairs Teleport Portal (Sect <-> Đấu Trường PvP)
+      // Draw Teleport Portal (Sect <-> PvP or Trial Exit Portal)
       {
-        const portal = curSelf.worldId === 'pvp' ? PVP_TO_SECT_PORTAL : SECT_TO_PVP_PORTAL;
-        const pCol = curSelf.worldId === 'pvp' ? '#52e8b8' : '#ff5c7a';
+        const portal =
+          curSelf.worldId === 'trial'
+            ? TRIAL_EXIT_PORTAL
+            : curSelf.worldId === 'pvp'
+            ? PVP_TO_SECT_PORTAL
+            : SECT_TO_PVP_PORTAL;
+        const pCol = curSelf.worldId === 'trial' ? '#c48bff' : curSelf.worldId === 'pvp' ? '#52e8b8' : '#ff5c7a';
         ctx.save();
         ctx.translate(portal.x, portal.y);
         ctx.rotate(tSec * 1.4);
@@ -1046,7 +1093,12 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.save();
         ctx.font = 'bold 13px "Pixelify Sans", monospace';
         ctx.textAlign = 'center';
-        const pLabel = curSelf.worldId === 'pvp' ? '⛩ VỀ CỔNG SƠN MÔN' : '⚔ ĐẤU TRƯỜNG PVP';
+        const pLabel =
+          curSelf.worldId === 'trial'
+            ? '↩ RÚT LUI VỀ ĐẠI ĐIỆN'
+            : curSelf.worldId === 'pvp'
+            ? '⛩ VỀ CỔNG SƠN MÔN'
+            : '⚔ ĐẤU TRƯỜNG PVP';
         const lw = ctx.measureText(pLabel).width + 14;
         ctx.fillStyle = 'rgba(10, 14, 24, 0.86)';
         ctx.fillRect(Math.round(portal.x - lw / 2), Math.round(portal.y - 46), Math.round(lw), 19);
@@ -1201,11 +1253,14 @@ export const GameCanvas: React.FC<Props> = ({
 
       renderables.sort((a, b) => a.y - b.y);
 
-      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=3');
+      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=4');
       const entImg = imgCache.get('/assets/sprites/entities_sheet.png');
+      const bossImg = imgCache.get('/assets/sprites/boss_sheet.png?v=4');
       const vfxImg = imgCache.get('/assets/sprites/vfx_sheet.png');
       const yuiVfxImg = imgCache.get('/assets/sprites/yui_vfx_sheet.png?v=4');
       const thVfxImg = imgCache.get('/assets/sprites/thanhhuyen_vfx_sheet.png?v=4');
+      const ultraVfxImg = imgCache.get('/assets/sprites/ultraman_vfx_sheet.png?v=4');
+      const mioVfxImg = imgCache.get('/assets/sprites/mio_vfx_sheet.png?v=4');
 
       for (const item of renderables) {
         if (item.kind === 'occluder') {
@@ -1265,6 +1320,54 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.strokeRect(Math.round(cx - tw / 2), Math.round(cy - 48), Math.round(tw), 18);
             ctx.fillStyle = '#ffe28a';
             ctx.fillText(ent.name, cx, Math.round(cy - 34));
+            continue;
+          }
+          if (ent.kind === 'trial_boss') {
+            const bRow = Math.max(0, Math.min(23, ent.bossRealmId ?? 0));
+            const bFrame = Math.floor(tSec * 5) % 4;
+            const dw = 154;
+            const dh = 154;
+            const pulse = 0.65 + 0.3 * Math.sin(tSec * 5);
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(196, 139, 255, ${pulse})`;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.ellipse(ent.x, ent.y + 8, 54, 22, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse(ent.x, ent.y + 10, 44, 15, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (bossImg && bossImg.complete) {
+              ctx.imageSmoothingEnabled = false;
+              if (ent.hitFlashUntil > Date.now()) ctx.filter = 'brightness(2.3)';
+              ctx.drawImage(bossImg, bFrame * 64, bRow * 64, 64, 64, Math.round(ent.x - dw / 2), Math.round(ent.y - dh + 18), dw, dh);
+              ctx.filter = 'none';
+            }
+
+            ctx.font = 'bold 15px "Pixelify Sans", monospace';
+            ctx.textAlign = 'center';
+            const labelY = ent.y - dh + 12;
+            const titleTxt = `👹 BOSS ĐỘ KIẾP · ${ent.name}`;
+            const tw = ctx.measureText(titleTxt).width + 16;
+            ctx.fillStyle = 'rgba(26, 8, 20, 0.92)';
+            ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 18), Math.round(tw), 22);
+            ctx.strokeStyle = '#ff5268';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(Math.round(ent.x - tw / 2), Math.round(labelY - 18), Math.round(tw), 22);
+            ctx.fillStyle = '#ffe27a';
+            ctx.fillText(titleTxt, Math.round(ent.x), Math.round(labelY - 2));
+
+            const bw = 112;
+            ctx.fillStyle = '#090d18';
+            ctx.fillRect(Math.round(ent.x - bw / 2), Math.round(labelY + 8), bw, 9);
+            ctx.fillStyle = '#ff4260';
+            ctx.fillRect(Math.round(ent.x - bw / 2 + 1), Math.round(labelY + 9), Math.round((bw - 2) * (ent.hp / Math.max(1, ent.maxHp))), 7);
             continue;
           }
           if (!entImg || !entMeta) continue;
@@ -1387,7 +1490,12 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.fillStyle = '#d8ccf0';
               ctx.fillRect(Math.round(p.x - 18 + Math.sin(tSec * 2.2) * 7), Math.round(visualY - 22 + hoverY), 3, 4);
             }
-            if (p.skinId !== 'admin_yui' && (p.skinId !== 'special_thanhhuyen' || p.weaponId === 'ngoclong')) {
+            if (
+              p.skinId !== 'admin_yui' &&
+              p.skinId !== 'special_ultraman' &&
+              p.skinId !== 'special_mio' &&
+              (p.skinId !== 'special_thanhhuyen' || p.weaponId === 'ngoclong')
+            ) {
               drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec, p.weaponLevel || 0);
             }
 
@@ -1564,10 +1672,22 @@ export const GameCanvas: React.FC<Props> = ({
       const pNow = performance.now();
       vfxListRef.current = vfxListRef.current.filter((v) => {
         const elapsed = (pNow - v.startedAt) / 1000;
-        const alive = renderUniqueSkillVfx(ctx, v, elapsed, { yui: yuiVfxImg, thanhHuyen: thVfxImg });
+        const alive = renderUniqueSkillVfx(ctx, v, elapsed, {
+          yui: yuiVfxImg,
+          thanhHuyen: thVfxImg,
+          ultraman: ultraVfxImg,
+          mio: mioVfxImg,
+        });
         if (!alive) return false;
         // Layer crisp 128x128 sheet accents for shared classic bursts when applicable
-        if (vfxImg && vfxMeta && v.casterSkinId !== 'admin_yui' && v.casterSkinId !== 'special_thanhhuyen') {
+        if (
+          vfxImg &&
+          vfxMeta &&
+          v.casterSkinId !== 'admin_yui' &&
+          v.casterSkinId !== 'special_thanhhuyen' &&
+          v.casterSkinId !== 'special_ultraman' &&
+          v.casterSkinId !== 'special_mio'
+        ) {
           const info = vfxMeta.effects?.[v.kind];
           if (info && (v.kind === 'vankiem' || v.kind === 'dotpha')) {
             const fw = vfxMeta.frameWidth || 128;

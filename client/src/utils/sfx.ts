@@ -132,6 +132,10 @@ class CultivationAudio {
       this.yuiGuitar('basic_guitar');
     } else if (weaponId === 'ngoclong') {
       this.thanhHuyen('basic_ngoclong');
+    } else if (weaponId === 'spacium') {
+      this.ultramanBeam('basic_spacium');
+    } else if (weaponId === 'bass') {
+      this.mioBass('basic_bass');
     } else {
       this.noise(0.11, 2400, 1.4, 0.09, 0);
       this.tone(920, 320, 0.1, 'sawtooth', 0.055, 0);
@@ -192,6 +196,14 @@ class CultivationAudio {
     }
     if (weaponId === 'ngoclong') {
       this.thanhHuyen(id === 's4' || id === 'vankiem' ? 'cuu_thien_thanh_long' : id === 's3' || id === 'danhoi' ? 'ngoc_lo_lien_hoa' : id);
+      return;
+    }
+    if (weaponId === 'spacium') {
+      this.ultramanBeam(id === 's4' || id === 'vankiem' ? 'spacium_beam' : id === 's3' || id === 'danhoi' ? 'color_timer_surge' : id);
+      return;
+    }
+    if (weaponId === 'bass') {
+      this.mioBass(id === 's4' || id === 'vankiem' ? 'mio_bass_solo' : id === 's3' || id === 'danhoi' ? 'mio_lullaby' : id);
       return;
     }
     if (id === 'hothe' || id === 's1') {
@@ -345,6 +357,44 @@ class CultivationAudio {
     [587.33, 783.99, 1174.66].forEach((f, idx) => {
       this.tone(f, f, 0.24, 'sine', 0.06, idx * 0.05);
     });
+  }
+
+  ultramanBeam(skillId?: string) {
+    this.unlockAndStartBgm();
+    if (skillId === 'spacium_beam' || skillId === 'ultraman_beam' || skillId === 'basic_spacium_beam') {
+      // Iconic Spacium Beam sci-fi harmonic sweep + plasma roar
+      this.tone(420, 1480, 0.14, 'sine', 0.09, 0);
+      this.tone(880, 1320, 0.45, 'sawtooth', 0.08, 0.08);
+      this.tone(220, 440, 0.45, 'triangle', 0.08, 0.08);
+      this.noise(0.42, 2600, 1.4, 0.11, 0.1);
+      return;
+    }
+    if (skillId === 'color_timer_surge') {
+      [587.33, 880, 1174.66].forEach((f, idx) => this.tone(f, f * 1.03, 0.18, 'sine', 0.075, idx * 0.09));
+      return;
+    }
+    // Crisp Ultraman energy crescent slash
+    this.tone(1120, 480, 0.14, 'triangle', 0.075, 0);
+    this.noise(0.11, 3100, 2.2, 0.07, 0.01);
+  }
+
+  mioBass(skillId?: string) {
+    this.unlockAndStartBgm();
+    if (skillId === 'mio_bass_solo' || skillId === 'mio_amp_drop' || skillId === 'mio_amp_shock' || skillId === 'basic_bass_amp3') {
+      // Deep punchy slap-bass riff + warm Marshall amp sub-drop
+      [82.41, 110.0, 123.47, 164.81].forEach((f, idx) => {
+        this.tone(f, f * 0.98, 0.22, 'sawtooth', 0.095, idx * 0.065);
+        this.tone(f * 0.5, f * 0.49, 0.24, 'sine', 0.11, idx * 0.065);
+      });
+      return;
+    }
+    if (skillId === 'mio_lullaby') {
+      [164.81, 220.0, 246.94, 329.63].forEach((f, idx) => this.tone(f, f, 0.26, 'triangle', 0.075, idx * 0.07));
+      return;
+    }
+    // Crisp Elizabass pluck
+    this.tone(98.0, 92.5, 0.15, 'sawtooth', 0.085, 0);
+    this.tone(196.0, 185.0, 0.12, 'triangle', 0.06, 0.01);
   }
 }
 

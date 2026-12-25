@@ -17,6 +17,9 @@ import {
   TALENT_MAP,
   TALENT_RARITIES,
   TITLE_MAP,
+  TRIAL_BOSS_SPAWN,
+  TRIAL_EXIT_PORTAL,
+  TRIAL_SPAWN,
   WEAPONS,
   WEAPON_MAP,
   WORLD_HEIGHT,
@@ -30,6 +33,7 @@ import {
   computeBreakthroughChance,
   computeTalentRerollCost,
   computeTalentSummary,
+  getRealmBossDef,
   getWeaponDef,
   getZoneAtPoint,
   isPointWalkable,
@@ -412,6 +416,7 @@ export class GameWorld {
   }
 
   removePlayer(accountId: string) {
+    this.clearPlayerTrialBoss(accountId);
     const p = this.players.get(accountId);
     if (!p) return;
     this.persistPlayer(p);
@@ -435,15 +440,15 @@ export class GameWorld {
       p.name,
       p.skinId,
       p.weaponId,
-      p.worldId,
+      p.worldId === 'trial' ? 'sect' : p.worldId,
       p.realmId,
       p.tuVi,
       p.hp,
       p.mp,
       p.spiritStones,
       p.immortalJade,
-      p.x,
-      p.y,
+      p.worldId === 'trial' ? 1920 : p.x,
+      p.worldId === 'trial' ? 1270 : p.y,
       JSON.stringify(p.inventory),
       JSON.stringify(p.gongfa),
       JSON.stringify(p.ownedPets),
@@ -745,7 +750,119 @@ export class GameWorld {
     }
   }
 
+  private clearPlayerTrialBoss(accountId: string) {
+    this.entities = this.entities.filter((e) => !(e.kind === 'trial_boss' && e.ownerId === accountId));
+  }
+
+  private enterBreakthroughTrial(p: OnlinePlayer, now = Date.now()) {
+    const realm = REALMS[p.realmId];
+    if (!realm || p.realmId >= REALMS.length - 1) return;
+    if (p.tuVi < realm.maxTuVi && p.role !== 'admin') {
+      this.send(p.ws, { type: 'toast', text: 'Tu Vi chưa đủ 100%, hãy tiếp tục Tụ Khí trước khi khiêu chiến Boss!', tone: 'error' });
+      return;
+    }
+    const nextRealm = REALMS[p.realmId + 1];
+    const reqItemId = realm.breakthroughItemId;
+    const reqQty = realm.breakthroughItemQty || 1;
+    if (reqItemId && p.role !== 'admin') {
+      const owned = p.inventory[reqItemId] || 0;
+      if (owned < reqQty) {
+        const itemName = ITEMS[reqItemId]?.name || reqItemId;
+        this.send(p.ws, {
+          type: 'toast',
+          text: `Đại cảnh giới cần ${reqQty}x ${itemName} trong túi mới mở được Bí Cảnh Độ Kiếp lên ${nextRealm.name}!`,
+          tone: 'error',
+        });
+        return;
+      }
+    }
+
+    this.clearPlayerTrialBoss(p.id);
+    const bossDef = getRealmBossDef(p.realmId);
+    this.entities.push({
+      id: `trial_boss_${p.id}_${now}`,
+      worldId: 'trial',
+      kind: 'trial_boss',
+      name: bossDef.name,
+      zoneId: 'trial-altar',
+      x: TRIAL_BOSS_SPAWN.x,
+      y: TRIAL_BOSS_SPAWN.y,
+      hp: bossDef.hp,
+      maxHp: bossDef.hp,
+      respawnAt: 0,
+      hitFlashUntil: 0,
+      bossRealmId: p.realmId,
+      ownerId: p.id,
+    });
+
+    p.lastTeleportAt = now;
+    p.worldId = 'trial';
+    p.x = TRIAL_SPAWN.x;
+    p.y = TRIAL_SPAWN.y;
+    p.vx = 0;
+    p.vy = 0;
+    p.facing = 'up';
+    p.flying = false;
+    p.meditating = false;
+    p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.65));
+    p.mp = Math.max(p.mp, Math.round(p.maxMp * 0.75));
+    p.moveSeq += 1;
+
+    this.pendingVfx.push({
+      id: crypto.randomUUID(),
+      kind: 'thien_kiep',
+      x: TRIAL_BOSS_SPAWN.x,
+      y: TRIAL_BOSS_SPAWN.y,
+      color: realm.badgeColor,
+      radius: 240,
+    });
+    this.send(p.ws, { type: 'force_sync', worldId: 'trial', x: p.x, y: p.y });
+    this.send(p.ws, {
+      type: 'toast',
+      text: `⚡ Đã vào Thiên Kiếp Độ Phá Đài! Trảm [${bossDef.name}] để đột phá lên ${nextRealm.name}!`,
+      tone: 'gold',
+    });
+  }
+
+  private leaveBreakthroughTrial(p: OnlinePlayer, now = Date.now(), reason: 'retreat' | 'defeat' | 'victory' = 'retreat') {
+    this.clearPlayerTrialBoss(p.id);
+    p.lastTeleportAt = now;
+    p.worldId = 'sect';
+    p.x = 1920;
+    p.y = 1270;
+    p.vx = 0;
+    p.vy = 0;
+    p.facing = 'down';
+    p.flying = false;
+    p.meditating = false;
+    p.moveSeq += 1;
+    if (reason === 'defeat') {
+      p.hp = Math.max(120, Math.round(p.maxHp * 0.45));
+      p.mp = Math.round(p.maxMp * 0.6);
+      if (p.role !== 'admin') {
+        p.tuVi = Math.round(p.tuVi * 0.88);
+      }
+      this.send(p.ws, {
+        type: 'toast',
+        text: 'Bị Boss Độ Kiếp đánh bại! Tổn hao 12% Tu Vi (giữ nguyên đan dược), đã truyền tống về Đại Điện dưỡng thương.',
+        tone: 'error',
+      });
+    } else if (reason === 'retreat') {
+      this.send(p.ws, { type: 'toast', text: 'Đã rút lui khỏi Bí Cảnh Độ Kiếp, quay về Đại Điện an toàn.', tone: 'info' });
+    }
+    this.send(p.ws, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
+    this.broadcastMove(p);
+    this.persistPlayer(p);
+  }
+
   private teleportToWorld(p: OnlinePlayer, target: WorldId, now = Date.now()) {
+    if (target === 'trial') {
+      this.enterBreakthroughTrial(p, now);
+      return;
+    }
+    if (p.worldId === 'trial') {
+      this.clearPlayerTrialBoss(p.id);
+    }
     p.lastTeleportAt = now;
     p.worldId = target;
     p.vx = 0;
@@ -801,7 +918,21 @@ export class GameWorld {
             this.teleportToWorld(p, 'pvp', now);
           } else if (p.worldId === 'pvp' && Math.hypot(p.x - PVP_TO_SECT_PORTAL.x, p.y - PVP_TO_SECT_PORTAL.y) <= PVP_TO_SECT_PORTAL.radius) {
             this.teleportToWorld(p, 'sect', now);
+          } else if (p.worldId === 'trial' && Math.hypot(p.x - TRIAL_EXIT_PORTAL.x, p.y - TRIAL_EXIT_PORTAL.y) <= TRIAL_EXIT_PORTAL.radius) {
+            this.leaveBreakthroughTrial(p, now, 'retreat');
           }
+        }
+        break;
+      }
+
+      case 'enter_breakthrough_trial': {
+        this.enterBreakthroughTrial(p, now);
+        break;
+      }
+
+      case 'leave_breakthrough_trial': {
+        if (p.worldId === 'trial') {
+          this.leaveBreakthroughTrial(p, now, 'retreat');
         }
         break;
       }
@@ -2231,6 +2362,7 @@ export class GameWorld {
     const actor: CombatActor = {
       id: p.id,
       name: p.name,
+      skinId: p.skinId,
       weaponId: p.weaponId,
       worldId: p.worldId,
       x: p.x,
@@ -2250,15 +2382,21 @@ export class GameWorld {
     };
     const enemies: CombatTarget[] = [];
     const allies: CombatTarget[] = [];
-    for (const op of this.players.values()) {
-      if (op.id !== p.id && op.worldId === p.worldId) {
-        const tgt = { id: op.id, worldId: op.worldId, x: op.x, y: op.y, godMode: op.godMode, sectId: op.sectId };
-        enemies.push(tgt);
-        allies.push(tgt);
+    if (p.worldId !== 'trial') {
+      for (const op of this.players.values()) {
+        if (op.id !== p.id && op.worldId === p.worldId) {
+          const tgt = { id: op.id, worldId: op.worldId, x: op.x, y: op.y, godMode: op.godMode, sectId: op.sectId };
+          enemies.push(tgt);
+          allies.push(tgt);
+        }
       }
     }
     const entities: CombatTarget[] = this.entities
-      .filter((e) => e.worldId === p.worldId && (e.kind === 'dummy' || e.kind === 'demon_beast') && e.respawnAt <= now)
+      .filter((e) => {
+        if (e.worldId !== p.worldId || e.respawnAt > now) return false;
+        if (p.worldId === 'trial') return e.kind === 'trial_boss' && e.ownerId === p.id;
+        return e.kind === 'dummy' || e.kind === 'demon_beast';
+      })
       .map((e) => ({ id: e.id, worldId: e.worldId, x: e.x, y: e.y }));
 
     const cb: CombatCallbacks = {
@@ -2320,12 +2458,17 @@ export class GameWorld {
     executeWeaponSkill(ctx.actor, skillId, ctx.enemies, ctx.entities, ctx.allies, ctx.cb, targetX, targetY, aimAngle, now);
   }
 
-  private findNearestHostile(x: number, y: number, worldId: WorldId, maxRange: number): WorldEntityState | null {
+  private findNearestHostile(x: number, y: number, worldId: WorldId, maxRange: number, ownerId?: string): WorldEntityState | null {
     const now = Date.now();
     let best: WorldEntityState | null = null;
     let bestD = maxRange * maxRange;
     for (const e of this.entities) {
-      if (e.worldId !== worldId || (e.kind !== 'dummy' && e.kind !== 'demon_beast') || e.respawnAt > now) continue;
+      if (e.worldId !== worldId || e.respawnAt > now) continue;
+      if (worldId === 'trial') {
+        if (e.kind !== 'trial_boss' || e.ownerId !== ownerId) continue;
+      } else if (e.kind !== 'dummy' && e.kind !== 'demon_beast') {
+        continue;
+      }
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (d < bestD) {
         bestD = d;
@@ -2385,6 +2528,73 @@ export class GameWorld {
     });
 
     if (ent.hp === 0) {
+      if (ent.kind === 'trial_boss') {
+        this.clearPlayerTrialBoss(p.id);
+        const realm = REALMS[p.realmId];
+        const nextRealm = REALMS[Math.min(REALMS.length - 1, p.realmId + 1)];
+        if (realm && p.realmId < REALMS.length - 1) {
+          const reqItemId = realm.breakthroughItemId;
+          const reqQty = realm.breakthroughItemQty || 1;
+          if (reqItemId && p.role !== 'admin') {
+            const owned = p.inventory[reqItemId] || 0;
+            if (owned >= reqQty) {
+              p.inventory[reqItemId] = owned - reqQty;
+              if (p.inventory[reqItemId] <= 0) delete p.inventory[reqItemId];
+            }
+          }
+          const tBrk = computeTalentSummary(p.talents, { chaosStacks: p.chaosStacks });
+          p.tribulationBuffUntil = 0;
+          p.deviationKind = 'none';
+          p.deviationUntil = 0;
+          p.realmId += 1;
+          p.tuVi = 0;
+          if (tBrk.hasAbsorbTribulation) {
+            p.chaosStacks = (p.chaosStacks || 0) + 1;
+          }
+          p.spiritStones += 400 + p.realmId * 180;
+          p.beastsKilled += 1;
+          this.computeStats(p, now);
+          p.hp = p.maxHp;
+          p.mp = p.maxMp;
+          p.breakthroughAnimUntil = now + 1800;
+          this.leaveBreakthroughTrial(p, now, 'victory');
+          this.pendingVfx.push({
+            id: crypto.randomUUID(),
+            kind: 'thien_kiep',
+            x: p.x,
+            y: p.y,
+            color: realm.isMajorBreakthrough ? '#b876ff' : '#ffd56b',
+            radius: 260,
+          });
+          this.pendingVfx.push({ id: crypto.randomUUID(), kind: 'dotpha', x: p.x, y: p.y });
+          this.pendingTexts.push({
+            id: crypto.randomUUID(),
+            x: p.x,
+            y: p.y - 48,
+            text: `TRẢM BOSS · ĐỘT PHÁ ${nextRealm.name.toUpperCase()}!`,
+            color: '#f5c451',
+            kind: 'system',
+          });
+          this.send(p.ws, {
+            type: 'toast',
+            text: `⚔ Trảm thành công [${ent.name}]! Tấn thăng ${nextRealm.name} (+${400 + p.realmId * 180} Linh Thạch)!`,
+            tone: 'gold',
+          });
+          this.pushChat(
+            'system',
+            'sys',
+            'Thiên Kiếp',
+            'TRẢM BOSS',
+            '#f5c451',
+            `⚡ ${p.name} đã trảm [${ent.name}] tại Thiên Kiếp Độ Phá Đài, đột phá thành công lên ${nextRealm.name}!`
+          );
+          this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
+          this.persistPlayer(p);
+        } else {
+          this.leaveBreakthroughTrial(p, now, 'victory');
+        }
+        return;
+      }
       if (ent.id.startsWith('evt_')) {
         this.entities = this.entities.filter((e) => e.id !== ent.id);
         p.spiritStones += 1500;
@@ -2504,7 +2714,7 @@ export class GameWorld {
       }
 
       if (p.autoCultivate && !moving && now - p.lastAutoAttackAt >= 2600) {
-        const near = this.findNearestHostile(p.x, p.y, p.worldId, 340);
+        const near = this.findNearestHostile(p.x, p.y, p.worldId, 360, p.id);
         if (near) {
           p.lastAutoAttackAt = now;
           if ((p.cooldowns['s2'] || 0) <= now && p.mp >= 90) {
@@ -2515,8 +2725,52 @@ export class GameWorld {
         }
       }
 
-      // Demon beast mild counter-attack when player stands close
-      if (!p.godMode && now - (p.lastBeastAttackAt || 0) >= 2800) {
+      if (p.worldId === 'trial') {
+        const trialBoss = this.entities.find((e) => e.worldId === 'trial' && e.kind === 'trial_boss' && e.ownerId === p.id && e.hp > 0);
+        if (trialBoss) {
+          const dx = p.x - trialBoss.x;
+          const dy = p.y - trialBoss.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist > 92) {
+            const step = Math.min(54, dist - 88);
+            trialBoss.x = Math.max(480, Math.min(1520, trialBoss.x + (dx / dist) * step));
+            trialBoss.y = Math.max(320, Math.min(980, trialBoss.y + (dy / dist) * step));
+          }
+          if (!p.godMode && now - (p.lastBeastAttackAt || 0) >= 2100 && dist <= 420) {
+            p.lastBeastAttackAt = now;
+            const bossDef = getRealmBossDef(trialBoss.bossRealmId ?? p.realmId);
+            const tDef = computeTalentSummary(p.talents);
+            const isLightningStrike = dist > 165 || Math.random() < 0.35;
+            let rawDmg = Math.max(40, Math.round(bossDef.atk * (isLightningStrike ? 0.3 : 0.24) * (0.9 + Math.random() * 0.2)));
+            if (p.tribulationBuffUntil > now) rawDmg = Math.round(rawDmg * 0.65);
+            if (tDef.defPct > 0) rawDmg = Math.round(rawDmg * (1 - Math.min(0.35, tDef.defPct / 180)));
+            const finalDmg = Math.max(15, p.shieldUntil > now ? Math.round(rawDmg * 0.5) : rawDmg);
+            p.hp = Math.max(0, p.hp - finalDmg);
+            const bossRealm = REALMS[Math.min(REALMS.length - 1, trialBoss.bossRealmId ?? p.realmId)];
+            this.pendingVfx.push({
+              id: crypto.randomUUID(),
+              kind: isLightningStrike ? 'loiphap' : 'kiemkhi',
+              x: trialBoss.x,
+              y: trialBoss.y,
+              tx: p.x,
+              ty: p.y,
+              color: bossRealm?.badgeColor || '#b876ff',
+              radius: isLightningStrike ? 110 : 75,
+            });
+            this.pendingTexts.push({
+              id: crypto.randomUUID(),
+              x: p.x,
+              y: p.y - 42,
+              text: `-${finalDmg} ${isLightningStrike ? 'Thiên Lôi' : bossDef.name}`,
+              color: '#ff5277',
+              kind: isLightningStrike ? 'crit' : 'dmg',
+            });
+            if (p.hp <= 0) {
+              this.leaveBreakthroughTrial(p, now, 'defeat');
+            }
+          }
+        }
+      } else if (!p.godMode && now - (p.lastBeastAttackAt || 0) >= 2800) {
         const aggroBeast = this.entities.find(
           (e) =>
             e.worldId === p.worldId &&
@@ -2561,11 +2815,16 @@ export class GameWorld {
       const pvpEnts = this.entities.filter((e) => e.worldId === 'pvp');
 
       for (const p of this.players.values()) {
+        const isTrial = p.worldId === 'trial';
         this.send(p.ws, {
           type: 'tick',
           self: this.toPrivate(p),
-          players: p.worldId === 'pvp' ? pvpPlayers : sectPlayers,
-          entities: p.worldId === 'pvp' ? pvpEnts : sectEnts,
+          players: isTrial ? [this.toPublic(p)] : p.worldId === 'pvp' ? pvpPlayers : sectPlayers,
+          entities: isTrial
+            ? this.entities.filter((e) => e.worldId === 'trial' && e.ownerId === p.id)
+            : p.worldId === 'pvp'
+              ? pvpEnts
+              : sectEnts,
           vfx: vfx.length ? vfx : undefined,
           floatingTexts: floatingTexts.length ? floatingTexts : undefined,
         });
