@@ -46,7 +46,12 @@ import {
   GLITCH_BOSS_SPAWN,
   GLITCH_EXIT_PORTAL,
   GLITCH_SPAWN,
+  SS2_KEY_REDEEM_JADE,
+  SS2_KEY_REDEEM_STONES,
+  UNKNOWN_CLEAR_JADE,
+  UNKNOWN_CLEAR_STONES,
   type UnknownBrainState,
+  clampToGlitchArena,
   createUnknownBrain,
   getUnknownMaxHpForPlayers,
   onUnknownDamaged,
@@ -970,7 +975,7 @@ export class GameWorldDO extends DurableObject<Env> {
     const inCombat = hasAggro || nowMs - this.lastCombatAt < 6500;
     const anyMoving = Array.from(this.players.values()).some((p) => Math.hypot(p.vx, p.vy) > 5);
     const isActive = anyMoving || nowMs - this.lastInputAt < 16000;
-    const delay = hasGlitchFight ? 650 : inCombat ? 900 : isActive ? 2500 : 12000;
+    const delay = hasGlitchFight ? 450 : inCombat ? 900 : isActive ? 2500 : 12000;
     const targetAt = nowMs + delay;
     if (force || this.nextAlarmAt === 0 || targetAt + 250 < this.nextAlarmAt) {
       this.nextAlarmAt = targetAt;
@@ -1266,6 +1271,10 @@ export class GameWorldDO extends DurableObject<Env> {
       partnerRequestFrom: p.partnerRequestFrom || null,
       activeTowerFloor: p.activeTowerFloor || 0,
       worldBoss: p.worldId === 'sect' ? this.getWorldBossBanner() : null,
+      uiCorruptUntil: p.uiCorruptUntil || 0,
+      cdHackUntil: p.cdHackUntil || 0,
+      jammedSkillSlot: (p.jammedSkillUntil || 0) > Date.now() ? p.jammedSkillSlot || null : null,
+      jammedSkillUntil: (p.jammedSkillUntil || 0) > Date.now() ? p.jammedSkillUntil || 0 : 0,
       inventory: p.inventory, ownedPets: p.ownedPets, activeQuestId: p.activeQuestId,
       questProgress: p.questProgress, lastCheckinDay: p.lastCheckinDay, checkinStreak: p.checkinStreak, muted: p.muted,
       cooldowns: p.cooldowns,
@@ -1771,7 +1780,7 @@ export class GameWorldDO extends DurableObject<Env> {
           this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
           return;
         }
-        const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7605 : WORLD_WIDTH - 40;
+        const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7655 : WORLD_WIDTH - 40;
         let nx = Math.max(40, Math.min(maxX, msg.x));
         let ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, msg.y));
         if (!p.flying && !isPointWalkable(nx, ny, p.worldId)) {
@@ -1879,13 +1888,13 @@ export class GameWorldDO extends DurableObject<Env> {
         }
         p.inventory['chia_khoa_ss2'] = owned - 1;
         if (p.inventory['chia_khoa_ss2'] <= 0) delete p.inventory['chia_khoa_ss2'];
-        p.spiritStones += 1_000_000;
-        p.immortalJade += 1_000_000;
+        p.spiritStones += SS2_KEY_REDEEM_STONES;
+        p.immortalJade += SS2_KEY_REDEEM_JADE;
         this.persistPlayer(p);
         this.pendingVfx.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, kind: 'dotpha', x: p.x, y: p.y });
-        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, x: p.x, y: p.y - 54, text: '🔑 +1,000,000 ĐÁ & +1,000,000 NGỌC!', color: '#f5c451', kind: 'system' });
-        this.sendToPlayer(p.id, { type: 'toast', text: '🔑 Đã đổi Chìa Khóa SS2 nhận 1,000,000 Linh Thạch & 1,000,000 Tiên Ngọc!', tone: 'gold' });
-        this.pushChat('system', 'sys', 'Thiên Đạo', 'SS2 KEY', '#e85cff', `🔑 ${p.name} đã kích hoạt [Chìa Khóa SS2], nhận 1,000,000 Linh Thạch & 1,000,000 Tiên Ngọc!`);
+        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, x: p.x, y: p.y - 54, text: `🔑 +${SS2_KEY_REDEEM_STONES.toLocaleString('en-US')} ĐÁ & +${SS2_KEY_REDEEM_JADE.toLocaleString('en-US')} NGỌC!`, color: '#f5c451', kind: 'system' });
+        this.sendToPlayer(p.id, { type: 'toast', text: `🔑 Đã đổi Chìa Khóa SS2 nhận ${SS2_KEY_REDEEM_STONES.toLocaleString('en-US')} Linh Thạch & ${SS2_KEY_REDEEM_JADE.toLocaleString('en-US')} Tiên Ngọc!`, tone: 'gold' });
+        this.pushChat('system', 'sys', 'Thiên Đạo', 'SS2 KEY', '#e85cff', `🔑 ${p.name} đã kích hoạt [Chìa Khóa SS2], nhận ${SS2_KEY_REDEEM_STONES.toLocaleString('en-US')} Linh Thạch & ${SS2_KEY_REDEEM_JADE.toLocaleString('en-US')} Tiên Ngọc!`);
         break;
       }
       case 'allocate_stat': {
@@ -2317,6 +2326,23 @@ export class GameWorldDO extends DurableObject<Env> {
           this.pendingTexts.push({ id: crypto.randomUUID(), x: ent.x, y: ent.y - 34, text: `KỲ NGỘ! +${stones} Đá +${jade} Ngọc`, color: '#f5c451', kind: 'system' });
           this.sendToPlayer(p.id, { type: 'toast', text: `Mở ${ent.name}: +${stones} Đá, +${jade} Tiên Ngọc, +1 ${ITEMS[bonusItem].name}!`, tone: 'gold' });
           this.persistPlayer(p);
+        } else if (ent.kind === 'ss2_key_drop') {
+          this.entities = this.entities.filter((e) => e.id !== ent.id);
+          p.inventory['chia_khoa_ss2'] = (p.inventory['chia_khoa_ss2'] || 0) + 1;
+          const bonusStones = 2_000_000;
+          const bonusJade = 100_000;
+          p.spiritStones += bonusStones;
+          p.immortalJade += bonusJade;
+          this.persistPlayer(p);
+          this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'glitch', kind: 'unknown_vortex', x: ent.x, y: ent.y, radius: 220, color: '#f5c451' });
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: ent.x, y: ent.y - 42, text: '🔑 NHẶT [CHÌA KHÓA SS2]!! ERR_TELEPORT...', color: '#f5c451', kind: 'system' });
+          this.sendToPlayer(p.id, {
+            type: 'key_pickup_glitch',
+            itemName: 'Chìa Khóa SS2',
+            spiritStones: bonusStones,
+            immortalJade: bonusJade,
+          });
+          this.pushChat('system', 'sys', 'Vùng Lỗi', 'SS2 KEY', '#f5c451', `🔑 ${p.name} đã nhặt được [Chìa Khóa SS2] tại Vùng Lỗi trước khi không gian sụp đổ!`);
         } else if (ent.kind === 'dummy' || ent.kind === 'demon_beast') {
           this.damageEntity(p, ent, this.getEffectiveAtk(p), false, now);
         }
@@ -3553,8 +3579,25 @@ export class GameWorldDO extends DurableObject<Env> {
   }
 
   private handleCastSkill(p: OnlinePlayer, skillId: string, targetX?: number, targetY?: number, aimAngle?: number, now = Date.now()) {
+    if (!p.godMode && (p.jammedSkillUntil || 0) > now && p.jammedSkillSlot === skillId) {
+      this.pendingTexts.push({
+        id: crypto.randomUUID(),
+        worldId: p.worldId,
+        x: p.x,
+        y: p.y - 48,
+        text: '⛔ CHIÊU BỊ /ban_skill KHÓA!',
+        color: '#ff2e88',
+        kind: 'system',
+      });
+      this.sendToPlayer(p.id, { type: 'toast', text: '⚠ Kỹ năng này đang bị [Entity: Unknown] khóa bằng /ban_skill!', tone: 'error' });
+      return;
+    }
     const ctx = this.buildCombatContext(p, now);
     executeWeaponSkill(ctx.actor, skillId, ctx.enemies, ctx.entities, ctx.allies, ctx.cb, targetX, targetY, aimAngle, now);
+    if (!p.godMode && (p.cdHackUntil || 0) > now && p.cooldowns[skillId] && p.cooldowns[skillId] > now) {
+      const baseCd = p.cooldowns[skillId] - now;
+      p.cooldowns[skillId] = now + Math.round(baseCd * 1.75) + 2500;
+    }
   }
 
   private findNearestHostile(x: number, y: number, worldId: WorldId, maxRange: number, ownerId?: string): WorldEntityState | null {
@@ -3696,25 +3739,51 @@ export class GameWorldDO extends DurableObject<Env> {
     }
     if (ent.hp === 0) {
       if (ent.kind === 'unknown_boss') {
+        const dropX = ent.x;
+        const dropY = ent.y;
         this.entities = this.entities.filter((e) => e.id !== ent.id);
         this.unknownBrain = null;
+        // Unknown NEVER dies — it executes /disconnect --self, flees into a void rift, and drops a physical SS2 Key!
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'glitch', kind: 'unknown_vortex', x: dropX, y: dropY, radius: 280, color: '#ff2e88' });
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'glitch', kind: 'unknown_halo', x: dropX, y: dropY, radius: 190, color: '#f5c451' });
+        this.pendingTexts.push({
+          id: crypto.randomUUID(),
+          worldId: 'glitch',
+          x: dropX,
+          y: dropY - 72,
+          text: zalgoify('> /disconnect --self // SEE_U_IN_SS2', 2),
+          color: '#ff48b0',
+          kind: 'system',
+        });
+        this.entities.push({
+          id: `ss2_key_drop_${now}`,
+          worldId: 'glitch',
+          kind: 'ss2_key_drop',
+          name: '🔑 Chìa Khóa SS2',
+          zoneId: 'glitch-arena',
+          x: dropX,
+          y: dropY,
+          hp: 1,
+          maxHp: 1,
+          respawnAt: 0,
+          hitFlashUntil: 0,
+        });
         const participants = Array.from(this.unknownDps.keys());
         if (!participants.includes(p.id)) participants.push(p.id);
         for (const aid of participants) {
           const part = this.players.get(aid);
           if (!part) continue;
-          part.inventory['chia_khoa_ss2'] = (part.inventory['chia_khoa_ss2'] || 0) + 1;
-          part.spiritStones += 150_000;
-          part.immortalJade += 3_500;
+          part.spiritStones += UNKNOWN_CLEAR_STONES;
+          part.immortalJade += UNKNOWN_CLEAR_JADE;
           part.beastsKilled += 1;
-          part.inventory['yeu_dan'] = (part.inventory['yeu_dan'] || 0) + 10;
-          part.inventory['ho_kiep_dan'] = (part.inventory['ho_kiep_dan'] || 0) + 5;
-          this.grantExp(part, 120_000, now);
+          part.inventory['yeu_dan'] = (part.inventory['yeu_dan'] || 0) + 18;
+          part.inventory['ho_kiep_dan'] = (part.inventory['ho_kiep_dan'] || 0) + 8;
+          this.grantExp(part, 320_000, now);
           this.persistPlayer(part);
           this.pendingVfx.push({ id: crypto.randomUUID(), worldId: part.worldId, kind: 'dotpha', x: part.x, y: part.y });
           this.sendToPlayer(part.id, {
             type: 'toast',
-            text: '🔑 ĐÃ HẠ GỤC [Entity: Unknown]! Nhận [Chìa Khóa SS2] + 150,000 Đá + 3,500 Ngọc + 120,000 EXP!',
+            text: `👁 [Entity: Unknown] ĐÃ BỎ CHẠY! +${UNKNOWN_CLEAR_STONES.toLocaleString('en-US')} Đá, +${UNKNOWN_CLEAR_JADE.toLocaleString('en-US')} Ngọc — Hãy NHẶT [Chìa Khóa SS2] rơi trên sàn!`,
             tone: 'gold',
           });
         }
@@ -3723,9 +3792,9 @@ export class GameWorldDO extends DurableObject<Env> {
           'system',
           'sys',
           zalgoify('Entity: Unknown', 1),
-          'EASTER EGG',
+          'DISCONNECT',
           '#e85cff',
-          `🏆 ${p.name} cùng đồng đội vừa đánh bại Thực Thể Ẩn [Unknown] tại Vùng Lỗi và đoạt được [Chìa Khóa SS2] huyền thoại!`
+          `👁 ${p.name} vừa bức lui [Entity: Unknown]! Thực thể chạy trốn vào khe nứt và đánh rơi [Chìa Khóa SS2] trên sàn đấu!`
         );
         this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
         return;
@@ -4153,8 +4222,18 @@ export class GameWorldDO extends DurableObject<Env> {
         const dh = Math.hypot(ai.homeX - ent.x, ai.homeY - ent.y);
         if (dh > 12) {
           const step = Math.min(52, dh);
-          ent.x += ((ai.homeX - ent.x) / dh) * step;
-          ent.y += ((ai.homeY - ent.y) / dh) * step;
+          const vx = ((ai.homeX - ent.x) / dh) * step;
+          const vy = ((ai.homeY - ent.y) / dh) * step;
+          ent.x += vx;
+          ent.y += vy;
+          ent.vx = vx * 1.1;
+          ent.vy = vy * 1.1;
+          ent.facing = vx < 0 ? 'left' : 'right';
+          ent.anim = 'move';
+        } else {
+          ent.vx = 0;
+          ent.vy = 0;
+          ent.anim = 'idle';
         }
         if (ent.hp < ent.maxHp && dh < 30) {
           ent.hp = Math.min(ent.maxHp, ent.hp + Math.max(10, Math.round(ent.maxHp * 0.08)));
@@ -4167,6 +4246,7 @@ export class GameWorldDO extends DurableObject<Env> {
       const dx = tgt.x - ent.x;
       const dy = tgt.y - ent.y;
       const dist = Math.hypot(dx, dy) || 1;
+      ent.facing = dx < 0 ? 'left' : 'right';
 
       // 3. Chase movement (staying inside arena / walkable island & leash)
       if (dist > 88) {
@@ -4174,12 +4254,28 @@ export class GameWorldDO extends DurableObject<Env> {
         const nx = ent.x + (dx / dist) * step;
         const ny = ent.y + (dy / dist) * step;
         if (isTrialBoss) {
-          ent.x = Math.max(1110, Math.min(2710, nx));
-          ent.y = Math.max(645, Math.min(1415, ny));
+          const cx = Math.max(1110, Math.min(2710, nx));
+          const cy = Math.max(645, Math.min(1415, ny));
+          ent.vx = (cx - ent.x) * 1.1;
+          ent.vy = (cy - ent.y) * 1.1;
+          ent.x = cx;
+          ent.y = cy;
+          ent.anim = 'move';
         } else if (Math.hypot(nx - ai.homeX, ny - ai.homeY) <= 360 && isPointWalkable(nx, ny, ent.worldId)) {
+          ent.vx = (nx - ent.x) * 1.1;
+          ent.vy = (ny - ent.y) * 1.1;
           ent.x = nx;
           ent.y = ny;
+          ent.anim = 'move';
+        } else {
+          ent.vx = 0;
+          ent.vy = 0;
+          ent.anim = 'idle';
         }
+      } else {
+        ent.vx = 0;
+        ent.vy = 0;
+        ent.anim = 'attack';
       }
 
       // 4. Cast dodgeable red warning telegraph periodically
@@ -4299,6 +4395,10 @@ export class GameWorldDO extends DurableObject<Env> {
         now,
         dtSec
       );
+      unknownEnt.vx = this.unknownBrain.vx;
+      unknownEnt.vy = this.unknownBrain.vy;
+      unknownEnt.facing = this.unknownBrain.facing;
+      unknownEnt.anim = this.unknownBrain.anim;
       unknownEnt.unknownAnim = this.unknownBrain.anim;
       unknownEnt.unknownFacing = this.unknownBrain.facing;
       unknownEnt.unknownPhase = this.unknownBrain.phase;
@@ -4307,16 +4407,19 @@ export class GameWorldDO extends DurableObject<Env> {
             targetId: this.unknownBrain.kickCast.targetId,
             targetName: this.unknownBrain.kickCast.targetName,
             commandText: this.unknownBrain.kickCast.commandText,
+            cmdKind: this.unknownBrain.kickCast.cmdKind,
             startedAt: this.unknownBrain.kickCast.startedAt,
             executeAt: this.unknownBrain.kickCast.executeAt,
           }
         : null;
       this.applyUnknownActions(uActions, now);
-    } else if (unknownEnt && glitchPlayers.length === 0) {
-      // Reset Unknown when nobody is in mapglitch
-      this.entities = this.entities.filter((e) => e.id !== unknownEnt.id);
-      this.unknownBrain = null;
-      this.unknownDps.clear();
+    } else if (glitchPlayers.length === 0) {
+      // Reset Unknown & any unclaimed key drop when nobody is in mapglitch
+      if (unknownEnt || this.entities.some((e) => e.worldId === 'glitch' && e.kind === 'ss2_key_drop')) {
+        this.entities = this.entities.filter((e) => e.worldId !== 'glitch');
+        this.unknownBrain = null;
+        this.unknownDps.clear();
+      }
     }
 
     this.flushWorldTick();
@@ -4389,6 +4492,10 @@ export class GameWorldDO extends DurableObject<Env> {
     p.vy = 0;
     p.facing = 'down';
     p.flying = false;
+    p.uiCorruptUntil = 0;
+    p.cdHackUntil = 0;
+    p.jammedSkillUntil = 0;
+    p.jammedSkillSlot = null;
     p.moveSeq += 1;
     if (reason === 'defeat') {
       p.hp = Math.max(120, Math.round(p.maxHp * 0.45));
@@ -4460,6 +4567,40 @@ export class GameWorldDO extends DurableObject<Env> {
         });
         if (tgt.hp <= 0) {
           this.leaveGlitchWorld(tgt, now, 'defeat');
+        }
+      } else if (act.type === 'admin_hack_player' && act.targetId && act.hackKind) {
+        const tgt = this.players.get(act.targetId);
+        if (!tgt || tgt.worldId !== 'glitch') continue;
+        const dur = act.hackDurationMs || 6500;
+        const cmdTxt = act.commandText || `/${act.hackKind}`;
+        if (act.hackKind === 'corrupt_ui') {
+          tgt.uiCorruptUntil = Math.max(tgt.uiCorruptUntil || 0, now + dur);
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [UI TAN CHẢY!]`, color: '#ff2e88', kind: 'crit' });
+        } else if (act.hackKind === 'cd_lock') {
+          tgt.cdHackUntil = Math.max(tgt.cdHackUntil || 0, now + dur);
+          for (const slot of ['s1', 's2', 's3', 's4']) {
+            tgt.cooldowns[slot] = Math.max(tgt.cooldowns[slot] || now, now) + 4500;
+          }
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [HỒI CHIÊU +4.5s!]`, color: '#c084fc', kind: 'crit' });
+        } else if (act.hackKind === 'ban_skill' && act.hackSlot) {
+          tgt.jammedSkillSlot = act.hackSlot;
+          tgt.jammedSkillUntil = now + dur;
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [KHÓA CHIÊU!]`, color: '#ff3888', kind: 'crit' });
+        } else if (act.hackKind === 'tp_swap') {
+          const dest = clampToGlitchArena(3840 - tgt.x + (Math.random() - 0.5) * 160, 2100 - tgt.y + (Math.random() - 0.5) * 140);
+          tgt.x = dest.x;
+          tgt.y = dest.y;
+          tgt.vx = 0;
+          tgt.vy = 0;
+          tgt.moveSeq += 1;
+          this.sendToPlayer(tgt.id, { type: 'force_sync', worldId: 'glitch', x: tgt.x, y: tgt.y });
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [DỊCH CHUYỂN LỖI!]`, color: '#e879f9', kind: 'crit' });
+        } else if (act.hackKind === 'slow') {
+          if (!tgt.godMode) tgt.stunnedUntil = Math.max(tgt.stunnedUntil || 0, now + 1150);
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [TRỌNG LỰC LỖI!]`, color: '#ff52a8', kind: 'crit' });
+        } else if (act.hackKind === 'drain_mp') {
+          if (!tgt.godMode) tgt.mp = Math.max(0, Math.round(tgt.mp - tgt.maxMp * 0.4));
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [-40% LINH LỰC!]`, color: '#38bdf8', kind: 'crit' });
         }
       } else if (act.type === 'kick_player' && act.targetId) {
         const tgt = this.players.get(act.targetId);

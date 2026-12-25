@@ -1,9 +1,13 @@
 /**
  * Dedicated Independent AI & Glitch Engine for Easter Egg Boss: [Entity: Unknown]
- * - Human-like tactical movement: strafing, predictive leading, flanking, kiting, punish-rushing, reactive dodging
- * - Unpredictable chaotic damage rolls (0.42x - 2.25x + glitch statuses)
- * - Co-op scaling + `/kick @username` terminal command attack when 2+ players fight together
- * - Real-time Zalgo text corruption & NPC terrified lore dialogues
+ * - Strongest, smartest independent bot engine in the game
+ * - Smooth continuous human-like velocity steering: flanking arcs, strafing, kiting,
+ *   reactive juking, punish-rushing heals, and predictive intercepting (NO choppy teleporting)
+ * - Admin-level console command suite (NEVER /kill!):
+ *   /kick, /cd_lock, /corrupt_ui, /ban_skill, /tp_swap, /slow, /drain_mp
+ * - Unpredictable variable chaos damage + corrupted Zalgo nonsense speech
+ * - Unknown NEVER dies: when defeated it runs `/disconnect --self`, flees into a void rift,
+ *   and drops a physical `Chìa Khóa SS2` pickup on the arena floor!
  */
 
 export type UnknownMode =
@@ -12,19 +16,29 @@ export type UnknownMode =
   | 'flank'
   | 'kite'
   | 'rush'
-  | 'blink_feint'
-  | 'casting_kick'
+  | 'casting_cmd'
   | 'unstable_burst';
+
+export type UnknownAdminCmdKind =
+  | 'kick'
+  | 'cd_lock'
+  | 'corrupt_ui'
+  | 'ban_skill'
+  | 'tp_swap'
+  | 'slow'
+  | 'drain_mp';
 
 export interface UnknownKickCast {
   targetId: string;
   targetName: string;
   targetUsername: string;
+  cmdKind: UnknownAdminCmdKind;
   commandText: string;
   startedAt: number;
   executeAt: number;
   staggerDamage: number;
   staggerThreshold: number;
+  extraSlot?: 's1' | 's2' | 's3' | 's4';
 }
 
 export interface UnknownBrainState {
@@ -37,13 +51,17 @@ export interface UnknownBrainState {
   lastBeamAt: number;
   lastPillarAt: number;
   lastVortexAt: number;
-  lastBlinkAt: number;
+  lastSidestepAt: number;
+  lastAdminCmdAt: number;
   lastKickAt: number;
+  lastNonsenseAt: number;
   phase: 1 | 2 | 3;
   targetId: string | null;
   lastTargetHpRatio: number;
+  vx: number;
+  vy: number;
   facing: 'left' | 'right';
-  anim: 'idle' | 'move' | 'attack' | 'unstable';
+  anim: 'idle' | 'move' | 'attack' | 'unstable' | 'flee';
   animUntil: number;
   kickCast: UnknownKickCast | null;
   telegraphs: Array<{
@@ -55,7 +73,7 @@ export interface UnknownBrainState {
     hitAt: number;
     color: string;
   }>;
-  damageTakenSinceBlink: number;
+  damageTakenSinceJuke: number;
 }
 
 export interface UnknownTargetPlayer {
@@ -80,6 +98,7 @@ export interface UnknownTickAction {
     | 'damage_player'
     | 'dodge_reward'
     | 'kick_player'
+    | 'admin_hack_player'
     | 'chat_glitch';
   x?: number;
   y?: number;
@@ -94,6 +113,10 @@ export interface UnknownTickAction {
   label?: string;
   stunMs?: number;
   slowMs?: number;
+  hackKind?: UnknownAdminCmdKind;
+  hackDurationMs?: number;
+  hackSlot?: 's1' | 's2' | 's3' | 's4';
+  commandText?: string;
 }
 
 export const GLITCH_ARENA_CENTER = { x: 1920, y: 1050 };
@@ -101,13 +124,16 @@ export const GLITCH_SPAWN = { x: 1920, y: 1595 };
 export const GLITCH_BOSS_SPAWN = { x: 1920, y: 920 };
 export const GLITCH_EXIT_PORTAL = { x: 1920, y: 1860, radius: 105 };
 
-export const UNKNOWN_BASE_HP = 1_450_000;
+export const UNKNOWN_BASE_HP = 2_400_000;
+export const UNKNOWN_CLEAR_STONES = 5_000_000;
+export const UNKNOWN_CLEAR_JADE = 50_000;
+export const SS2_KEY_REDEEM_STONES = 25_000_000;
+export const SS2_KEY_REDEEM_JADE = 2_500_000;
 
 export function getUnknownMaxHpForPlayers(playerCount: number, highestPlayerPower: number): number {
   const n = Math.max(1, playerCount);
-  // Scales dynamically so it's brutally challenging yet genuinely beatable with skill, healing potions, & persistence
-  const baseByPower = Math.max(UNKNOWN_BASE_HP, Math.round(highestPlayerPower * 9.5));
-  const coopMult = n === 1 ? 1 : 1 + (n - 1) * 0.88;
+  const baseByPower = Math.max(UNKNOWN_BASE_HP, Math.round(highestPlayerPower * 13.5));
+  const coopMult = n === 1 ? 1 : 1 + (n - 1) * 0.95;
   return Math.round(baseByPower * coopMult);
 }
 
@@ -118,27 +144,51 @@ export function createUnknownBrain(now: number): UnknownBrainState {
     strafeDir: Math.random() > 0.5 ? 1 : -1,
     nextStrafeFlipAt: now + 1800,
     lastDecisionAt: now,
-    lastBasicAt: now + 900,
-    lastBeamAt: now + 2400,
-    lastPillarAt: now + 3800,
-    lastVortexAt: now + 7200,
-    lastBlinkAt: now + 4500,
-    lastKickAt: now + 11000,
+    lastBasicAt: now + 800,
+    lastBeamAt: now + 2000,
+    lastPillarAt: now + 3200,
+    lastVortexAt: now + 6200,
+    lastSidestepAt: now + 3500,
+    lastAdminCmdAt: now + 5200,
+    lastKickAt: now + 10000,
+    lastNonsenseAt: now + 2500,
     phase: 1,
     targetId: null,
     lastTargetHpRatio: 1,
+    vx: 0,
+    vy: 0,
     facing: 'left',
     anim: 'idle',
     animUntil: 0,
     kickCast: null,
     telegraphs: [],
-    damageTakenSinceBlink: 0,
+    damageTakenSinceJuke: 0,
   };
+}
+
+export const UNKNOWN_NONSENSE_LINES: string[] = [
+  'k9x_0xFF ?? ▓▒░',
+  'a_a_a_NaN_NaN_///',
+  '010011?? != NULL',
+  'xX_m3lt_u1_0x00',
+  '???! ∆∅§ r34d_err',
+  'wanna play smth?',
+  'h3h3_0xDEAD_771',
+  '###___//void//___',
+  'sk1ll.cd *= 999',
+  'n0_esc4pe_???_¥',
+  '0x7F 0x7F 0x7F...',
+  'y0u_c4nt_k1ll_m3',
+];
+
+export function randomUnknownNonsense(intensity: 1 | 2 | 3 = 2): string {
+  const raw = UNKNOWN_NONSENSE_LINES[Math.floor(Math.random() * UNKNOWN_NONSENSE_LINES.length)];
+  return zalgoify(raw, intensity);
 }
 
 /**
  * Unpredictable variable damage roll — never fixed!
- * Mixes glancing null-hits, standard chaos strikes, and terrifying lethal error spikes.
+ * Strongest boss in the game: dangerous fluctuating spikes, yet always survivable with potions + dodging.
  */
 export function rollUnknownDamage(
   targetMaxHp: number,
@@ -148,47 +198,42 @@ export function rollUnknownDamage(
 ): { damage: number; tag: string; isGlitchCrit: boolean } {
   const basePct =
     attackKind === 'slash'
-      ? 0.13
+      ? 0.16
       : attackKind === 'beam'
-        ? 0.19
+        ? 0.22
         : attackKind === 'pillar'
-          ? 0.25
-          : 0.29;
-  const phaseMult = phase === 1 ? 1 : phase === 2 ? 1.16 : 1.32;
-  const coopMult = coopPlayers >= 2 ? 1.12 : 1;
+          ? 0.28
+          : 0.33;
+  const phaseMult = phase === 1 ? 1.05 : phase === 2 ? 1.22 : 1.4;
+  const coopMult = coopPlayers >= 2 ? 1.15 : 1;
 
   const r = Math.random();
   let chaosMult: number;
   let tag = 'ERR';
   let isGlitchCrit = false;
-  if (r < 0.12) {
-    // Glancing NULL glitch
-    chaosMult = 0.22 + Math.random() * 0.25;
+  if (r < 0.1) {
+    chaosMult = 0.25 + Math.random() * 0.28;
     tag = 'NULL';
-  } else if (r < 0.72) {
-    // Wild fluctuating hit
-    chaosMult = 0.62 + Math.random() * 0.85;
-    tag = r < 0.42 ? 'GLITCH' : '0x7F';
-  } else if (r < 0.92) {
-    // Heavy corruption spike
-    chaosMult = 1.45 + Math.random() * 0.42;
+  } else if (r < 0.65) {
+    chaosMult = 0.72 + Math.random() * 0.85;
+    tag = r < 0.36 ? 'GLITCH' : '0x7F';
+  } else if (r < 0.88) {
+    chaosMult = 1.52 + Math.random() * 0.45;
     tag = 'CORRUPT!';
     isGlitchCrit = true;
   } else {
-    // Rare terrifying NaN spike (survivable from high HP or with shield/potion!)
-    chaosMult = 1.95 + Math.random() * 0.35;
+    chaosMult = 2.0 + Math.random() * 0.45;
     tag = 'FATAL_NaN!';
     isGlitchCrit = true;
   }
 
   const raw = Math.round(targetMaxHp * basePct * phaseMult * coopMult * chaosMult);
-  // Cap single hit at 54% maxHp so players who time healing potions & dodge can never get unfairly 1-shot from full HP
-  const capped = Math.max(45, Math.min(Math.round(targetMaxHp * 0.54), raw));
+  // Cap single hit at 58% maxHp so players who dodge & heal can persist through the fight
+  const capped = Math.max(65, Math.min(Math.round(targetMaxHp * 0.58), raw));
   return { damage: capped, tag, isGlitchCrit };
 }
 
-function clampToGlitchArena(x: number, y: number): { x: number; y: number } {
-  // Elliptical bounds around the floating Yin-Yang platform (1920, 1050)
+export function clampToGlitchArena(x: number, y: number): { x: number; y: number } {
   const cx = 1920;
   const cy = 1050;
   const rx = 860;
@@ -204,46 +249,48 @@ function clampToGlitchArena(x: number, y: number): { x: number; y: number } {
 }
 
 /**
- * Notify Unknown brain when it takes damage (triggers reactive human-like dodge/blink & `/kick` stagger interrupt!)
+ * Notify Unknown brain when it takes damage:
+ * - Escalates phases smoothly
+ * - Allows players to stagger-interrupt active admin console commands
+ * - Triggers smooth human-like reactive evasive dash/sidestep (NO abrupt choppy teleporting!)
  */
 export function onUnknownDamaged(
   brain: UnknownBrainState,
-  boss: { x: number; y: number; hp: number; maxHp: number },
+  boss: { x: number; y: number; vx?: number; vy?: number; hp: number; maxHp: number },
   attacker: { id: string; x: number; y: number },
   damage: number,
   now: number
 ): { actions: UnknownTickAction[]; interruptedKick: boolean } {
   const actions: UnknownTickAction[] = [];
   let interruptedKick = false;
-  brain.damageTakenSinceBlink += damage;
+  brain.damageTakenSinceJuke += damage;
 
-  // Phase update based on hidden HP ratio
   const ratio = boss.hp / Math.max(1, boss.maxHp);
-  const newPhase: 1 | 2 | 3 = ratio <= 0.32 ? 3 : ratio <= 0.68 ? 2 : 1;
+  const newPhase: 1 | 2 | 3 = ratio <= 0.34 ? 3 : ratio <= 0.7 ? 2 : 1;
   if (newPhase !== brain.phase) {
     brain.phase = newPhase;
     brain.mode = 'unstable_burst';
-    brain.modeUntil = now + 2600;
+    brain.modeUntil = now + 2400;
     brain.anim = 'unstable';
-    brain.animUntil = now + 1800;
+    brain.animUntil = now + 1500;
     actions.push({
       type: 'vfx',
       vfxKind: 'unknown_vortex',
       x: boss.x,
       y: boss.y,
-      radius: 260,
-      color: '#c87cff',
+      radius: 280,
+      color: '#ff2e88',
     });
     actions.push({
       type: 'chat_glitch',
       label:
         newPhase === 2
-          ? zalgoify('n0t b4d... l3t m3 try h4rd3r.', 2)
-          : zalgoify('STOP HITTING ME. SYSTEM OVERRIDE.', 3),
+          ? zalgoify('0x02::OVERRIDE // c0rrupt_all()', 2)
+          : zalgoify('SYS.MELT!! ▓▓▓ k9x_FATAL_NaN', 3),
     });
   }
 
-  // Interrupt active `/kick` cast if players burst hard enough!
+  // Interrupt active admin command if players deal enough burst damage!
   if (brain.kickCast) {
     brain.kickCast.staggerDamage += damage;
     if (brain.kickCast.staggerDamage >= brain.kickCast.staggerThreshold) {
@@ -252,7 +299,7 @@ export function onUnknownDamaged(
         type: 'text',
         x: boss.x,
         y: boss.y - 84,
-        label: '⚡ NGẮT LỆNH /kick THÀNH CÔNG!',
+        label: `⚡ NGẮT LỆNH ${brain.kickCast.commandText.split(' ')[0]} THÀNH CÔNG!`,
         color: '#72ffe0',
       });
       actions.push({
@@ -260,51 +307,48 @@ export function onUnknownDamaged(
         vfxKind: 'unknown_slash',
         x: boss.x,
         y: boss.y,
-        radius: 120,
+        radius: 130,
         color: '#67e8f9',
       });
       brain.kickCast = null;
       brain.mode = 'kite';
-      brain.modeUntil = now + 1500;
+      brain.modeUntil = now + 1400;
     }
   }
 
-  // Human-like reactive juke/blink when taking sustained burst!
-  const blinkThreshold = Math.max(1800, boss.maxHp * 0.045);
-  if (!brain.kickCast && brain.damageTakenSinceBlink >= blinkThreshold && now - brain.lastBlinkAt >= (brain.phase === 3 ? 3400 : 4800)) {
-    brain.damageTakenSinceBlink = 0;
-    brain.lastBlinkAt = now;
-    // Blink to flanking angle behind/beside attacker (like a skilled PvP player!)
-    const ang = Math.atan2(boss.y - attacker.y, boss.x - attacker.x) + (Math.random() > 0.5 ? 2.1 : -2.1);
-    const dist = 210 + Math.random() * 110;
-    const dest = clampToGlitchArena(attacker.x + Math.cos(ang) * dist, attacker.y + Math.sin(ang) * dist);
+  // Smooth human-like reactive sidestep & flank-sprint when taking sustained burst!
+  const jukeThreshold = Math.max(2400, boss.maxHp * 0.042);
+  if (
+    !brain.kickCast &&
+    brain.damageTakenSinceJuke >= jukeThreshold &&
+    now - brain.lastSidestepAt >= (brain.phase === 3 ? 2800 : 4000)
+  ) {
+    brain.damageTakenSinceJuke = 0;
+    brain.lastSidestepAt = now;
+    brain.strafeDir = brain.strafeDir === 1 ? -1 : 1;
+    brain.mode = Math.random() < 0.55 ? 'flank' : 'kite';
+    brain.modeUntil = now + 1500;
+    // Inject smooth lateral velocity burst (human juke, not jarring snap!)
+    const ang = Math.atan2(boss.y - attacker.y, boss.x - attacker.x) + brain.strafeDir * 1.45;
+    brain.vx = Math.cos(ang) * 390;
+    brain.vy = Math.sin(ang) * 390;
+    boss.vx = brain.vx;
+    boss.vy = brain.vy;
+    brain.anim = 'move';
     actions.push({
       type: 'vfx',
       vfxKind: 'unknown_halo',
       x: boss.x,
       y: boss.y,
       radius: 95,
-      color: '#b876ff',
-    });
-    boss.x = dest.x;
-    boss.y = dest.y;
-    brain.anim = 'unstable';
-    brain.animUntil = now + 520;
-    brain.strafeDir = brain.strafeDir === 1 ? -1 : 1;
-    actions.push({
-      type: 'vfx',
-      vfxKind: 'unknown_halo',
-      x: boss.x,
-      y: boss.y,
-      radius: 105,
-      color: '#ff48b0',
+      color: '#c87cff',
     });
     actions.push({
       type: 'text',
       x: boss.x,
       y: boss.y - 62,
-      label: zalgoify('MISS_0x00', 1),
-      color: '#d896ff',
+      label: zalgoify('0x_EVADE', 1),
+      color: '#e879f9',
     });
   }
 
@@ -313,11 +357,11 @@ export function onUnknownDamaged(
 
 /**
  * Independent Step Function for Entity: Unknown.
- * Runs at ~600-900ms cadence inside the DO tick; outputs movement, telegraphs, attacks, & `/kick` execution.
+ * Smooth human-like steering + Admin-level Console Hacks + Chaotic Combat Skills.
  */
 export function stepUnknownEngine(
   brain: UnknownBrainState,
-  boss: { x: number; y: number; hp: number; maxHp: number },
+  boss: { x: number; y: number; vx?: number; vy?: number; hp: number; maxHp: number },
   players: UnknownTargetPlayer[],
   now: number,
   dtSec: number
@@ -327,17 +371,43 @@ export function stepUnknownEngine(
   if (alive.length === 0) {
     brain.kickCast = null;
     brain.telegraphs = [];
-    brain.anim = 'idle';
-    // Drift back toward center altar
     const dx = GLITCH_BOSS_SPAWN.x - boss.x;
     const dy = GLITCH_BOSS_SPAWN.y - boss.y;
     const d = Math.hypot(dx, dy);
-    if (d > 20) {
-      const step = Math.min(d, 140 * dtSec);
-      boss.x += (dx / d) * step;
-      boss.y += (dy / d) * step;
+    if (d > 24) {
+      const spd = 150;
+      brain.vx = (dx / d) * spd;
+      brain.vy = (dy / d) * spd;
+      boss.x += brain.vx * Math.min(0.9, dtSec);
+      boss.y += brain.vy * Math.min(0.9, dtSec);
+      boss.vx = brain.vx;
+      boss.vy = brain.vy;
+      brain.facing = brain.vx < 0 ? 'left' : 'right';
+      brain.anim = 'move';
+    } else {
+      brain.vx = 0;
+      brain.vy = 0;
+      boss.vx = 0;
+      boss.vy = 0;
+      brain.anim = 'idle';
     }
     return actions;
+  }
+
+  // 0. Periodic eerie nonsense speech (makes Unknown feel alive & corrupted!)
+  if (now - brain.lastNonsenseAt >= (brain.phase === 3 ? 5200 : 8200)) {
+    brain.lastNonsenseAt = now;
+    const line = randomUnknownNonsense(brain.phase === 3 ? 3 : 2);
+    actions.push({
+      type: 'text',
+      x: boss.x,
+      y: boss.y - 88,
+      label: line,
+      color: '#f0abfc',
+    });
+    if (Math.random() < 0.45) {
+      actions.push({ type: 'chat_glitch', label: line });
+    }
   }
 
   // 1. Resolve detonating telegraphs
@@ -357,7 +427,7 @@ export function stepUnknownEngine(
     });
     for (const p of alive) {
       const d = Math.hypot(p.x - tg.x, p.y - tg.y);
-      if (d <= tg.radius + 16) {
+      if (d <= tg.radius + 18) {
         if (!p.godMode) {
           const rolled = rollUnknownDamage(p.maxHp, tg.kind, brain.phase, alive.length);
           actions.push({
@@ -365,11 +435,11 @@ export function stepUnknownEngine(
             targetId: p.id,
             damage: rolled.damage,
             label: `-${rolled.damage} [${rolled.tag}]`,
-            stunMs: tg.kind === 'pillar' && rolled.isGlitchCrit ? 750 : 0,
-            slowMs: tg.kind === 'vortex' ? 1800 : 0,
+            stunMs: tg.kind === 'pillar' && rolled.isGlitchCrit ? 850 : 0,
+            slowMs: tg.kind === 'vortex' ? 2000 : 0,
           });
         }
-      } else if (d <= tg.radius + 230) {
+      } else if (d <= tg.radius + 235) {
         actions.push({
           type: 'dodge_reward',
           targetId: p.id,
@@ -379,17 +449,16 @@ export function stepUnknownEngine(
   }
   brain.telegraphs = remainingTg;
 
-  // 2. Smart Target Selection (like a real player: pressure low-HP target, swap targets in co-op!)
+  // 2. Smart Target Selection (reads HP, spacing, & co-op positioning like a human PvPer)
   let target = alive.find((p) => p.id === brain.targetId);
-  if (!target || now - brain.lastDecisionAt >= 3600) {
+  if (!target || now - brain.lastDecisionAt >= 3200) {
     brain.lastDecisionAt = now;
-    // Score each player: prefer low HP ratio + moderate distance
     let best = alive[0];
     let bestScore = -Infinity;
     for (const cand of alive) {
       const dist = Math.hypot(cand.x - boss.x, cand.y - boss.y);
       const hpRatio = cand.hp / Math.max(1, cand.maxHp);
-      const sc = (1.3 - hpRatio) * 450 - dist * 0.45 + Math.random() * 140;
+      const sc = (1.35 - hpRatio) * 480 - dist * 0.4 + Math.random() * 130;
       if (sc > bestScore) {
         bestScore = sc;
         best = cand;
@@ -399,85 +468,158 @@ export function stepUnknownEngine(
     brain.targetId = target.id;
   }
 
-  // Detect if player just healed -> punish-rush immediately!
+  // Punish-rush if target just drank a potion!
   const curHpRatio = target.hp / Math.max(1, target.maxHp);
-  if (curHpRatio - brain.lastTargetHpRatio >= 0.22 && !brain.kickCast) {
+  if (curHpRatio - brain.lastTargetHpRatio >= 0.2 && !brain.kickCast) {
     brain.mode = 'rush';
     brain.modeUntil = now + 2200;
   }
   brain.lastTargetHpRatio = curHpRatio;
 
-  // 3. Handle Active `/kick @username` Command Execution (Co-op 2+ Players)
+  // 3. Handle Active Admin Console Command Execution (NO /kill — all other admin powers!)
   if (brain.kickCast) {
     const kc = brain.kickCast;
-    const kickTarget = alive.find((p) => p.id === kc.targetId);
-    if (!kickTarget || alive.length < 2) {
+    const cmdTarget = alive.find((p) => p.id === kc.targetId) || target;
+    if (!cmdTarget || (kc.cmdKind === 'kick' && alive.length < 2)) {
       brain.kickCast = null;
     } else if (now >= kc.executeAt) {
       brain.kickCast = null;
-      brain.lastKickAt = now;
-      brain.mode = 'strafe';
-      brain.modeUntil = now + 2000;
-      actions.push({
-        type: 'vfx',
-        vfxKind: 'unknown_vortex',
-        x: kickTarget.x,
-        y: kickTarget.y,
-        radius: 170,
-        color: '#ff2e88',
-      });
-      actions.push({
-        type: 'kick_player',
-        targetId: kickTarget.id,
-        label: `> ${kc.commandText} — Bị [Unknown] đá văng khỏi Map Glitch!`,
-      });
+      brain.lastAdminCmdAt = now;
+      if (kc.cmdKind === 'kick') brain.lastKickAt = now;
+      brain.mode = 'flank';
+      brain.modeUntil = now + 1800;
+
+      if (kc.cmdKind === 'kick') {
+        actions.push({
+          type: 'vfx',
+          vfxKind: 'unknown_vortex',
+          x: cmdTarget.x,
+          y: cmdTarget.y,
+          radius: 175,
+          color: '#ff2e88',
+        });
+        actions.push({
+          type: 'kick_player',
+          targetId: cmdTarget.id,
+          commandText: kc.commandText,
+          label: `> ${kc.commandText} — Bị [Unknown] đá văng khỏi Map Glitch!`,
+        });
+      } else {
+        actions.push({
+          type: 'vfx',
+          vfxKind: 'unknown_halo',
+          x: cmdTarget.x,
+          y: cmdTarget.y,
+          radius: 165,
+          color: kc.cmdKind === 'corrupt_ui' ? '#ff2e88' : '#c084fc',
+        });
+        actions.push({
+          type: 'admin_hack_player',
+          targetId: cmdTarget.id,
+          hackKind: kc.cmdKind,
+          hackDurationMs:
+            kc.cmdKind === 'corrupt_ui'
+              ? 7500
+              : kc.cmdKind === 'cd_lock'
+                ? 8000
+                : kc.cmdKind === 'ban_skill'
+                  ? 6500
+                  : 2600,
+          hackSlot: kc.extraSlot,
+          commandText: kc.commandText,
+          label: `> ${kc.commandText}`,
+        });
+      }
       return actions;
     } else {
-      // Hover ominously while typing `/kick`
+      // Smooth slow orbital drift even while typing commands (looks alive & intimidating!)
+      const dx = cmdTarget.x - boss.x;
+      const dy = cmdTarget.y - boss.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const driftSpd = 65;
+      brain.vx = (-dy / d) * driftSpd * brain.strafeDir;
+      brain.vy = (dx / d) * driftSpd * brain.strafeDir;
+      const nextPos = clampToGlitchArena(
+        boss.x + brain.vx * Math.min(0.9, dtSec),
+        boss.y + brain.vy * Math.min(0.9, dtSec)
+      );
+      boss.x = nextPos.x;
+      boss.y = nextPos.y;
+      boss.vx = brain.vx;
+      boss.vy = brain.vy;
+      brain.facing = dx < 0 ? 'left' : 'right';
       brain.anim = 'unstable';
       return actions;
     }
   }
 
-  // Trigger `/kick` skill periodically when 2+ players are fighting together!
-  const kickCd = brain.phase === 3 ? 13500 : 17500;
-  if (alive.length >= 2 && now - brain.lastKickAt >= kickCd) {
-    // Pick a player (slightly preferring non-godmode or highest HP co-op teammate)
-    const kickable = alive.filter((p) => !p.godMode);
-    const victim = kickable.length ? kickable[Math.floor(Math.random() * kickable.length)] : alive[Math.floor(Math.random() * alive.length)];
+  // Trigger Admin Console Commands periodically (including `/kick` in co-op, UI melt, CD hack, skill ban, TP swap, slow, MP drain — NEVER /kill!)
+  const adminCmdCd = brain.phase === 1 ? 10500 : brain.phase === 2 ? 8400 : 6800;
+  if (now - brain.lastAdminCmdAt >= adminCmdCd) {
+    const kickCd = brain.phase === 3 ? 14000 : 18500;
+    const canKick = alive.length >= 2 && now - brain.lastKickAt >= kickCd;
+    const nonGod = alive.filter((p) => !p.godMode);
+    const victim = nonGod.length
+      ? nonGod[Math.floor(Math.random() * nonGod.length)]
+      : alive[Math.floor(Math.random() * alive.length)];
     const handle = victim.username || victim.name.replace(/\s+/g, '_').toLowerCase();
+
+    let cmdKind: UnknownAdminCmdKind;
+    let commandText: string;
+    let extraSlot: 's1' | 's2' | 's3' | 's4' | undefined;
+    let castMs = 2200;
+
+    if (canKick && Math.random() < 0.42) {
+      cmdKind = 'kick';
+      commandText = `/kick @${handle}`;
+      castMs = 2800;
+    } else {
+      const pool: UnknownAdminCmdKind[] = ['corrupt_ui', 'cd_lock', 'ban_skill', 'tp_swap', 'slow', 'drain_mp'];
+      cmdKind = pool[Math.floor(Math.random() * pool.length)];
+      if (cmdKind === 'corrupt_ui') {
+        commandText = `/corrupt_ui @${handle} --melt`;
+      } else if (cmdKind === 'cd_lock') {
+        commandText = `/cd_lock @${handle} +5s`;
+      } else if (cmdKind === 'ban_skill') {
+        const slots: Array<'s1' | 's2' | 's3' | 's4'> = ['s1', 's2', 's3', 's4'];
+        extraSlot = slots[Math.floor(Math.random() * slots.length)];
+        commandText = `/ban_skill @${handle} ${extraSlot}`;
+      } else if (cmdKind === 'tp_swap') {
+        commandText = `/tp_warp @${handle} ~ERR`;
+      } else if (cmdKind === 'slow') {
+        commandText = `/gravity @${handle} 0.45`;
+      } else {
+        commandText = `/drain_mp @${handle} 40%`;
+      }
+    }
+
     brain.kickCast = {
       targetId: victim.id,
       targetName: victim.name,
       targetUsername: handle,
-      commandText: `/kick @${handle}`,
+      cmdKind,
+      commandText,
       startedAt: now,
-      executeAt: now + 2800,
+      executeAt: now + castMs,
       staggerDamage: 0,
-      staggerThreshold: Math.max(4500, Math.round(boss.maxHp * 0.055)),
+      staggerThreshold: Math.max(5500, Math.round(boss.maxHp * 0.05)),
+      extraSlot,
     };
-    brain.mode = 'casting_kick';
+    brain.mode = 'casting_cmd';
     brain.anim = 'unstable';
-    brain.animUntil = now + 2800;
+    brain.animUntil = now + castMs;
     actions.push({
       type: 'vfx',
       vfxKind: 'unknown_halo',
       x: boss.x,
       y: boss.y,
-      radius: 150,
+      radius: 155,
       color: '#ff2e88',
-    });
-    actions.push({
-      type: 'text',
-      x: boss.x,
-      y: boss.y - 84,
-      label: `⚠ ĐANG GÕ LỆNH /kick — DỒN SÁT THƯƠNG ĐỂ NGẮT!`,
-      color: '#ff48a8',
     });
     return actions;
   }
 
-  // 4. Tactical Mode Switching (Human-like rhythm: strafe -> flank -> rush -> kite)
+  // 4. Human-Like Continuous Tactical Steering (smooth inertia blending, curved orbits, reading player motion!)
   const dx = target.x - boss.x;
   const dy = target.y - boss.y;
   const dist = Math.hypot(dx, dy) || 1;
@@ -485,25 +627,24 @@ export function stepUnknownEngine(
 
   if (now >= brain.nextStrafeFlipAt) {
     brain.strafeDir = brain.strafeDir === 1 ? -1 : 1;
-    brain.nextStrafeFlipAt = now + 1300 + Math.random() * 1700;
+    brain.nextStrafeFlipAt = now + 1500 + Math.random() * 1900;
   }
   if (now >= brain.modeUntil) {
     const roll = Math.random();
-    if (dist > 420) {
-      brain.mode = roll < 0.55 ? 'rush' : 'flank';
+    if (dist > 430) {
+      brain.mode = roll < 0.6 ? 'rush' : 'flank';
     } else if (dist < 145) {
-      brain.mode = roll < 0.42 ? 'kite' : roll < 0.78 ? 'strafe' : 'unstable_burst';
+      brain.mode = roll < 0.44 ? 'kite' : roll < 0.8 ? 'strafe' : 'unstable_burst';
     } else {
-      brain.mode = roll < 0.42 ? 'strafe' : roll < 0.72 ? 'flank' : roll < 0.9 ? 'rush' : 'kite';
+      brain.mode = roll < 0.42 ? 'strafe' : roll < 0.74 ? 'flank' : roll < 0.9 ? 'rush' : 'kite';
     }
-    brain.modeUntil = now + 1500 + Math.random() * 1400;
+    brain.modeUntil = now + 1700 + Math.random() * 1500;
   }
 
-  // 5. Human-like Predictive Movement Vector
-  const baseSpeed = (brain.phase === 1 ? 225 : brain.phase === 2 ? 255 : 285) * (alive.length >= 2 ? 1.08 : 1);
-  // Lead target movement slightly so boss intercepts rather than dumbly chasing behind
-  const predX = target.x + target.vx * 0.35;
-  const predY = target.y + target.vy * 0.35;
+  // Lead target slightly like a real PvP player cutting off escape angles
+  const baseSpeed = (brain.phase === 1 ? 240 : brain.phase === 2 ? 275 : 310) * (alive.length >= 2 ? 1.08 : 1);
+  const predX = target.x + target.vx * 0.32;
+  const predY = target.y + target.vy * 0.32;
   const pdx = predX - boss.x;
   const pdy = predY - boss.y;
   const pdist = Math.hypot(pdx, pdy) || 1;
@@ -512,60 +653,77 @@ export function stepUnknownEngine(
   const perpX = -uy * brain.strafeDir;
   const perpY = ux * brain.strafeDir;
 
-  let mvX = 0;
-  let mvY = 0;
+  // Keep away from arena edge gracefully so boss curves smoothly around the platform
+  const edgeDx = (boss.x - GLITCH_ARENA_CENTER.x) / 860;
+  const edgeDy = (boss.y - GLITCH_ARENA_CENTER.y) / 460;
+  const edgeDist = Math.hypot(edgeDx, edgeDy);
+  const centerPullX = edgeDist > 0.78 ? -edgeDx * 0.85 : 0;
+  const centerPullY = edgeDist > 0.78 ? -edgeDy * 0.85 : 0;
+
+  let desiredX = 0;
+  let desiredY = 0;
   if (brain.mode === 'rush') {
-    mvX = ux * 0.92 + perpX * 0.25;
-    mvY = uy * 0.92 + perpY * 0.25;
+    desiredX = ux * 0.9 + perpX * 0.32;
+    desiredY = uy * 0.9 + perpY * 0.32;
   } else if (brain.mode === 'flank') {
-    mvX = ux * 0.48 + perpX * 0.88;
-    mvY = uy * 0.48 + perpY * 0.88;
+    desiredX = ux * 0.45 + perpX * 0.9;
+    desiredY = uy * 0.45 + perpY * 0.9;
   } else if (brain.mode === 'strafe') {
-    const radial = dist > 260 ? 0.38 : dist < 170 ? -0.45 : 0.05;
-    mvX = ux * radial + perpX * 0.92;
-    mvY = uy * radial + perpY * 0.92;
+    const radial = dist > 265 ? 0.36 : dist < 165 ? -0.42 : 0.04;
+    desiredX = ux * radial + perpX * 0.94;
+    desiredY = uy * radial + perpY * 0.94;
   } else if (brain.mode === 'kite') {
-    mvX = -ux * 0.72 + perpX * 0.68;
-    mvY = -uy * 0.72 + perpY * 0.68;
-  } else if (brain.mode === 'unstable_burst') {
-    mvX = ux * 0.35 + perpX * 0.4;
-    mvY = uy * 0.35 + perpY * 0.4;
+    desiredX = -ux * 0.68 + perpX * 0.74;
+    desiredY = -uy * 0.68 + perpY * 0.74;
+  } else {
+    desiredX = ux * 0.35 + perpX * 0.55;
+    desiredY = uy * 0.35 + perpY * 0.55;
   }
 
-  const mLen = Math.hypot(mvX, mvY);
-  if (mLen > 0.05) {
-    const step = baseSpeed * Math.min(1.1, dtSec);
-    const nextPos = clampToGlitchArena(boss.x + (mvX / mLen) * step, boss.y + (mvY / mLen) * step);
-    boss.x = nextPos.x;
-    boss.y = nextPos.y;
-    if (now >= brain.animUntil) brain.anim = 'move';
-  } else if (now >= brain.animUntil) {
-    brain.anim = 'idle';
+  desiredX += centerPullX;
+  desiredY += centerPullY;
+  const dLen = Math.hypot(desiredX, desiredY) || 1;
+  const targetVx = (desiredX / dLen) * baseSpeed;
+  const targetVy = (desiredY / dLen) * baseSpeed;
+
+  // Smooth acceleration steering (human momentum, zero jerky reversals!)
+  const steerAlpha = Math.min(1, dtSec * 4.2);
+  brain.vx += (targetVx - brain.vx) * steerAlpha;
+  brain.vy += (targetVy - brain.vy) * steerAlpha;
+
+  const clampedDt = Math.min(0.85, Math.max(0.05, dtSec));
+  const nextPos = clampToGlitchArena(boss.x + brain.vx * clampedDt, boss.y + brain.vy * clampedDt);
+  boss.x = nextPos.x;
+  boss.y = nextPos.y;
+  boss.vx = brain.vx;
+  boss.vy = brain.vy;
+  if (now >= brain.animUntil) {
+    brain.anim = Math.hypot(brain.vx, brain.vy) > 18 ? 'move' : 'idle';
   }
 
-  // 6. Attack Pattern Selection
+  // 5. High-Threat Combat Skill Patterns
   // A) Void Pillar Barrage (telegraphed, dodgeable for Perfect Dodge!)
-  const pillarCd = brain.phase === 1 ? 5600 : brain.phase === 2 ? 4400 : 3500;
-  if (now - brain.lastPillarAt >= pillarCd && dist <= 620) {
+  const pillarCd = brain.phase === 1 ? 5000 : brain.phase === 2 ? 3900 : 3000;
+  if (now - brain.lastPillarAt >= pillarCd && dist <= 680) {
     brain.lastPillarAt = now;
     brain.anim = 'unstable';
-    brain.animUntil = now + 700;
-    const count = brain.phase === 3 ? 3 : brain.phase === 2 ? 2 : 1;
+    brain.animUntil = now + 650;
+    const count = brain.phase === 3 ? 4 : brain.phase === 2 ? 3 : 2;
     for (let i = 0; i < count; i++) {
-      const leadSec = 0.25 + i * 0.28;
+      const leadSec = 0.22 + i * 0.24;
       const aim = clampToGlitchArena(
-        target.x + target.vx * leadSec + (i === 0 ? 0 : (Math.random() - 0.5) * 140),
-        target.y + target.vy * leadSec + (i === 0 ? 0 : (Math.random() - 0.5) * 120)
+        target.x + target.vx * leadSec + (i === 0 ? 0 : (Math.random() - 0.5) * 165),
+        target.y + target.vy * leadSec + (i === 0 ? 0 : (Math.random() - 0.5) * 135)
       );
-      const rad = brain.phase === 3 ? 132 : 118;
+      const rad = brain.phase === 3 ? 136 : 122;
       brain.telegraphs.push({
         id: `utg_${now}_${i}`,
         kind: 'pillar',
         x: aim.x,
         y: aim.y,
         radius: rad,
-        hitAt: now + 1250 + i * 160,
-        color: i % 2 === 0 ? '#c87cff' : '#ff3d9a',
+        hitAt: now + 1150 + i * 150,
+        color: i % 2 === 0 ? '#c87cff' : '#ff2e88',
       });
       actions.push({
         type: 'vfx',
@@ -573,26 +731,26 @@ export function stepUnknownEngine(
         x: aim.x,
         y: aim.y,
         radius: rad,
-        color: i % 2 === 0 ? '#c87cff' : '#ff3d9a',
-        durationMs: 1250 + i * 160,
+        color: i % 2 === 0 ? '#c87cff' : '#ff2e88',
+        durationMs: 1150 + i * 150,
       });
     }
   }
 
-  // B) Spiral Void Vortex (Phase 2/3 close-mid burst)
-  const vortexCd = brain.phase === 3 ? 6500 : 8800;
-  if (brain.phase >= 2 && now - brain.lastVortexAt >= vortexCd && dist <= 380) {
+  // B) Spiral Void Vortex (close-mid AoE)
+  const vortexCd = brain.phase === 3 ? 5600 : 7800;
+  if (brain.phase >= 2 && now - brain.lastVortexAt >= vortexCd && dist <= 400) {
     brain.lastVortexAt = now;
     brain.anim = 'unstable';
-    brain.animUntil = now + 900;
-    const rad = 185;
+    brain.animUntil = now + 850;
+    const rad = 195;
     brain.telegraphs.push({
       id: `uvx_${now}`,
       kind: 'vortex',
       x: boss.x,
       y: boss.y,
       radius: rad,
-      hitAt: now + 1200,
+      hitAt: now + 1100,
       color: '#ff2e88',
     });
     actions.push({
@@ -602,18 +760,18 @@ export function stepUnknownEngine(
       y: boss.y,
       radius: rad,
       color: '#ff2e88',
-      durationMs: 1200,
+      durationMs: 1100,
     });
   }
 
-  // C) Predictive Glitch Beam (mid-long range)
-  const beamCd = brain.phase === 1 ? 3400 : brain.phase === 2 ? 2700 : 2100;
-  if (now - brain.lastBeamAt >= beamCd && dist >= 160 && dist <= 580) {
+  // C) Predictive Glitch Beam
+  const beamCd = brain.phase === 1 ? 3000 : brain.phase === 2 ? 2350 : 1850;
+  if (now - brain.lastBeamAt >= beamCd && dist >= 145 && dist <= 620) {
     brain.lastBeamAt = now;
     brain.anim = 'attack';
-    brain.animUntil = now + 520;
-    const aimX = target.x + target.vx * 0.35;
-    const aimY = target.y + target.vy * 0.35;
+    brain.animUntil = now + 480;
+    const aimX = target.x + target.vx * 0.3;
+    const aimY = target.y + target.vy * 0.3;
     actions.push({
       type: 'vfx',
       vfxKind: 'unknown_beam',
@@ -621,11 +779,10 @@ export function stepUnknownEngine(
       y: boss.y,
       tx: aimX,
       ty: aimY,
-      radius: 85,
+      radius: 90,
       color: '#d48aff',
     });
-    // Check hit against predictive point (dodging sideways cleanly avoids it!)
-    if (!target.godMode && Math.hypot(target.x - aimX, target.y - aimY) <= 105) {
+    if (!target.godMode && Math.hypot(target.x - aimX, target.y - aimY) <= 108) {
       const rolled = rollUnknownDamage(target.maxHp, 'beam', brain.phase, alive.length);
       actions.push({
         type: 'damage_player',
@@ -636,12 +793,12 @@ export function stepUnknownEngine(
     }
   }
 
-  // D) Fast Glitch Tendril Slash (close range)
-  const slashCd = brain.phase === 1 ? 1650 : brain.phase === 2 ? 1350 : 1100;
-  if (now - brain.lastBasicAt >= slashCd && dist <= 185) {
+  // D) Fast Glitch Tendril Slash
+  const slashCd = brain.phase === 1 ? 1450 : brain.phase === 2 ? 1200 : 950;
+  if (now - brain.lastBasicAt >= slashCd && dist <= 195) {
     brain.lastBasicAt = now;
     brain.anim = 'attack';
-    brain.animUntil = now + 450;
+    brain.animUntil = now + 420;
     actions.push({
       type: 'vfx',
       vfxKind: 'unknown_slash',
@@ -649,7 +806,7 @@ export function stepUnknownEngine(
       y: boss.y,
       tx: target.x,
       ty: target.y,
-      radius: 95,
+      radius: 98,
       color: '#b876ff',
     });
     if (!target.godMode) {
@@ -681,7 +838,7 @@ export function zalgoify(text: string, intensity: 1 | 2 | 3 = 2): string {
       out += ' ';
       continue;
     }
-    if (intensity >= 3 && Math.random() < 0.14) {
+    if (intensity >= 3 && Math.random() < 0.18) {
       ch = GLITCH_SWAP[Math.floor(Math.random() * GLITCH_SWAP.length)];
     }
     out += ch;
@@ -697,18 +854,18 @@ export function zalgoify(text: string, intensity: 1 | 2 | 3 = 2): string {
 
 export const CORRIDOR_GLITCH_DIALOGUE: string[] = [
   'wanna play smth?',
+  'k9x_0xFF ?? ▓▒░ ... 0110_ERR',
   'why did you turn back...?',
-  'you found the crack in the upper-right sky.',
-  'nobody here is supposed to see ME.',
+  'u_i.melt() // ∅≠∆ ???',
   'COME INSIDE.',
 ];
 
 export const UNKNOWN_INTRO_DIALOGUE: string[] = [
   'wanna play smth?',
+  '0xDEAD_NaN // ▓▒░ xX??!',
   'HP = NaN ... RULES = NULL ...',
-  'bring your potions, little cultivator.',
-  'if you bring friends... I will /kick them.',
-  'BEGIN.',
+  '/corrupt_ui --all ... /kick ...',
+  'B3G1N_0x00.',
 ];
 
 // ==================== NPC CREEPY LORE DIALOGUES ====================
@@ -752,43 +909,43 @@ export const NPC_DIALOGUES: Record<string, NpcDialogueTree> = {
         text: 'Tiểu hữu tìm đến Tàng Kinh Các có việc gì? Các bộ tâm pháp thượng cổ của Vân Mộng Tông đều được cất giữ cẩn mật nơi đây.',
         mood: 'normal',
         choices: [
-          { label: '📜 Mở Tàng Kinh Các (Tu Luyện Công Pháp)', action: 'open_gongfa' },
-          { label: '💬 Hỏi thăm chuyện kỳ lạ gần đây trong Tông Môn', action: 'next', nextNode: 'rumor' },
-          { label: '👁️ "Trưởng lão... có gì đó ở góc trên bên phải bản đồ?"', action: 'next', nextNode: 'secret_ask', creepyHint: true },
+          { label: '📜 Mở Tàng Kinh Các', action: 'open_gongfa' },
+          { label: '💬 Chuyện kỳ lạ gần đây?', action: 'next', nextNode: 'rumor' },
+          { label: '👁️ Góc trên bên phải map...', action: 'next', nextNode: 'secret_ask', creepyHint: true },
           { label: 'Rời đi', action: 'close' },
         ],
       },
       fear_slip: {
-        text: '...Hử?! Ngươi vừa bước từ hướng Đông Bắc về phải không?! Xin lỗi, lão phu giật mình... Dạo này những trang cổ tịch cứ tự động biến thành ký tự lỗi không sao đọc nổi...',
+        text: '...Hử?! Ngươi vừa bước từ phía Đông Bắc về phải không?! Xin lỗi, lão phu giật mình... Dạo này những trang cổ tịch cứ tự động biến thành ký tự lỗi không sao đọc nổi...',
         glitchWord: 'U̷n̸k̶n̴o̵w̸n̵',
         mood: 'terrified',
         choices: [
-          { label: '👁️ "Ký tự lỗi gì cơ? Kể rõ cho ta nghe!"', action: 'next', nextNode: 'secret_ask', creepyHint: true },
-          { label: '📜 Mở Tàng Kinh Các (Công Pháp)', action: 'open_gongfa' },
+          { label: '👁️ Ký tự lỗi gì cơ?', action: 'next', nextNode: 'secret_ask', creepyHint: true },
+          { label: '📜 Mở Tàng Kinh Các', action: 'open_gongfa' },
           { label: 'Rời đi', action: 'close' },
         ],
       },
       rumor: {
-        text: 'Suỵt! Nói nhỏ thôi... Đêm nào lão phu cũng cảm thấy một ánh mắt tối cao đang dõi theo toàn bộ Vân Mộng Sơn. Nó không phải Yêu Thú, cũng chẳng thuộc về Thiên Đạo...',
+        text: 'Suỵt! Nói nhỏ thôi... Đêm nào lão phu cũng cảm thấy một thực thể tối cao đang dõi theo toàn bộ Vân Mộng Sơn. Nó thậm chí nắm quyền bẻ cong cả giao diện và luật lệ nơi này...',
         mood: 'nervous',
         choices: [
-          { label: '👁️ "Thực thể tối cao đó đang ẩn nấp ở đâu?"', action: 'next', nextNode: 'secret_ask', creepyHint: true },
+          { label: '👁️ Nó đang ẩn nấp ở đâu?', action: 'next', nextNode: 'secret_ask', creepyHint: true },
           { label: '📜 Mở Tàng Kinh Các', action: 'open_gongfa' },
           { label: 'Rời đi', action: 'close' },
         ],
       },
       secret_ask: {
-        text: 'Đừng bao giờ đi ra khỏi mép đông góc trên bên phải của Linh Thú Viên! Ở đó có một hành lang gỗ cổ đốt đuốc bị giấu kín nối tiếp thẳng ra ngoài bản đồ... Chỉ hiện ra khi ngươi bước tới sát mép. Hành lang rất dài, càng đi bầu trời xung quanh càng tối đen; đến cuối bị bức tường chặn lại, nếu quay lưng bước về sẽ bị Thực Thể Vô Danh kéo vào vùng lỗi!',
+        text: 'Đừng bao giờ bước ra ngoài mép góc trên bên phải của bản đồ! Ai cố đi sâu ra khỏi rìa trời nơi đó sẽ thấy thứ không nên thấy... một hành lang gỗ tối đen chỉ hiện ra bên ngoài bản đồ.',
         glitchWord: 'w̵a̷n̸n̶a̴ ̷p̵l̸a̵y̴ ̵s̷m̴t̵h̸?̵',
         mood: 'terrified',
         choices: [
-          { label: '⚔️ "Làm sao đánh bại được nó?"', action: 'next', nextNode: 'tip' },
+          { label: '⚔️ Làm sao đối phó nó?', action: 'next', nextNode: 'tip' },
           { label: '📜 Mở Tàng Kinh Các', action: 'open_gongfa' },
           { label: 'Ta hiểu rồi', action: 'close' },
         ],
       },
       tip: {
-        text: 'Thanh sinh mệnh của nó hiển thị "NaN" để đánh lừa tâm trí, sát thương thì biến ảo vô định! Ngươi nhất định phải mua thật nhiều Thuốc Hồi Máu ở Chưởng Quỹ Chợ Đen trước khi bước vào... và nếu đi chung 2 người, cẩn thận nó gõ lệnh /kick!',
+        text: 'Không thể giết chết nó đâu — đánh tới cùng nó sẽ bỏ chạy vào hư vô và đánh rơi Chìa Khóa SS2! Nhớ mua sẵn thật nhiều Thuốc Hồi Máu ở Chưởng Quỹ Chợ Đen, vì nó có thể bẻ cong UI, kéo dài hồi chiêu và gõ lệnh như Admin!',
         mood: 'terrified',
         choices: [
           { label: '📜 Mở Tàng Kinh Các', action: 'open_gongfa' },
@@ -812,23 +969,23 @@ export const NPC_DIALOGUES: Record<string, NpcDialogueTree> = {
         mood: 'normal',
         choices: [
           { label: '🔥 Khai Lò Luyện Đan', action: 'open_alchemy' },
-          { label: '💬 "Sao tay nàng hơi run vậy?"', action: 'next', nextNode: 'tremble', creepyHint: true },
+          { label: '💬 Sao tay nàng run vậy?', action: 'next', nextNode: 'tremble', creepyHint: true },
           { label: 'Rời đi', action: 'close' },
         ],
       },
       fear_slip: {
-        text: 'Á—! Đừng đứng lặng lẽ sau lưng ta như vậy! Ta cứ tưởng là... là "Thứ Đó" cuối cùng cũng bước ra khỏi vết nứt ở góc trên bên phải bản đồ rồi...',
+        text: 'Á—! Đừng đứng lặng lẽ sau lưng ta như vậy! Ta cứ tưởng là... là "Thứ Đó" cuối cùng cũng bước ra khỏi góc trên bên phải bản đồ rồi...',
         glitchWord: 'E̷R̸R̶O̴R̵_N̸a̷N̶',
         mood: 'terrified',
         choices: [
-          { label: '👁️ "Thứ Đó là ai? Sao mọi người đều sợ nó?"', action: 'next', nextNode: 'tremble', creepyHint: true },
+          { label: '👁️ Thứ Đó là ai?', action: 'next', nextNode: 'tremble', creepyHint: true },
           { label: '🔥 Khai Lò Luyện Đan', action: 'open_alchemy' },
           { label: 'Rời đi', action: 'close' },
         ],
       },
       tremble: {
-        text: 'Chúng ta ở trong thế giới này đều đang sống trong nỗi sợ hãi từng ngày... Có một Thực Thể Tối Cao nằm ngoài mọi cảnh giới, ẩn mình sau hành lang bóng tối ở góc trên bên phải. Nếu ngươi cố chấp đi tìm nó, nhớ đem theo thật nhiều Thuốc Hồi Máu từ Chợ Đen nhé!',
-        glitchWord: 'K̵I̷L̸L̴_S̵E̸S̷S̴I̵O̸N̷',
+        text: 'Chúng ta ở trong thế giới này đều sống trong sợ hãi từng ngày... Có một Thực Thể Tối Cao nằm ngoài mọi quy luật ở phía ngoài góc trên bên phải. Nếu ngươi dám đối mặt nó, nhất định phải mang thật nhiều Thuốc Hồi Máu từ Chợ Đen!',
+        glitchWord: '/̷c̸o̶r̴r̵u̸p̷t̵_u̶i̵',
         mood: 'terrified',
         choices: [
           { label: '🔥 Khai Lò Luyện Đan', action: 'open_alchemy' },
@@ -851,27 +1008,27 @@ export const NPC_DIALOGUES: Record<string, NpcDialogueTree> = {
         text: 'Hắc hắc, khách quý ghé Phường Thị! Ngoài giao dịch giữa các đạo hữu, ta mới nhập lô Thuốc Hồi Máu cấp tốc cực xịn — bấm 1 phát hồi đầy huyết ngay giữa trận chiến!',
         mood: 'normal',
         choices: [
-          { label: '🧪 Mở Chợ Đen & Mua Thuốc Hồi Máu', action: 'open_market' },
-          { label: '💬 Hỏi về tin đồn "Thực Thể Lỗi" & Chìa Khóa SS2', action: 'next', nextNode: 'secret_shop', creepyHint: true },
+          { label: '🧪 Mở Chợ Đen & Mua Thuốc', action: 'open_market' },
+          { label: '💬 Tin đồn Thực Thể & SS2', action: 'next', nextNode: 'secret_shop', creepyHint: true },
           { label: 'Rời đi', action: 'close' },
         ],
       },
       fear_slip: {
-        text: 'Khách... khách quý đừng nhắc tên nó trong tiệm ta! Hôm qua một vị Chân Tiên mua thuốc xong kéo bạn đi ra mép góc trên bên phải... Nghe bảo 1 người bị hiện ô đen trên đầu gõ /kick văng thẳng về Đại Điện luôn!',
+        text: 'Khách... khách quý đừng nhắc tên nó trong tiệm ta! Hôm qua hai vị Chân Tiên kéo nhau ra ngoài góc trên bên phải... 1 người bị gõ /kick văng thẳng về sảnh, người kia thì UI tan chảy sạch!',
         glitchWord: '/̷k̸i̶c̴k̵ ̸@̴.̷.̵.',
         mood: 'terrified',
         choices: [
-          { label: '🔑 "Hạ được nó rơi ra thứ gì?"', action: 'next', nextNode: 'secret_shop', creepyHint: true },
-          { label: '🧪 Mua Thuốc Hồi Máu ngay!', action: 'open_market' },
+          { label: '🔑 Đánh xong rơi thứ gì?', action: 'next', nextNode: 'secret_shop', creepyHint: true },
+          { label: '🧪 Mua Thuốc Hồi Máu!', action: 'open_market' },
           { label: 'Rời đi', action: 'close' },
         ],
       },
       secret_shop: {
-        text: 'Suỵt! Nghe đồn kẻ sống sót đánh gục Thực Thể Vô Danh trong vùng map lỗi sẽ nhận được [Chìa Khóa SS2] — thứ bảo vật đổi được cả TRIỆU Linh Thạch lẫn TRIỆU Tiên Ngọc, hoặc giữ lại mở khóa mùa SS2 sắp tới! Nhưng không mua sẵn Thuốc Hồi Máu thì đừng hòng trụ nổi quá 10 giây đâu!',
+        text: 'Suỵt! Con Thực Thể đó không bao giờ chết — bức nó bỏ chạy sẽ rơi lại [Chìa Khóa SS2] ngay trên sàn! Nhặt lên trị giá tới 25 TRIỆU Linh Thạch + 2.5 TRIỆU Tiên Ngọc, hoặc giữ lại mở bản cập nhật SS2!',
         glitchWord: 'S̵S̷2̸_K̶E̵Y̴',
         mood: 'nervous',
         choices: [
-          { label: '🧪 Mở Chợ Đen & Mua Thuốc Hồi Máu', action: 'open_market' },
+          { label: '🧪 Mở Chợ Đen & Mua Thuốc', action: 'open_market' },
           { label: 'Ta sẽ thử sức!', action: 'close' },
         ],
       },

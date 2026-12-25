@@ -1559,17 +1559,17 @@ export const ZONES: ZoneDef[] = [
   },
   {
     id: 'bi-dao-hu-vo',
-    name: 'HÀNH LANG GỖ CỔ · NGOÀI BẢN ĐỒ',
-    subtitle: 'Lối Đi Ẩn · Phía Đông Bắc',
-    centerX: 5400,
+    name: '???',
+    subtitle: '...',
+    centerX: 5750,
     centerY: 556,
     qiMultiplier: 1.0,
-    description: 'Hành lang gỗ dài nối tiếp từ mép góc trên bên phải dẫn thẳng ra ngoài bản đồ.',
+    description: '...',
     color: '#d9954c',
     hidden: true,
     walkPolys: [
-      // Connects cleanly flush with the far top-right edge of Linh Thú Viên (x=3615..3640) and extends 4,000px OUTSIDE the map!
-      [[3615, 504], [7605, 504], [7605, 608], [3615, 608]],
+      // Narrow hidden opening on the far eastern edge of Linh Thú Viên extending strictly OUTSIDE the map (bridge renders from x=3840..7660)
+      [[3615, 504], [7660, 504], [7660, 608], [3615, 608]],
     ],
   },
 ];
@@ -1795,7 +1795,7 @@ export const ITEMS: Record<string, ItemDef> = {
     name: 'Chìa Khóa SS2',
     type: 'talisman',
     rarity: 'thần',
-    description: 'Chiến lợi phẩm cấm kỵ từ thực thể [U̷n̸k̶n̴o̵w̸n̵]. Có thể đổi ngay lấy 1,000,000 Linh Thạch + 1,000,000 Tiên Ngọc, hoặc giữ lại chờ mở khóa bản cập nhật SS2!',
+    description: 'Bảo vật rơi lại khi [U̷n̸k̶n̴o̵w̸n̵] bỏ chạy vào khe nứt hư vô. Đổi ngay lấy 25,000,000 Linh Thạch + 2,500,000 Tiên Ngọc, hoặc giữ lại chờ mở khóa bản cập nhật SS2!',
     sellPrice: 0,
   },
 };

@@ -8,20 +8,24 @@ import {
 } from '../../../shared/unknownEngine';
 
 interface GlitchDialogueOverlayProps {
-  phase: 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash';
+  phase: 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze';
   kickedCommand?: string;
   onFinishCorridor: () => void;
   onFinishBossIntro: () => void;
 }
 
 const CRASH_LOGS = [
-  'Uncaught RangeError: worldX=7491.82 exceeds WORLD_WIDTH(3840)',
-  '    at GameCanvas.renderFrame (GameCanvas.tsx:1182:19)',
+  'Uncaught RangeError: worldX=7582.14 exceeds WORLD_WIDTH(3840)',
+  '    at GameCanvas.renderFrame (GameCanvas.tsx:1204:19)',
   '    at GameWorldDO.resolveEntity (worker.js:4096:12)',
   'FATAL: heap_ptr 0x00007FF9A4E0 corrupted [entity.hp = NaN]',
-  'WARN: WebGL/2D framebuffer sync lost — retrying...',
+  'WARN: DOM.hudBuffer.melt() — UI integrity 0x00%',
   'ERR_CONFLICT_OVERRIDE: unknown process hijacked render loop',
 ];
+
+const CORRUPT_BTN_NEXT = ['T13P_0x7F ▶', 'N3XT_ERR >>', '??_C0NT_??', '0x01▶▶NaN'];
+const CORRUPT_BTN_ENTER = ['NUL_ENT3R_▓', 'BƯ0C_V4O_0xFF', '??_VOID_??', '>>_0xDEAD_<<'];
+const CORRUPT_BTN_FIGHT = ['F1GHT_NaN!!', 'D0I_D4U_0x00', 'ERR_ST4RT_▓', '??_RUN_??'];
 
 export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
   phase,
@@ -45,10 +49,10 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
     const step = () => {
       if (!alive) return;
       setTick((t) => (t + 1) % 10000);
-      const nextMs = Math.random() < 0.2 ? 210 : 55 + Math.floor(Math.random() * 65);
+      const nextMs = Math.random() < 0.24 ? 220 : 48 + Math.floor(Math.random() * 64);
       timer = window.setTimeout(step, nextMs);
     };
-    timer = window.setTimeout(step, 65);
+    timer = window.setTimeout(step, 55);
     return () => {
       alive = false;
       window.clearTimeout(timer);
@@ -58,7 +62,21 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
   const currentRaw = lines[Math.min(lines.length - 1, lineIdx)] || 'wanna play smth?';
   const glitchedLine = useMemo(() => zalgoify(currentRaw, lineIdx === 0 ? 3 : 2), [currentRaw, lineIdx, tick]);
   const glitchedName = useMemo(
-    () => zalgoify(tick % 6 === 0 ? 'ERR_0x0000' : tick % 4 === 0 ? 'UNKNOWN' : 'Entity: Unknown', 2),
+    () => zalgoify(tick % 5 === 0 ? 'ERR_0x0000' : tick % 3 === 0 ? 'U_N_K_N_O_W_N' : 'Entity: Unknown', 2),
+    [tick]
+  );
+  const brokenBtnLabel = useMemo(() => {
+    if (lineIdx + 1 < lines.length) {
+      return zalgoify(CORRUPT_BTN_NEXT[tick % CORRUPT_BTN_NEXT.length], 2);
+    }
+    if (phase === 'corridor_dialogue') {
+      return zalgoify(CORRUPT_BTN_ENTER[tick % CORRUPT_BTN_ENTER.length], 3);
+    }
+    return zalgoify(CORRUPT_BTN_FIGHT[tick % CORRUPT_BTN_FIGHT.length], 3);
+  }, [lineIdx, lines.length, phase, tick]);
+
+  const brokenSkipLabel = useMemo(
+    () => zalgoify(tick % 2 === 0 ? 'SK1P_0x??' : '>>_NaN_<<', 2),
     [tick]
   );
 
@@ -91,6 +109,44 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
     );
   }
 
+  if (phase === 'key_pickup_freeze') {
+    const jx = ((tick * 19) % 13) - 6;
+    const jy = ((tick * 13) % 11) - 5;
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 145,
+          pointerEvents: 'auto',
+          background: tick % 4 === 0 ? 'rgba(0,0,0,0.88)' : 'rgba(18, 4, 28, 0.42)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <div
+          className="glitch-btn-shattered"
+          style={{
+            padding: '16px 26px',
+            textAlign: 'center',
+            transform: `translate(${jx}px, ${jy}px) skewX(${(tick % 5) - 2}deg)`,
+          }}
+        >
+          <div style={{ fontSize: 11, color: '#f5c451', marginBottom: 4 }}>
+            {zalgoify('ITEM_INTERCEPT :: SS2_KEY_0x7FFF', 1)}
+          </div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: '#67ffcb' }}>
+            {zalgoify('🔑 CHÌA KHÓA SS2 — TELEPORT_ERR!', 2)}
+          </div>
+          <div style={{ fontSize: 11, color: '#ff52a8', marginTop: 6 }}>
+            {zalgoify('FRAME_LOCK 1000ms -> SECT_HALL...', 1)}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (phase === 'kicked_flash') {
     const jx = ((tick * 17) % 11) - 5;
     const jy = ((tick * 11) % 9) - 4;
@@ -108,14 +164,11 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
         }}
       >
         <div
+          className="glitch-btn-shattered"
           style={{
             padding: '16px 24px',
-            border: '2px solid #ff2e88',
-            background: '#040509',
-            fontFamily: 'monospace',
             textAlign: 'center',
             transform: `translate(${jx}px, ${jy}px)`,
-            boxShadow: '0 0 36px rgba(255,46,136,0.55)',
           }}
         >
           <div style={{ fontSize: 11, color: '#ff6ba8', marginBottom: 6 }}>ROOT TERMINAL · SESSION OVERRIDE</div>
@@ -136,9 +189,10 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
     }
   };
 
-  const jitterX = tick % 5 === 0 ? (((tick * 13) % 9) - 4) : 0;
-  const jitterY = tick % 7 === 0 ? (((tick * 7) % 5) - 2) : 0;
-  const flickerInvert = phase === 'corridor_dialogue' && tick % 13 === 0;
+  const jitterX = tick % 3 === 0 ? (((tick * 13) % 13) - 6) : 0;
+  const jitterY = tick % 4 === 0 ? (((tick * 7) % 9) - 4) : 0;
+  const boxSkew = tick % 5 === 0 ? (((tick * 3) % 7) - 3) : -0.6;
+  const flickerInvert = tick % 11 === 0;
 
   return (
     <div
@@ -151,70 +205,88 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
         flexDirection: 'column',
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: '14px 12px 20px',
+        padding: '12px 10px 18px',
         cursor: 'pointer',
         userSelect: 'none',
         background:
           phase === 'corridor_dialogue'
-            ? tick % 11 === 0
-              ? 'rgba(0, 0, 0, 0.85)'
+            ? tick % 10 === 0
+              ? 'rgba(0, 0, 0, 0.88)'
               : 'rgba(4, 2, 8, 0.34)'
-            : 'linear-gradient(180deg, rgba(6,2,12,0.12) 0%, rgba(6,2,12,0.68) 100%)',
+            : 'linear-gradient(180deg, rgba(6,2,12,0.14) 0%, rgba(12,2,20,0.72) 100%)',
       }}
     >
-      {/* Authentic Engine Crash Console Dump at top-left during corridor crash */}
-      {phase === 'corridor_dialogue' ? (
-        <div
-          style={{
-            alignSelf: 'flex-start',
-            maxWidth: 'min(540px, 94vw)',
-            background: 'rgba(4, 5, 10, 0.88)',
-            border: '1px solid rgba(255, 66, 96, 0.65)',
-            padding: '8px 10px',
-            fontFamily: 'monospace',
-            fontSize: 11,
-            lineHeight: 1.45,
-            color: '#ff6b86',
-            transform: `translate(${-jitterX}px, ${jitterY}px)`,
-            pointerEvents: 'none',
-          }}
-        >
-          {CRASH_LOGS.slice(0, Math.min(CRASH_LOGS.length, 3 + (tick % 4))).map((ln, idx) => (
-            <div key={idx} style={{ color: idx === 3 ? '#f5d0fe' : idx === 5 ? '#67ffcb' : '#ff6b86' }}>
-              {idx === 3 && tick % 3 === 0 ? zalgoify(ln, 1) : ln}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div />
-      )}
+      {/* Top Engine Crash Console Dump */}
+      <div
+        style={{
+          alignSelf: 'flex-start',
+          maxWidth: 'min(540px, 94vw)',
+          background: 'rgba(4, 5, 10, 0.9)',
+          border: '1px solid rgba(255, 46, 136, 0.72)',
+          padding: '7px 10px',
+          fontFamily: 'monospace',
+          fontSize: 10,
+          lineHeight: 1.42,
+          color: '#ff6b86',
+          transform: `translate(${-jitterX}px, ${jitterY}px) skewX(${-boxSkew}deg)`,
+          pointerEvents: 'none',
+        }}
+      >
+        {CRASH_LOGS.slice(0, Math.min(CRASH_LOGS.length, 3 + (tick % 4))).map((ln, idx) => (
+          <div key={idx} style={{ color: idx === 3 ? '#f5d0fe' : idx === 5 ? '#67ffcb' : '#ff6b86' }}>
+            {idx % 2 === 1 && tick % 2 === 0 ? zalgoify(ln, 1) : ln}
+          </div>
+        ))}
+      </div>
 
-      {/* Pixel-Glitch Dialogue Box (pure inline styles — works 100% with pixel.css!) */}
+      {/* Completely Shattered / Melting Dialogue Box (NOTHING intact!) */}
       <div
         onClick={(e) => {
           e.stopPropagation();
           handleAdvance();
         }}
-        className="px-box"
         style={{
-          width: 'min(640px, 95vw)',
-          background: flickerInvert ? '#1e0b2b' : 'rgba(7, 4, 14, 0.96)',
-          borderColor: tick % 4 === 0 ? '#ff2e88' : '#c084fc',
-          borderWidth: 3,
+          position: 'relative',
+          width: 'min(670px, 96vw)',
+          background: flickerInvert
+            ? 'linear-gradient(180deg, #2b063d 0%, #09020f 100%)'
+            : 'linear-gradient(180deg, rgba(16, 4, 26, 0.97) 0%, rgba(5, 2, 10, 0.98) 100%)',
+          border: `3px solid ${tick % 3 === 0 ? '#ff2e88' : '#c084fc'}`,
           padding: '12px 14px',
-          transform: `translate(${jitterX}px, ${jitterY}px)`,
-          boxShadow: '0 0 28px rgba(0, 0, 0, 0.85), 0 0 18px rgba(192, 84, 255, 0.45)',
+          transform: `translate(${jitterX}px, ${jitterY}px) skewX(${boxSkew}deg)`,
+          boxShadow:
+            '-4px 0 0 rgba(255,46,136,0.85), 4px 0 0 rgba(56,232,255,0.75), 0 12px 0 rgba(70,8,92,0.82), 0 0 34px rgba(192,84,255,0.55)',
+          clipPath:
+            tick % 4 === 0
+              ? 'polygon(0 2%, 38% 0, 41% 6%, 62% 0, 100% 3%, 99% 68%, 95% 74%, 100% 97%, 68% 95%, 64% 100%, 0 98%, 2% 48%, 0 42%)'
+              : 'polygon(1% 0, 100% 2%, 98% 54%, 100% 60%, 99% 100%, 36% 97%, 32% 100%, 0 96%, 0 28%, 3% 22%)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+        {/* Dripping liquid-glitch melt strip hanging off bottom of dialogue box */}
+        <div
+          style={{
+            position: 'absolute',
+            left: 10,
+            right: 10,
+            bottom: -10,
+            height: 10,
+            background:
+              'repeating-linear-gradient(90deg, #d946ef 0 8px, transparent 8px 18px, #ff2e88 18px 24px, transparent 24px 40px)',
+            opacity: 0.9,
+            pointerEvents: 'none',
+          }}
+        />
+
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
           <div
             style={{
-              width: 68,
-              height: 68,
+              width: 64,
+              height: 64,
               flexShrink: 0,
-              border: '2px solid #e85cff',
-              background: '#12081e',
+              border: '2px solid #ff2e88',
+              background: '#12051f',
               overflow: 'hidden',
+              transform: `skewY(${tick % 2 === 0 ? -3 : 3}deg)`,
             }}
           >
             <img
@@ -225,20 +297,20 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
                 height: '100%',
                 objectFit: 'contain',
                 imageRendering: 'pixelated',
-                transform: `translate(${tick % 3 === 0 ? 2 : tick % 3 === 1 ? -2 : 0}px, 0)`,
-                filter: tick % 6 === 0 ? 'invert(0.85)' : 'none',
+                transform: `translate(${tick % 3 === 0 ? 4 : tick % 3 === 1 ? -4 : 0}px, ${tick % 4 === 0 ? 2 : -1}px) scale(${tick % 6 === 0 ? 1.15 : 1})`,
+                filter: tick % 5 === 0 ? 'invert(0.9) hue-rotate(90deg)' : 'contrast(1.35)',
               }}
             />
           </div>
 
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
               <span
                 style={{
                   fontSize: 14,
                   fontWeight: 700,
                   color: '#f5d0fe',
-                  textShadow: '1px 0 #ff2e88, -1px 0 #38e8ff',
+                  textShadow: '2px 0 #ff2e88, -2px 0 #38e8ff',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -251,26 +323,28 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
                   fontSize: 10,
                   fontFamily: 'monospace',
                   padding: '2px 6px',
-                  border: '1px solid #a855f7',
-                  background: '#1a0a2e',
-                  color: '#d8b4fe',
+                  border: '1px solid #ff2e88',
+                  background: '#1a062e',
+                  color: '#fda4af',
                   flexShrink: 0,
+                  transform: `rotate(${tick % 2 === 0 ? -3 : 3}deg)`,
                 }}
               >
-                HP: NaN
+                {zalgoify('HP: NaN', 1)}
               </span>
             </div>
 
-            {/* Jumping Zalgo Text */}
+            {/* Jumping Zalgo Nonsense + Corrupted Speech */}
             <div
               style={{
-                minHeight: 54,
-                fontSize: 16,
+                minHeight: 52,
+                fontSize: 15,
                 lineHeight: 1.5,
                 color: '#f3e8ff',
                 wordBreak: 'break-word',
                 padding: '4px 0',
-                textShadow: '1px 0 rgba(255,46,136,0.85), -1px 0 rgba(56,232,255,0.85)',
+                textShadow: '2px 0 rgba(255,46,136,0.9), -2px 0 rgba(56,232,255,0.9)',
+                transform: `translateX(${tick % 2 === 0 ? 1 : -2}px)`,
               }}
             >
               {glitchedLine}
@@ -284,36 +358,57 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
                 gap: 8,
                 marginTop: 8,
                 paddingTop: 8,
-                borderTop: '1px solid rgba(168, 85, 247, 0.35)',
+                borderTop: '2px dashed rgba(255, 46, 136, 0.55)',
+                flexWrap: 'wrap',
               }}
             >
-              <span style={{ fontSize: 11, color: '#a78bfa' }}>
-                [{lineIdx + 1}/{lines.length}] · Chạm để tiếp tục
+              <span
+                style={{
+                  fontSize: 10,
+                  fontFamily: 'monospace',
+                  color: '#d8b4fe',
+                  textShadow: '1px 0 #ff2e88',
+                }}
+              >
+                {zalgoify(`[0x0${lineIdx + 1}/0x0${lines.length}] :: NULL_PTR`, 1)}
               </span>
-              <div style={{ display: 'flex', gap: 6 }}>
+
+              {/* SHATTERED / CORRUPTED BUTTONS (No clean intact buttons!) */}
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {phase === 'boss_intro' && (
                   <button
                     type="button"
-                    className="px-btn"
+                    className="glitch-btn-shattered"
                     onClick={(e) => {
                       e.stopPropagation();
                       onFinishBossIntro();
                     }}
-                    style={{ padding: '4px 10px', fontSize: 11 }}
+                    style={{
+                      padding: '5px 10px',
+                      fontSize: 11,
+                      cursor: 'pointer',
+                      transform: `rotate(${tick % 3 === 0 ? -4 : 2}deg) translateY(${tick % 2 === 0 ? 1 : -1}px)`,
+                    }}
                   >
-                    Chiến Ngay
+                    {brokenSkipLabel}
                   </button>
                 )}
                 <button
                   type="button"
-                  className="px-btn px-btn-crimson"
+                  className="glitch-btn-shattered"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleAdvance();
                   }}
-                  style={{ padding: '4px 12px', fontSize: 12 }}
+                  style={{
+                    padding: '6px 14px',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    transform: `rotate(${tick % 2 === 0 ? 3 : -3}deg) skewX(${(tick % 5) - 2}deg)`,
+                  }}
                 >
-                  {lineIdx + 1 < lines.length ? 'Tiếp ▶' : phase === 'corridor_dialogue' ? 'BƯỚC VÀO...' : 'ĐỐI ĐẦU!'}
+                  {brokenBtnLabel}
                 </button>
               </div>
             </div>
@@ -330,6 +425,12 @@ interface NpcDialogueModalProps {
   onOpenModal: (modal: 'congphap' | 'luyendan' | 'market') => void;
 }
 
+/**
+ * Bottom RPG Visual-Novel Dialogue Bar (matching Entity Unknown's bottom dialogue layout!)
+ * - Left/Main: Pixel NPC Portrait + Name/Mood + Typewriter Dialogue Box
+ * - Right Side (Right next to dialogue box): Choice buttons stacked cleanly
+ * - Responsive & synchronized for both mobile portrait/landscape and desktop!
+ */
 export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({ npcId, onClose, onOpenModal }) => {
   const tree = NPC_DIALOGUES[npcId];
   const [nodeId, setNodeId] = useState<string>(() => {
@@ -338,9 +439,18 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({ npcId, onClo
   });
   const [shownChars, setShownChars] = useState(0);
   const [glitchTick, setGlitchTick] = useState(0);
+  const [vpW, setVpW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1024));
+
+  useEffect(() => {
+    const onResize = () => setVpW(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const node = tree?.nodes[nodeId] || tree?.nodes.root;
   const fullText = node?.text || '';
+  const isMobile = vpW <= 860;
+  const isCompact = vpW <= 540;
 
   useEffect(() => {
     setShownChars(0);
@@ -348,7 +458,7 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({ npcId, onClo
 
   useEffect(() => {
     if (shownChars >= fullText.length) return;
-    const t = window.setTimeout(() => setShownChars((c) => Math.min(fullText.length, c + 3)), 16);
+    const t = window.setTimeout(() => setShownChars((c) => Math.min(fullText.length, c + 3)), 15);
     return () => window.clearTimeout(t);
   }, [shownChars, fullText]);
 
@@ -387,132 +497,168 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({ npcId, onClo
         position: 'fixed',
         inset: 0,
         zIndex: 120,
-        background: 'rgba(5, 8, 18, 0.62)',
+        background: 'linear-gradient(180deg, rgba(4, 7, 16, 0.08) 0%, rgba(4, 7, 16, 0.56) 72%, rgba(4, 7, 16, 0.78) 100%)',
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'flex-end',
         justifyContent: 'center',
-        padding: 12,
+        padding: isMobile ? '8px 6px 10px' : '14px 16px 18px',
       }}
     >
+      {/* Bottom Dialogue Dock: Dialogue Box on Left + Choice Buttons right NEXT TO IT on Right */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="px-box"
         style={{
-          width: 'min(580px, 95vw)',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-          background: isTerrified ? 'rgba(18, 10, 30, 0.97)' : 'rgba(16, 22, 42, 0.97)',
-          borderColor: isTerrified ? '#e85cff' : isNervous ? '#f5c451' : '#5c78b8',
-          borderWidth: 3,
-          padding: 14,
-          boxShadow: isTerrified
-            ? '0 0 30px rgba(200, 92, 255, 0.45)'
-            : '0 10px 36px rgba(0, 0, 0, 0.72)',
+          width: 'min(880px, 98vw)',
+          display: 'flex',
+          flexDirection: 'row',
+          alignItems: 'flex-end',
+          gap: isCompact ? 5 : isMobile ? 7 : 10,
         }}
       >
-        {/* Header with Remade Pixel NPC Portrait */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-          <div
-            style={{
-              width: 72,
-              height: 72,
-              flexShrink: 0,
-              border: `2px solid ${isTerrified ? '#e85cff' : '#f5c451'}`,
-              background: '#1a223d',
-              overflow: 'hidden',
-              transform: isTerrified ? `translate(${(glitchTick % 3) - 1}px, 0)` : undefined,
-            }}
-          >
-            <img
-              src={tree.portrait}
-              alt={tree.npcName}
-              style={{ width: '100%', height: '100%', objectFit: 'contain', imageRendering: 'pixelated' }}
-            />
-          </div>
+        {/* LEFT / MAIN: Entity-Unknown-Style Pixel Dialogue Box */}
+        <div
+          className="px-box"
+          onClick={() => {
+            if (shownChars < fullText.length) setShownChars(fullText.length);
+          }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            background: isTerrified ? 'rgba(18, 8, 30, 0.96)' : 'rgba(13, 19, 36, 0.96)',
+            borderColor: isTerrified ? '#e85cff' : isNervous ? '#f5c451' : '#5c78b8',
+            borderWidth: 3,
+            padding: isCompact ? '8px 9px' : isMobile ? '9px 11px' : '12px 14px',
+            boxShadow: isTerrified
+              ? '0 0 28px rgba(200, 92, 255, 0.48)'
+              : '0 8px 28px rgba(0, 0, 0, 0.75)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: isCompact ? 7 : 11 }}>
+            {/* Remade Pixel NPC Portrait */}
+            <div
+              style={{
+                width: isCompact ? 48 : isMobile ? 56 : 72,
+                height: isCompact ? 48 : isMobile ? 56 : 72,
+                flexShrink: 0,
+                border: `2px solid ${isTerrified ? '#e85cff' : '#f5c451'}`,
+                background: '#172038',
+                overflow: 'hidden',
+                transform: isTerrified ? `translate(${(glitchTick % 3) - 1}px, 0)` : undefined,
+              }}
+            >
+              <img
+                src={tree.portrait}
+                alt={tree.npcName}
+                style={{ width: '100%', height: '100%', objectFit: 'contain', imageRendering: 'pixelated' }}
+              />
+            </div>
 
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#f5c451', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span>{tree.npcName}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, flexWrap: 'wrap' }}>
+                  <span
+                    style={{
+                      fontSize: isCompact ? 12 : isMobile ? 13 : 15,
+                      fontWeight: 700,
+                      color: '#f5c451',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {tree.npcName}
+                  </span>
                   {isTerrified && (
                     <span
                       style={{
-                        fontSize: 10,
-                        padding: '1px 6px',
+                        fontSize: 9,
+                        padding: '1px 5px',
                         background: '#2a0a36',
                         border: '1px solid #e85cff',
                         color: '#f5d0fe',
+                        flexShrink: 0,
                       }}
                     >
                       RUN SỢ
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: 11, color: '#9aa8c7', marginTop: 2 }}>{tree.title}</div>
+                {!isCompact && (
+                  <span style={{ fontSize: 10, color: '#9aa8c7', flexShrink: 0 }}>{tree.title.split('·')[0].trim()}</span>
+                )}
               </div>
-              <button
-                type="button"
-                className="px-btn"
-                onClick={onClose}
-                style={{ padding: '2px 8px', fontSize: 12 }}
-              >
-                ✕
-              </button>
-            </div>
 
-            <div
-              onClick={() => setShownChars(fullText.length)}
-              style={{
-                marginTop: 8,
-                minHeight: 68,
-                fontSize: 13,
-                lineHeight: 1.55,
-                color: '#eef3ff',
-                background: 'rgba(8, 12, 24, 0.85)',
-                border: '2px solid #2b385e',
-                padding: '8px 10px',
-                cursor: 'pointer',
-              }}
-            >
-              {fullText.slice(0, shownChars)}
-              {shownChars < fullText.length && <span style={{ color: '#f5c451' }}>▌</span>}
-              {shownChars >= fullText.length && node.glitchWord && (
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontSize: 12,
-                    fontFamily: 'monospace',
-                    color: '#f5d0fe',
-                    textShadow: '1px 0 #ff2e88, -1px 0 #38e8ff',
-                  }}
-                >
-                  » {glitchTick % 2 === 0 ? node.glitchWord : zalgoify(node.glitchWord.replace(/[\u0300-\u036f]/g, ''), 2)}
-                </div>
-              )}
+              <div
+                style={{
+                  minHeight: isCompact ? 56 : isMobile ? 62 : 70,
+                  maxHeight: isMobile ? 105 : 130,
+                  overflowY: 'auto',
+                  fontSize: isCompact ? 11.5 : isMobile ? 12.5 : 14,
+                  lineHeight: 1.5,
+                  color: '#eef3ff',
+                  background: '#0a0e1b',
+                  border: '1px solid #2b385e',
+                  padding: isCompact ? '6px 7px' : '8px 10px',
+                }}
+              >
+                {fullText.slice(0, shownChars)}
+                {shownChars < fullText.length && <span style={{ color: '#f5c451' }}>▌</span>}
+                {node.glitchWord && shownChars >= fullText.length && (
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      marginLeft: 6,
+                      fontFamily: 'monospace',
+                      fontSize: isCompact ? 11 : 12,
+                      color: '#e85cff',
+                      textShadow: '1px 0 #ff2e88, -1px 0 #38e8ff',
+                    }}
+                  >
+                    [{glitchTick % 2 === 0 ? node.glitchWord : zalgoify(node.glitchWord.replace(/[^\x20-\x7E]/g, ''), 2)}]
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Clickable RPG Dialogue Choices */}
-        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {/* RIGHT SIDE: Choice Buttons Stacked Right Next To The Dialogue Box! */}
+        <div
+          style={{
+            width: isCompact ? '38%' : isMobile ? 195 : 250,
+            maxWidth: isCompact ? 168 : 260,
+            flexShrink: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: isCompact ? 4 : 6,
+            justifyContent: 'flex-end',
+          }}
+        >
           {node.choices.map((ch, idx) => {
             const isPrimary = ch.action === 'open_gongfa' || ch.action === 'open_alchemy' || ch.action === 'open_market';
+            const isCreepy = Boolean(ch.creepyHint);
             return (
               <button
                 key={idx}
                 type="button"
-                className={`px-btn ${isPrimary ? 'px-btn-gold' : ''}`}
+                className={`px-btn ${isPrimary ? 'px-btn-gold' : isCreepy ? 'px-btn-purple' : ''}`}
                 onClick={() => handleChoice(ch)}
                 style={{
                   width: '100%',
                   justifyContent: 'flex-start',
                   textAlign: 'left',
-                  padding: '8px 12px',
-                  fontSize: 13,
-                  borderColor: ch.creepyHint ? '#c084fc' : undefined,
-                  color: ch.creepyHint ? '#e9d5ff' : undefined,
-                  background: ch.creepyHint ? 'rgba(46, 16, 68, 0.85)' : undefined,
+                  padding: isCompact ? '6px 7px' : isMobile ? '7px 9px' : '9px 12px',
+                  fontSize: isCompact ? 10.5 : isMobile ? 11.5 : 13,
+                  lineHeight: 1.25,
+                  borderColor: isPrimary ? '#ffe28a' : isCreepy ? '#d946ef' : '#4a5a85',
+                  background: isPrimary
+                    ? undefined
+                    : isCreepy
+                      ? 'rgba(42, 12, 62, 0.96)'
+                      : 'rgba(14, 20, 38, 0.96)',
+                  color: isPrimary ? '#1a1204' : isCreepy ? '#f5d0fe' : '#eef3ff',
+                  whiteSpace: 'normal',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.65)',
                 }}
               >
                 {ch.label}

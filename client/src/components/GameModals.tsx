@@ -1765,7 +1765,7 @@ export const GameModals: React.FC<Props> = ({
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    'Dùng 1 [Chìa Khóa SS2] để đổi lấy 1,000,000 Linh Thạch + 1,000,000 Tiên Ngọc ngay?\n(Chọn Hủy nếu bạn muốn giữ lại đợi bản cập nhật SS2!)'
+                                    'Dùng 1 [Chìa Khóa SS2] để đổi lấy 25,000,000 Linh Thạch + 2,500,000 Tiên Ngọc ngay?\n(Chọn Hủy nếu bạn muốn giữ lại đợi bản cập nhật SS2!)'
                                   )
                                 ) {
                                   sfx.breakthrough();
@@ -1773,7 +1773,7 @@ export const GameModals: React.FC<Props> = ({
                                 }
                               }}
                             >
-                              💎 Đổi 1,000,000 Đá + 1,000,000 Ngọc
+                              💎 Đổi 25M Đá + 2.5M Ngọc
                             </button>
                             <div style={{ fontSize: 10, color: '#d8b4fe', textAlign: 'center' }}>
                               🔒 Hoặc giữ trong túi chờ mở khóa SS2!

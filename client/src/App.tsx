@@ -60,7 +60,7 @@ export function App() {
   const [activeModal, setActiveModal] = useState<ModalId>(null);
   const [bagInitialTab, setBagInitialTab] = useState<'bag' | 'market'>('bag');
   const [activeNpcDialogue, setActiveNpcDialogue] = useState<'npc_elder' | 'npc_alchemist' | 'npc_merchant' | null>(null);
-  const [glitchPhase, setGlitchPhase] = useState<'none' | 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash'>('none');
+  const [glitchPhase, setGlitchPhase] = useState<'none' | 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze'>('none');
   const [kickedCommandText, setKickedCommandText] = useState<string>('/kick @player');
   const [activeGuide, setActiveGuide] = useState<GuidePayload | null>(null);
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
@@ -279,6 +279,22 @@ export function App() {
             showToast(msg.reason, 'error');
             window.setTimeout(() => setGlitchPhase('none'), 1600);
             break;
+          case 'key_pickup_glitch':
+            sfx.glitch(true);
+            setActiveModal(null);
+            setGlitchPhase('key_pickup_freeze');
+            window.setTimeout(() => {
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'leave_glitch_world' }));
+              }
+              setGlitchPhase('none');
+              sfx.pickup();
+              showToast(
+                `🔑 Đã thu hồi [${msg.itemName}] (+${msg.spiritStones.toLocaleString('en-US')} Đá & +${msg.immortalJade.toLocaleString('en-US')} Ngọc) về Sảnh!`,
+                'gold'
+              );
+            }, 1050);
+            break;
           case 'toast':
             showToast(msg.text, msg.tone || 'info');
             break;
@@ -396,7 +412,7 @@ export function App() {
         sfx.click();
         sendMsg({ type: 'get_leaderboard' });
         setActiveModal('leaderboard');
-      } else if (ent.kind === 'treasure') {
+      } else if (ent.kind === 'treasure' || ent.kind === 'ss2_key_drop') {
         sfx.pickup();
         sendMsg({ type: 'interact', entityId: ent.id });
       } else {
@@ -499,14 +515,19 @@ export function App() {
         brushDrawActive={brushDrawActive && self.weaponId === 'hoa'}
         inkColor={inkColor}
         glitchIntensity={
-          glitchPhase === 'corridor_dialogue'
+          glitchPhase === 'corridor_dialogue' || glitchPhase === 'key_pickup_freeze'
             ? 1
             : glitchPhase === 'kicked_flash'
-              ? 0.85
-              : glitchPhase === 'boss_intro'
-                ? 0.45
-                : 0
+              ? 0.9
+              : (self.uiCorruptUntil || 0) > Date.now()
+                ? 0.78
+                : glitchPhase === 'boss_intro'
+                  ? 0.5
+                  : self.worldId === 'glitch'
+                    ? 0.24
+                    : 0
         }
+        freezeFrame={glitchPhase === 'key_pickup_freeze'}
         onClearAutoTarget={() => setAutoTarget(null)}
         onMoveSync={(x, y, vx, vy, facing, seq) => sendMsg({ type: 'move', x, y, vx, vy, facing, seq })}
         onInteractEntity={handleInteractEntity}
@@ -580,7 +601,7 @@ export function App() {
         nearbyNpc={
           entities.find(
             (e) =>
-              (e.kind === 'elder' || e.kind === 'alchemist' || e.kind === 'merchant') &&
+              (e.kind === 'elder' || e.kind === 'alchemist' || e.kind === 'merchant' || e.kind === 'ss2_key_drop') &&
               Math.hypot(e.x - self.x, e.y - self.y) <= 220
           ) || null
         }

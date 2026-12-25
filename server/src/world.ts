@@ -953,7 +953,7 @@ export class GameWorld {
 
     switch (msg.type) {
       case 'move': {
-        const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7605 : WORLD_WIDTH - 40;
+        const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7655 : WORLD_WIDTH - 40;
         let nx = Math.max(40, Math.min(maxX, msg.x));
         let ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, msg.y));
         if (!p.flying && !isPointWalkable(nx, ny, p.worldId)) {

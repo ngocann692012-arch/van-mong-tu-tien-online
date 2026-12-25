@@ -401,6 +401,7 @@ interface Props {
   onCommitInkStroke: (points: { x: number; y: number }[], color: string) => void;
   onCorridorGlitchTrigger?: () => void;
   glitchIntensity?: number;
+  freezeFrame?: boolean;
 }
 
 interface Motes {
@@ -436,6 +437,7 @@ export const GameCanvas: React.FC<Props> = ({
   onCommitInkStroke,
   onCorridorGlitchTrigger,
   glitchIntensity = 0,
+  freezeFrame = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -451,6 +453,7 @@ export const GameCanvas: React.FC<Props> = ({
     brushDrawActive,
     inkColor,
     glitchIntensity,
+    freezeFrame,
   });
   stateRef.current = {
     self,
@@ -464,6 +467,7 @@ export const GameCanvas: React.FC<Props> = ({
     brushDrawActive,
     inkColor,
     glitchIntensity,
+    freezeFrame,
   };
 
   const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger });
@@ -500,6 +504,20 @@ export const GameCanvas: React.FC<Props> = ({
   >(new Map());
   const moveSeqRef = useRef(0);
   const lastForceSyncNonceRef = useRef(0);
+  const entityVisRef = useRef<
+    Map<
+      string,
+      {
+        rx: number;
+        ry: number;
+        vx: number;
+        vy: number;
+        facing: 'left' | 'right';
+        walkPhase: number;
+        speed: number;
+      }
+    >
+  >(new Map());
   const keysRef = useRef<Set<string>>(new Set());
   const clickTargetRef = useRef<{ x: number; y: number; entityId?: string } | null>(null);
   const cameraRef = useRef({
@@ -520,6 +538,7 @@ export const GameCanvas: React.FC<Props> = ({
     textListRef.current = [];
     burstsRef.current = [];
     ringsRef.current = [];
+    entityVisRef.current.clear();
     shakeRef.current = { amp: 0, flashAlpha: 0, flashColor: '#b8e8ff' };
   }, [self.worldId]);
 
@@ -963,7 +982,7 @@ export const GameCanvas: React.FC<Props> = ({
         }
 
         const onWoodenCorridorBand = curSelf.worldId === 'sect' && lp.y >= 485 && lp.y <= 628 && lp.x >= 3520;
-        const maxWorldX = onWoodenCorridorBand ? 7595 : WORLD_WIDTH - 50;
+        const maxWorldX = onWoodenCorridorBand ? 7650 : WORLD_WIDTH - 50;
         let nx = Math.max(50, Math.min(maxWorldX, lp.x + vx * dt));
         let ny = Math.max(50, Math.min(WORLD_HEIGHT - 50, lp.y + vy * dt));
         if (!curSelf.flying && !isPointWalkable(nx, ny, curSelf.worldId)) {
@@ -981,21 +1000,21 @@ export const GameCanvas: React.FC<Props> = ({
         lp.y = ny;
       }
 
-      // Easter Egg Long Wooden Torch Corridor State Machine (Extends OUTSIDE top-right edge of map: x=3635 -> 7600!)
+      // Easter Egg Long Wooden Torch Corridor State Machine (Strictly OUTSIDE top-right map edge: bridge starts at x=3842 -> 7662!)
       const corr = corridorRef.current;
       if (curSelf.worldId === 'sect') {
-        const onWoodenCorridor = lp.x >= 3630 && lp.y >= 475 && lp.y <= 640;
+        const onWoodenCorridor = lp.x >= 3770 && lp.y >= 475 && lp.y <= 640;
         if (onWoodenCorridor) {
           // Surrounding sky smoothly darkens as you walk further outside the map!
-          const targetDark = Math.max(0, Math.min(0.96, (lp.x - 3680) / 2350));
+          const targetDark = Math.max(0, Math.min(0.96, (lp.x - 3830) / 2350));
           corr.darkness += (targetDark - corr.darkness) * Math.min(1, dt * 3.5);
-          // Reached the ancient dead-end wall at the far end of the wooden corridor!
-          if (lp.x >= 7525) {
-            lp.x = Math.min(lp.x, 7575);
+          // Reached the silent ancient dead-end wall at the far end (no hints!)
+          if (lp.x >= 7580) {
+            lp.x = Math.min(lp.x, 7630);
             if (!corr.wallHit) {
               corr.wallHit = true;
               corr.wallHitX = lp.x;
-              shakeRef.current.amp = Math.max(shakeRef.current.amp, 6);
+              shakeRef.current.amp = Math.max(shakeRef.current.amp, 5);
             }
           }
           // After hitting the end wall, turning around and walking ~115px back triggers REAL framebuffer crash glitch!
@@ -1090,7 +1109,7 @@ export const GameCanvas: React.FC<Props> = ({
       // Smoothly allow camera to follow player OUTSIDE the top-right edge along the secret wooden corridor!
       const camMaxRight =
         curSelf.worldId === 'sect' && (lp.x > 3560 || cam.x > WORLD_WIDTH - halfViewW) && lp.y < 820
-          ? 7760
+          ? 7810
           : WORLD_WIDTH;
       const viewX = Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x)) + shakeX;
       const viewY = Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y)) + shakeY;
@@ -1221,12 +1240,97 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.restore();
       }
 
+      // LAYER 2.2: Live Animated Glitch Map Reality-Corruption Tiles (Flickering / Swapping / Color-Shifting Black-Magenta Blocks!)
+      if (curSelf.worldId === 'glitch') {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        const gStep = Math.floor(tSec * 6);
+        const fastStep = Math.floor(tSec * 14);
+        const palettePairs: [string, string][] = [
+          ['#06020d', '#f028ff'],
+          ['#090212', '#ff2e88'],
+          ['#040610', '#a855f7'],
+          ['#050a14', '#22d3ee'],
+          ['#12021a', '#e879f9'],
+        ];
+
+        // 16 drifting & position-swapping black-magenta missing-texture checker clusters around the arena
+        const tileAnchors = [
+          { x: 1120, y: 690, w: 128, h: 96 },
+          { x: 2560, y: 670, w: 128, h: 96 },
+          { x: 1040, y: 1240, w: 144, h: 96 },
+          { x: 2610, y: 1210, w: 144, h: 96 },
+          { x: 1450, y: 575, w: 96, h: 64 },
+          { x: 2290, y: 585, w: 96, h: 64 },
+          { x: 1320, y: 1495, w: 112, h: 64 },
+          { x: 2380, y: 1480, w: 112, h: 64 },
+          { x: 1710, y: 820, w: 64, h: 64 },
+          { x: 2065, y: 1185, w: 64, h: 64 },
+          { x: 1525, y: 1030, w: 80, h: 48 },
+          { x: 2255, y: 970, w: 80, h: 48 },
+        ];
+
+        for (let i = 0; i < tileAnchors.length; i++) {
+          const base = tileAnchors[i];
+          // Periodically swap two patches' positions & flicker visibility!
+          const swapIdx = (i + Math.floor((gStep + i * 3) / 11)) % tileAnchors.length;
+          const useSwap = ((gStep + i * 7) % 13) < 4;
+          const anchor = useSwap ? tileAnchors[swapIdx] : base;
+          const flickerOn = ((fastStep + i * 5) % 9) !== 0;
+          if (!flickerOn) continue;
+
+          const pair = palettePairs[(Math.floor(gStep / 3) + i) % palettePairs.length];
+          const jx = ((fastStep * (i + 3)) % 11 === 0 ? (((fastStep * 13 + i) % 15) - 7) : 0);
+          const jy = ((fastStep * (i + 5)) % 13 === 0 ? (((fastStep * 7 + i) % 11) - 5) : 0);
+          const ox = Math.round(anchor.x + jx);
+          const oy = Math.round(anchor.y + jy);
+          const cell = 16;
+          const cols = Math.floor(anchor.w / cell);
+          const rows = Math.floor(anchor.h / cell);
+          const invertChecker = ((gStep + i) % 2) === 0;
+
+          ctx.globalAlpha = useSwap ? 0.62 : 0.48;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const isDark = ((r + c + (invertChecker ? 1 : 0)) % 2) === 0;
+              ctx.fillStyle = isDark ? pair[0] : pair[1];
+              ctx.fillRect(ox + c * cell, oy + r * cell, cell, cell);
+            }
+          }
+          // Thin neon glitch rim
+          ctx.strokeStyle = pair[1];
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = 0.65;
+          ctx.strokeRect(ox, oy, cols * cell, rows * cell);
+        }
+
+        // Pulsing Yin-Yang arena corruption rings + floating hex memory shards
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.28 + 0.16 * Math.sin(tSec * 4.5);
+        ctx.strokeStyle = gStep % 4 === 0 ? '#22d3ee' : '#e85cff';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([18, 12]);
+        ctx.beginPath();
+        ctx.ellipse(1920, 1050, 520 + Math.sin(tSec * 2) * 14, 270 + Math.cos(tSec * 2) * 10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Floating corrupted pixel shards drifting upward across the void
+        ctx.globalCompositeOperation = 'source-over';
+        for (let s = 0; s < 22; s++) {
+          const sx = 1040 + ((s * 173 + Math.floor(tSec * 36 * (s % 2 === 0 ? 1 : -1))) % 1760 + 1760) % 1760;
+          const sy = 560 + (((s * 97 - Math.floor(tSec * 42)) % 980) + 980) % 980;
+          ctx.globalAlpha = 0.35 + 0.45 * Math.abs(Math.sin(tSec * 7 + s));
+          ctx.fillStyle = s % 3 === 0 ? '#ff2e88' : s % 3 === 1 ? '#c084fc' : '#22d3ee';
+          ctx.fillRect(Math.round(sx), Math.round(sy), s % 2 === 0 ? 10 : 6, s % 3 === 0 ? 4 : 8);
+        }
+        ctx.restore();
+      }
+
       if (curSelf.worldId === 'sect') {
-        // Hidden Long Wooden Torch Corridor connecting strictly OUTSIDE the eastern top-right edge of Linh Thú Viên (x=3635 -> 7605)!
-        // NEVER overlaps the map — invisible until you approach the top-right edge (3635, 556)!
-        const dNearEdge = Math.hypot(lp.x - 3635, lp.y - 556);
-        const onCorr = lp.x >= 3620 && lp.y >= 470 && lp.y <= 645;
-        const pathReveal = onCorr ? 1 : Math.max(0, 1 - dNearEdge / 225);
+        // Hidden Long Wooden Torch Corridor STRICTLY OUTSIDE the eastern edge of the map (x=3842 -> 7662)!
+        // NEVER overlaps Linh Thú Viên — only fades in AFTER stepping out past the map edge (x > 3760)!
+        const pathReveal = lp.x <= 3755 ? 0 : Math.min(1, (lp.x - 3755) / 105);
 
         // Progressively darken the surrounding sky & distant map as you walk deeper outside the map!
         if (corridorRef.current.darkness > 0.015) {
@@ -1241,8 +1345,8 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.globalAlpha = Math.min(1, pathReveal);
           ctx.imageSmoothingEnabled = false;
 
-          const startX = 3632;
-          const endX = 7612;
+          const startX = 3842;
+          const endX = 7662;
           const topY = 500;
           const deckH = 110;
           const visLeft = Math.max(startX, Math.floor((viewX - halfViewW - 220) / 24) * 24);
@@ -1381,13 +1485,6 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.strokeStyle = '#120a05';
               ctx.lineWidth = 3;
               ctx.strokeRect(wx, topY - 68, 64, deckH + 108);
-
-              if (corridorRef.current.wallHit) {
-                ctx.font = 'bold 13px "Pixelify Sans", monospace';
-                ctx.textAlign = 'center';
-                ctx.fillStyle = '#f3d2a2';
-                ctx.fillText('← ĐƯỜNG CÙNG · QUAY LẠI...', wx - 42, topY - 78);
-              }
             }
           }
           ctx.restore();
@@ -1437,9 +1534,63 @@ export const GameCanvas: React.FC<Props> = ({
           };
 
       const renderables: Renderable[] = [];
+      const seenEntIds = new Set<string>();
       for (const ent of allEntities) {
         if (ent.respawnAt > Date.now()) continue;
-        renderables.push({ kind: 'entity', y: ent.y, ent });
+        seenEntIds.add(ent.id);
+        const isMobileEnt =
+          ent.kind === 'demon_beast' ||
+          ent.kind === 'trial_boss' ||
+          ent.kind === 'tower_boss' ||
+          ent.kind === 'world_boss' ||
+          ent.kind === 'unknown_boss';
+        if (isMobileEnt) {
+          let ev = entityVisRef.current.get(ent.id);
+          if (!ev) {
+            ev = {
+              rx: ent.x,
+              ry: ent.y,
+              vx: ent.vx || 0,
+              vy: ent.vy || 0,
+              facing: ent.facing || ent.unknownFacing || 'left',
+              walkPhase: Math.random() * 6,
+              speed: 0,
+            };
+            entityVisRef.current.set(ent.id, ev);
+          }
+          const prevX = ev.rx;
+          const prevY = ev.ry;
+          const errDist = Math.hypot(ent.x - ev.rx, ent.y - ev.ry);
+          if (errDist > 420) {
+            ev.rx = ent.x;
+            ev.ry = ent.y;
+          } else {
+            // Smooth 60fps glide + gentle velocity follow so ALL bosses & Unknown move fluidly like real players!
+            const blend = Math.min(1, dt * (ent.kind === 'unknown_boss' ? 7.8 : 6.2));
+            ev.rx += (ent.x - ev.rx) * blend;
+            ev.ry += (ent.y - ev.ry) * blend;
+          }
+          const mvDx = ev.rx - prevX;
+          const mvDy = ev.ry - prevY;
+          const instSpd = Math.hypot(mvDx, mvDy) / Math.max(0.008, dt);
+          ev.speed += (instSpd - ev.speed) * Math.min(1, dt * 10);
+          if (Math.abs(mvDx) > 0.35) {
+            ev.facing = mvDx < 0 ? 'left' : 'right';
+          } else if (ent.facing || ent.unknownFacing) {
+            ev.facing = ent.facing || ent.unknownFacing || ev.facing;
+          }
+          ev.walkPhase += dt * (ev.speed > 14 ? Math.min(15, 6.5 + ev.speed * 0.025) : 2.2);
+          renderables.push({
+            kind: 'entity',
+            y: ev.ry,
+            ent: { ...ent, x: ev.rx, y: ev.ry, facing: ev.facing, unknownFacing: ev.facing },
+          });
+        } else {
+          renderables.push({ kind: 'entity', y: ent.y, ent });
+        }
+      }
+      for (const eid of Array.from(entityVisRef.current.keys())) {
+        if (!seenEntIds.has(eid)) entityVisRef.current.delete(eid);
       }
 
       if (manifest?.occluders) {
@@ -1616,12 +1767,91 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.fillText(ent.name, cx, Math.round(cy - 34));
             continue;
           }
+          if (ent.kind === 'ss2_key_drop') {
+            const bobY = Math.sin(tSec * 5.2) * 7;
+            const cx = Math.round(ent.x);
+            const cy = Math.round(ent.y - 18 + bobY);
+            // Pulsing Golden-Violet Reality Beacon under dropped Chìa Khóa SS2!
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const beaconR = 46 + Math.sin(tSec * 6) * 8;
+            const grad = ctx.createRadialGradient(cx, ent.y, 4, cx, ent.y, beaconR);
+            grad.addColorStop(0, 'rgba(255, 224, 112, 0.72)');
+            grad.addColorStop(0.55, 'rgba(217, 70, 239, 0.36)');
+            grad.addColorStop(1, 'rgba(217, 70, 239, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(cx, ent.y, beaconR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#f5c451';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(cx, ent.y + 4, 34 + Math.sin(tSec * 5) * 4, 13, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // Pixel Golden-Glitch Key Sprite
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(Math.sin(tSec * 3.2) * 0.14);
+            ctx.fillStyle = '#240a33';
+            ctx.fillRect(-20, -10, 42, 20);
+            // Key bow (ring)
+            ctx.fillStyle = '#f5c451';
+            ctx.fillRect(-18, -8, 16, 16);
+            ctx.fillStyle = '#180524';
+            ctx.fillRect(-14, -4, 8, 8);
+            ctx.fillStyle = '#e879f9';
+            ctx.fillRect(-12, -2, 4, 4);
+            // Key shaft & teeth
+            ctx.fillStyle = '#ffe896';
+            ctx.fillRect(-2, -3, 22, 6);
+            ctx.fillStyle = '#f5c451';
+            ctx.fillRect(10, 3, 4, 6);
+            ctx.fillRect(16, 3, 4, 8);
+            ctx.restore();
+
+            ctx.font = 'bold 14px "Pixelify Sans", monospace';
+            ctx.textAlign = 'center';
+            const kTxt = '🔑 NHẶT: CHÌA KHÓA SS2';
+            const kw = ctx.measureText(kTxt).width + 18;
+            ctx.fillStyle = 'rgba(22, 6, 32, 0.94)';
+            ctx.fillRect(Math.round(cx - kw / 2), Math.round(cy - 38), Math.round(kw), 22);
+            ctx.strokeStyle = Math.floor(tSec * 8) % 2 === 0 ? '#f5c451' : '#e879f9';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(Math.round(cx - kw / 2), Math.round(cy - 38), Math.round(kw), 22);
+            ctx.fillStyle = '#ffe896';
+            ctx.fillText(kTxt, cx, Math.round(cy - 22));
+            continue;
+          }
           if (ent.kind === 'trial_boss' || ent.kind === 'tower_boss' || ent.kind === 'world_boss') {
+            const ev = entityVisRef.current.get(ent.id);
+            const moving = (ev?.speed || 0) > 14;
+            const wPhase = ev?.walkPhase || tSec * 3;
+            const walkBob = moving ? -Math.abs(Math.sin(wPhase)) * 8 : Math.sin(tSec * 3.2) * 2.5;
+            const walkTilt = moving ? Math.sin(wPhase) * 0.065 : 0;
+            const squashY = moving ? 1 + Math.cos(wPhase * 2) * 0.045 : 1;
+            const squashX = moving ? 1 - Math.cos(wPhase * 2) * 0.04 : 1;
             const bRow = Math.max(0, Math.min(23, (ent.bossRealmId ?? 0) % 24));
-            const bFrame = Math.floor(tSec * 5) % 4;
+            const bFrame = Math.floor(tSec * (moving ? 9 : 5)) % 4;
             const dw = ent.kind === 'world_boss' ? 196 : 154;
             const dh = ent.kind === 'world_boss' ? 196 : 154;
             const pulse = 0.65 + 0.3 * Math.sin(tSec * 5);
+
+            // Animated stride dust puffs when boss is walking/charging
+            if (moving && Math.random() < 0.25) {
+              burstsRef.current.push({
+                x: ent.x + (Math.random() - 0.5) * 32,
+                y: ent.y + 6,
+                vx: (Math.random() - 0.5) * 32,
+                vy: -14 - Math.random() * 18,
+                size: 5,
+                color: ent.enraged ? '#ff7b8a' : '#d8c4ff',
+                life: 0,
+                maxLife: 0.42,
+                gravity: -10,
+              });
+            }
 
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
@@ -1641,14 +1871,19 @@ export const GameCanvas: React.FC<Props> = ({
 
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
             ctx.beginPath();
-            ctx.ellipse(ent.x, ent.y + 10, ent.kind === 'world_boss' ? 58 : 44, 15, 0, 0, Math.PI * 2);
+            ctx.ellipse(ent.x, ent.y + 10, (ent.kind === 'world_boss' ? 58 : 44) * (moving ? 0.92 : 1), 15, 0, 0, Math.PI * 2);
             ctx.fill();
 
             if (bossImg && bossImg.complete) {
+              ctx.save();
               ctx.imageSmoothingEnabled = false;
+              ctx.translate(Math.round(ent.x), Math.round(ent.y + 14 + walkBob));
+              ctx.rotate(walkTilt);
+              ctx.scale((ent.facing === 'left' ? -1 : 1) * squashX, squashY);
               if (ent.hitFlashUntil > Date.now()) ctx.filter = 'brightness(2.3)';
-              ctx.drawImage(bossImg, bFrame * 64, bRow * 64, 64, 64, Math.round(ent.x - dw / 2), Math.round(ent.y - dh + 18), dw, dh);
+              ctx.drawImage(bossImg, bFrame * 64, bRow * 64, 64, 64, -dw / 2, -dh, dw, dh);
               ctx.filter = 'none';
+              ctx.restore();
             }
 
             ctx.font = 'bold 15px "Pixelify Sans", monospace';
@@ -1679,20 +1914,39 @@ export const GameCanvas: React.FC<Props> = ({
             continue;
           }
           if (ent.kind === 'unknown_boss') {
+            const ev = entityVisRef.current.get(ent.id);
+            const isMovingVis = (ev?.speed || 0) > 12 || ent.unknownAnim === 'move';
+            const wPhase = ev?.walkPhase || tSec * 4;
             const uRow =
               ent.unknownAnim === 'unstable'
                 ? 3
                 : ent.unknownAnim === 'attack'
                   ? 2
-                  : ent.unknownAnim === 'move'
+                  : isMovingVis
                     ? 1
                     : 0;
-            const uFrame = Math.floor(tSec * (uRow === 3 ? 8 : 6)) % 4;
-            const dw = 152;
-            const dh = 152;
+            const uFrame = Math.floor(tSec * (uRow === 3 ? 9 : uRow === 1 ? 8 : 6)) % 4;
+            const dw = 156;
+            const dh = 156;
             const phase = ent.unknownPhase || 1;
-            const jitX = Math.sin(tSec * 29) > 0.78 ? Math.round(Math.cos(tSec * 53) * (3 + phase * 2)) : 0;
-            const jitY = Math.sin(tSec * 23) > 0.85 ? Math.round(Math.sin(tSec * 41) * 3) : 0;
+            const strideBob = isMovingVis ? -Math.abs(Math.sin(wPhase)) * 7 : Math.sin(tSec * 3.5) * 3;
+            const strideTilt = isMovingVis ? Math.sin(wPhase) * 0.06 : 0;
+            const jitX = Math.sin(tSec * 29) > 0.84 ? Math.round(Math.cos(tSec * 53) * (2 + phase)) : 0;
+            const jitY = Math.sin(tSec * 23) > 0.88 ? Math.round(Math.sin(tSec * 41) * 2) : 0;
+
+            if (isMovingVis && Math.random() < 0.35) {
+              burstsRef.current.push({
+                x: ent.x + (Math.random() - 0.5) * 28,
+                y: ent.y + 4,
+                vx: -(ent.vx || 0) * 0.14 + (Math.random() - 0.5) * 22,
+                vy: -(ent.vy || 0) * 0.14 - 12,
+                size: 5,
+                color: Math.random() < 0.5 ? '#d946ef' : '#22d3ee',
+                life: 0,
+                maxLife: 0.45,
+                gravity: -8,
+              });
+            }
 
             // Eerie glitch void halo beneath Unknown
             ctx.save();
@@ -1718,12 +1972,14 @@ export const GameCanvas: React.FC<Props> = ({
             if (unknownBossImg && unknownBossImg.complete) {
               ctx.save();
               ctx.imageSmoothingEnabled = false;
-              ctx.translate(Math.round(ent.x + jitX), Math.round(ent.y - dh / 2 + 16 + jitY));
+              ctx.translate(Math.round(ent.x + jitX), Math.round(ent.y - dh / 2 + 16 + strideBob + jitY));
+              ctx.rotate(strideTilt);
               if (ent.unknownFacing === 'left') ctx.scale(-1, 1);
-              // Chromatic ghost afterimage
-              ctx.globalAlpha = 0.36;
+              // Velocity-trailing chromatic ghost afterimage
+              const trailOff = isMovingVis ? 8 : 4;
+              ctx.globalAlpha = 0.34;
               ctx.filter = 'hue-rotate(90deg)';
-              ctx.drawImage(unknownBossImg, uFrame * 64, uRow * 64, 64, 64, -dw / 2 - 4, -dh / 2, dw, dh);
+              ctx.drawImage(unknownBossImg, uFrame * 64, uRow * 64, 64, 64, -dw / 2 - trailOff, -dh / 2, dw, dh);
               ctx.globalAlpha = 1;
               ctx.filter = ent.hitFlashUntil > Date.now() ? 'brightness(2.5) contrast(1.4)' : 'none';
               ctx.drawImage(unknownBossImg, uFrame * 64, uRow * 64, 64, 64, -dw / 2, -dh / 2, dw, dh);
@@ -1826,7 +2082,10 @@ export const GameCanvas: React.FC<Props> = ({
           if (!entImg || !entMeta) continue;
           const info = entMeta.entities[ent.kind];
           if (!info) continue;
-          const frameIdx = Math.floor(tSec * 4) % info.frames;
+          const evBeast = ent.kind === 'demon_beast' ? entityVisRef.current.get(ent.id) : undefined;
+          const beastMoving = (evBeast?.speed || 0) > 12;
+          const beastBob = beastMoving ? -Math.abs(Math.sin(evBeast?.walkPhase || 0)) * 5 : 0;
+          const frameIdx = Math.floor(tSec * (beastMoving ? 8 : 4)) % info.frames;
           const drawScale = ent.kind === 'herb' ? 1.55 : 2.1;
           const dw = 48 * drawScale;
           const dh = 48 * drawScale;
@@ -1836,6 +2095,9 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.ellipse(ent.x, ent.y + 4, 18, 7, 0, 0, Math.PI * 2);
           ctx.fill();
 
+          ctx.save();
+          ctx.translate(Math.round(ent.x), Math.round(ent.y + 10 + beastBob));
+          if (ent.kind === 'demon_beast' && ent.facing === 'left') ctx.scale(-1, 1);
           if (ent.hitFlashUntil > Date.now()) {
             ctx.filter = 'brightness(2.2)';
           }
@@ -1845,12 +2107,13 @@ export const GameCanvas: React.FC<Props> = ({
             info.row * 48,
             48,
             48,
-            Math.round(ent.x - dw / 2),
-            Math.round(ent.y - dh + 10),
+            Math.round(-dw / 2),
+            Math.round(-dh),
             dw,
             dh
           );
           ctx.filter = 'none';
+          ctx.restore();
 
           ctx.font = 'bold 13px "Pixelify Sans", monospace';
           ctx.textAlign = 'center';
@@ -2283,15 +2546,22 @@ export const GameCanvas: React.FC<Props> = ({
           gBuf.height = ch;
         }
         const gCtx = gBuf.getContext('2d');
-        // Capture real live canvas frame — freeze it intermittently to create authentic crash stutter!
-        const shouldFreeze = now < glitchFreezeUntilRef.current;
-        if (!shouldFreeze && gCtx) {
+        // Capture real live canvas frame — freeze completely on key pickup (1s), or stutter intermittently during glitch!
+        const hardFreeze = Boolean(stateRef.current.freezeFrame);
+        const shouldFreeze = hardFreeze ? glitchFreezeUntilRef.current === -1 : now < glitchFreezeUntilRef.current;
+        if (hardFreeze && glitchFreezeUntilRef.current !== -1 && gCtx) {
           gCtx.drawImage(canvas, 0, 0);
-          if (Math.random() < 0.24 * gInt) {
-            glitchFreezeUntilRef.current = now + 70 + Math.random() * 140;
+          glitchFreezeUntilRef.current = -1;
+        } else if (!hardFreeze) {
+          if (glitchFreezeUntilRef.current === -1) glitchFreezeUntilRef.current = 0;
+          if (!shouldFreeze && gCtx) {
+            gCtx.drawImage(canvas, 0, 0);
+            if (Math.random() < 0.22 * gInt) {
+              glitchFreezeUntilRef.current = now + 70 + Math.random() * 140;
+            }
           }
         }
-        if (shouldFreeze) {
+        if (shouldFreeze || hardFreeze) {
           ctx.drawImage(gBuf, 0, 0);
         }
         // Occasional 1-frame signal dropout (pure black stutter blink)
@@ -2353,7 +2623,7 @@ export const GameCanvas: React.FC<Props> = ({
     const lp = localPosRef.current;
     const camMaxRight =
       stateRef.current.self.worldId === 'sect' && (lp.x > 3560 || cam.x > WORLD_WIDTH - halfViewW) && lp.y < 820
-        ? 7760
+        ? 7810
         : WORLD_WIDTH;
     const viewX = Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x));
     const viewY = Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y));
@@ -2441,16 +2711,16 @@ export const GameCanvas: React.FC<Props> = ({
     const now = Date.now();
     const clickedEnt = stateRef.current.entities.find((ent) => {
       if (ent.respawnAt > now) return false;
-      const isNpc = ent.kind === 'elder' || ent.kind === 'alchemist' || ent.kind === 'merchant';
-      const hitRadius = isNpc ? 82 : 60;
-      const centerY = isNpc ? ent.y - 42 : ent.y - 25;
+      const isNpcOrKey = ent.kind === 'elder' || ent.kind === 'alchemist' || ent.kind === 'merchant' || ent.kind === 'ss2_key_drop';
+      const hitRadius = isNpcOrKey ? 86 : 60;
+      const centerY = isNpcOrKey ? ent.y - 36 : ent.y - 25;
       return Math.hypot(ent.x - wx, centerY - wy) < hitRadius;
     });
 
     if (clickedEnt) {
-      const isNpc = clickedEnt.kind === 'elder' || clickedEnt.kind === 'alchemist' || clickedEnt.kind === 'merchant';
+      const isNpcOrKey = clickedEnt.kind === 'elder' || clickedEnt.kind === 'alchemist' || clickedEnt.kind === 'merchant' || clickedEnt.kind === 'ss2_key_drop';
       const dist = Math.hypot(clickedEnt.x - localPosRef.current.x, clickedEnt.y - localPosRef.current.y);
-      if (dist <= (isNpc ? 240 : 165)) {
+      if (dist <= (isNpcOrKey ? 240 : 165)) {
         callbacksRef.current.onInteractEntity(clickedEnt);
         return;
       }

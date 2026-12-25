@@ -182,16 +182,24 @@ export interface PlayerPrivateState extends PlayerPublicState {
   partnerRequestFrom?: { id: string; name: string; username?: string } | null;
   activeTowerFloor?: number;
   worldBoss?: WorldBossBannerState | null;
+  uiCorruptUntil?: number;
+  cdHackUntil?: number;
+  jammedSkillSlot?: SkillSlotId | null;
+  jammedSkillUntil?: number;
 }
 
 export interface WorldEntityState {
   id: string;
   worldId: WorldId;
-  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure' | 'trial_boss' | 'tower_boss' | 'world_boss' | 'unknown_boss';
+  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure' | 'trial_boss' | 'tower_boss' | 'world_boss' | 'unknown_boss' | 'ss2_key_drop';
   name: string;
   zoneId: string;
   x: number;
   y: number;
+  vx?: number;
+  vy?: number;
+  facing?: 'left' | 'right';
+  anim?: 'idle' | 'move' | 'attack' | 'unstable' | 'flee';
   hp: number;
   maxHp: number;
   respawnAt: number;
@@ -201,13 +209,14 @@ export interface WorldEntityState {
   ownerId?: string;
   aggro?: boolean;
   enraged?: boolean;
-  unknownAnim?: 'idle' | 'move' | 'attack' | 'unstable';
+  unknownAnim?: 'idle' | 'move' | 'attack' | 'unstable' | 'flee';
   unknownFacing?: 'left' | 'right';
   unknownPhase?: 1 | 2 | 3;
   kickCast?: {
     targetId: string;
     targetName: string;
     commandText: string;
+    cmdKind?: 'kick' | 'cd_lock' | 'corrupt_ui' | 'ban_skill' | 'tp_swap' | 'slow' | 'drain_mp' | 'flee';
     startedAt: number;
     executeAt: number;
   } | null;
@@ -447,4 +456,5 @@ export type ServerMessage =
   | { type: 'market_update'; market: MarketListing[] }
   | { type: 'guide_push'; guide: GuidePayload }
   | { type: 'glitch_kicked'; commandText: string; reason: string }
+  | { type: 'key_pickup_glitch'; itemName: string; spiritStones: number; immortalJade: number }
   | { type: 'toast'; text: string; tone?: 'info' | 'gold' | 'error' };

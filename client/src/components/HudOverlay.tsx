@@ -212,8 +212,15 @@ export const HudOverlay: React.FC<Props> = ({
     { id: 'hanhtrang', label: 'Hành Trang', icon: 'hanhtrang' },
   ];
 
+  const isInGlitch = self.worldId === 'glitch';
+  const isSevereCorrupt = (self.uiCorruptUntil || 0) > nowTick;
+  const cdHackedLeft = Math.max(0, Math.ceil(((self.cdHackUntil || 0) - nowTick) / 1000));
+  const jammedSlot = (self.jammedSkillUntil || 0) > nowTick ? self.jammedSkillSlot : null;
+  const jammedLeft = Math.max(0, Math.ceil(((self.jammedSkillUntil || 0) - nowTick) / 1000));
+
   return (
     <div
+      className={isSevereCorrupt ? 'glitch-hud-melt glitch-hud-severe' : isInGlitch ? 'glitch-hud-melt' : undefined}
       style={{
         position: 'fixed',
         inset: 0,
@@ -221,6 +228,39 @@ export const HudOverlay: React.FC<Props> = ({
         zIndex: 10,
       }}
     >
+      {isInGlitch && <div className="glitch-melt-drip-bar" />}
+      {(isSevereCorrupt || cdHackedLeft > 0 || jammedLeft > 0) && (
+        <div
+          style={{
+            position: 'fixed',
+            top: isMobile ? 54 : 74,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 32,
+            display: 'flex',
+            gap: 6,
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          {isSevereCorrupt && (
+            <span className="px-tag" style={{ color: '#ff48b0', borderColor: '#ff2e88', background: 'rgba(20,2,26,0.94)', fontSize: 10 }}>
+              {zalgoify('/corrupt_ui :: UI TAN CHẢY', 1)}
+            </span>
+          )}
+          {cdHackedLeft > 0 && (
+            <span className="px-tag" style={{ color: '#d8b4fe', borderColor: '#a855f7', background: 'rgba(20,2,26,0.94)', fontSize: 10 }}>
+              ⏱ /cd_lock +75% ({cdHackedLeft}s)
+            </span>
+          )}
+          {jammedLeft > 0 && jammedSlot && (
+            <span className="px-tag" style={{ color: '#fda4af', borderColor: '#ff2e88', background: 'rgba(30,2,22,0.94)', fontSize: 10 }}>
+              ⛔ /ban_skill {jammedSlot.toUpperCase()} ({jammedLeft}s)
+            </span>
+          )}
+        </div>
+      )}
       {/* TOP-LEFT CHARACTER CARD */}
       <div
         className="px-box px-box-gold"
@@ -1215,8 +1255,12 @@ export const HudOverlay: React.FC<Props> = ({
               boxShadow: '0 4px 0 #1a1204, 0 0 18px rgba(245, 196, 81, 0.45)',
             }}
           >
-            <span>💬</span>
-            <span>Nói Chuyện: {nearbyNpc.name}</span>
+            <span>{nearbyNpc.kind === 'ss2_key_drop' ? '🔑' : '💬'}</span>
+            <span>
+              {nearbyNpc.kind === 'ss2_key_drop'
+                ? 'Nhặt: Chìa Khóa SS2!'
+                : `Nói Chuyện: ${nearbyNpc.name}`}
+            </span>
           </button>
         </div>
       )}
@@ -1392,11 +1436,11 @@ export const HudOverlay: React.FC<Props> = ({
         </div>
       )}
 
-      {/* BOTTOM-RIGHT ERGONOMIC THUMB-ARC SKILL CLUSTER (Mobile Spam-Friendly!) */}
+      {/* BOTTOM-RIGHT ERGONOMIC THUMB-ARC SKILL CLUSTER (Guaranteed 0px Overlap on Mobile!) */}
       {(() => {
-        const atkSize = isShortLandscape ? 60 : isMobile ? 74 : 88;
-        const skSize = isShortLandscape ? 44 : isMobile ? 52 : 62;
-        const radius = isShortLandscape ? 76 : isMobile ? 96 : 114;
+        const atkSize = isShortLandscape ? 58 : isMobile ? 68 : 84;
+        const skSize = isShortLandscape ? 42 : isMobile ? 48 : 58;
+        const radius = isShortLandscape ? 92 : isMobile ? 108 : 128;
         const arcLayout: { slot: SkillSlotId; icon: string; angleDeg: number }[] = [
           {
             slot: 's2',
@@ -1412,7 +1456,7 @@ export const HudOverlay: React.FC<Props> = ({
                 : self.weaponId === 'bass'
                 ? 'bass_amp'
                 : 'loiphap',
-            angleDeg: 174,
+            angleDeg: 180,
           },
           {
             slot: 's4',
@@ -1428,7 +1472,7 @@ export const HudOverlay: React.FC<Props> = ({
                 : self.weaponId === 'bass'
                 ? 'bass_amp'
                 : 'vankiem',
-            angleDeg: 145,
+            angleDeg: 148,
           },
           {
             slot: 's1',
@@ -1443,168 +1487,17 @@ export const HudOverlay: React.FC<Props> = ({
           {
             slot: 's3',
             icon: self.weaponId === 'ngoclong' ? 'jade_lotus' : 'danhoi',
-            angleDeg: 86,
+            angleDeg: 84,
           },
         ];
-        const clusterW = radius + skSize + (isShortLandscape ? 28 : 36);
-        const clusterH = Math.round(atkSize / 2 + radius + skSize / 2 + (self.weaponId === 'hoa' ? (isShortLandscape ? 54 : 68) : isShortLandscape ? 28 : 34));
+        const clusterW = Math.round(atkSize / 2 + radius + skSize / 2 + 12);
+        const clusterH = Math.round(atkSize / 2 + radius + skSize / 2 + (self.weaponId === 'hoa' ? (isShortLandscape ? 58 : 72) : isShortLandscape ? 32 : 40));
         const inkPalette = ['#141824', '#ff4d6d', '#ffe28a', '#4de8c2', '#c37dff'];
+        const healBtnSize = isShortLandscape ? 46 : isMobile ? 52 : 60;
 
         return (
-          <div
-            style={{
-              position: 'absolute',
-              right: isMobile ? 8 : 14,
-              bottom: isCompactPortrait ? 50 : isShortLandscape ? 8 : 14,
-              width: clusterW,
-              height: clusterH,
-              pointerEvents: 'none',
-            }}
-          >
-            {/* Stacked Top-Right of Skill Cluster: Brush Bar (Hoạ) + NGỰ KIẾM & TỰ TU (never overlap!) */}
-            <div
-              style={{
-                position: 'absolute',
-                top: self.weaponId === 'hoa' && isShortLandscape ? -14 : 0,
-                right: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'flex-end',
-                gap: 4,
-                pointerEvents: 'none',
-              }}
-            >
-              {self.weaponId === 'hoa' && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    pointerEvents: 'auto',
-                    background: 'rgba(10, 14, 26, 0.9)',
-                    border: `2px solid ${brushDrawActive ? '#4de8c2' : '#354166'}`,
-                    padding: '2px 5px',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  <button
-                    className={`px-btn ${brushDrawActive ? 'px-btn-jade' : 'px-btn-gold'}`}
-                    onClick={() => {
-                      sfx.click();
-                      onToggleBrushDraw();
-                    }}
-                    title="Bật chế độ vẽ tự do trên bản đồ (Phím B)"
-                    style={{ padding: isMobile ? '2px 6px' : '4px 9px', fontSize: isMobile ? 10 : 11, gap: 4 }}
-                  >
-                    <PixelIcon name="brush" size={12} />
-                    <span>{brushDrawActive ? 'VẼ: BẬT' : 'BÚT VẼ'}</span>
-                  </button>
-                  {inkPalette.map((col) => (
-                    <button
-                      key={col}
-                      type="button"
-                      onClick={() => {
-                        sfx.click();
-                        onChangeInkColor(col);
-                        if (!brushDrawActive) onToggleBrushDraw();
-                      }}
-                      title="Chọn màu mực"
-                      style={{
-                        width: isMobile ? 15 : 18,
-                        height: isMobile ? 15 : 18,
-                        background: col,
-                        border: inkColor === col ? '2px solid #fff' : '2px solid #4a5880',
-                        cursor: 'pointer',
-                        padding: 0,
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
-
-              <div
-                style={{
-                  display: 'flex',
-                  gap: isShortLandscape ? 4 : 6,
-                  pointerEvents: 'auto',
-                }}
-              >
-                <button
-                  className={`px-btn ${self.autoCultivate ? 'px-btn-jade' : ''}`}
-                  onClick={() => {
-                    sfx.click();
-                    onToggleAuto();
-                  }}
-                  title="Tự Động Tu Luyện & Đánh Quái (C)"
-                  style={{ padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11 }}
-                >
-                  {self.autoCultivate ? 'TỰ TU: BẬT' : 'TỰ TU: TẮT'}
-                </button>
-
-                <button
-                  className={`px-btn ${self.flying ? 'px-btn-jade' : 'px-btn-gold'}`}
-                  onClick={() => {
-                    sfx.ngukiem();
-                    onToggleFly();
-                  }}
-                  title="Ngự Kiếm Phi Hành (Space)"
-                  style={{ padding: isShortLandscape ? '2px 6px' : isMobile ? '3px 8px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, gap: 4 }}
-                >
-                  <PixelIcon name="ngukiem" size={isShortLandscape ? 11 : 14} />
-                  <span>{self.flying ? 'ĐANG BAY' : 'NGỰ KIẾM'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 4 Fanned Weapon-Specific Skill Buttons */}
-            {arcLayout.map(({ slot, icon, angleDeg }) => {
-              const sk = weaponDef.skills.find((s) => s.slot === slot)!;
-              const readyAt = self.cooldowns[sk.slot] || 0;
-              const leftMs = Math.max(0, readyAt - nowTick);
-              const cdSec = Math.ceil(leftMs / 1000);
-              const cdRatio = Math.min(1, leftMs / sk.cooldownMs);
-              const rad = (angleDeg * Math.PI) / 180;
-              const cx = atkSize / 2 - Math.cos(rad) * radius;
-              const cy = atkSize / 2 + Math.sin(rad) * radius;
-
-              return (
-                <button
-                  key={sk.id}
-                  className="px-btn skill-arc-btn"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    onCastSkill(sk.slot);
-                  }}
-                  title={`${sk.name} (${sk.hotkey}) - ${sk.mpCost} LL: ${sk.description}`}
-                  style={{
-                    position: 'absolute',
-                    right: Math.round(cx - skSize / 2),
-                    bottom: Math.round(cy - skSize / 2),
-                    width: skSize,
-                    height: skSize,
-                    flexDirection: 'column',
-                    padding: 3,
-                    gap: 2,
-                    borderColor: leftMs > 0 ? '#3a466e' : sk.color,
-                    pointerEvents: 'auto',
-                  }}
-                >
-                  <PixelIcon name={icon} size={isMobile ? 20 : 24} />
-                  <span style={{ fontSize: isMobile ? 9 : 11 }}>{sk.name}</span>
-                  {!isMobile && (
-                    <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#9aa8c7' }}>{sk.hotkey}</span>
-                  )}
-                  {leftMs > 0 && (
-                    <>
-                      <div className="skill-cd-bar" style={{ height: `${Math.round((1 - cdRatio) * 100)}%` }} />
-                      <div className="skill-cd-overlay">{cdSec}s</div>
-                    </>
-                  )}
-                </button>
-              );
-            })}
-
-            {/* Mobile-Friendly Quick-Heal Potion Button (Right next to Primary Attack!) */}
+          <>
+            {/* STANDALONE SEPARATE QUICK-HEAL POTION BUTTON (Never overlaps any skill button!) */}
             <button
               className={`px-btn skill-arc-btn ${totalHealPotions > 0 ? 'px-btn-jade' : ''}`}
               onPointerDown={(e) => {
@@ -1614,10 +1507,17 @@ export const HudOverlay: React.FC<Props> = ({
               title="Uống Thuốc Hồi Máu nhanh (Phím Q) — Mua thêm tại Chợ Đen!"
               style={{
                 position: 'absolute',
-                right: atkSize + (isShortLandscape ? 8 : 12),
-                bottom: 2,
-                width: isShortLandscape ? 46 : isMobile ? 54 : 62,
-                height: isShortLandscape ? 46 : isMobile ? 54 : 62,
+                ...(isCompactPortrait
+                  ? {
+                      left: 10,
+                      bottom: showJoystick ? 184 : 58,
+                    }
+                  : {
+                      right: Math.round((isMobile ? 8 : 14) + atkSize / 2 + radius + skSize / 2 + (isMobile ? 16 : 24)),
+                      bottom: isShortLandscape ? 8 : 14,
+                    }),
+                width: healBtnSize,
+                height: healBtnSize,
                 flexDirection: 'column',
                 padding: 3,
                 gap: 1,
@@ -1631,13 +1531,14 @@ export const HudOverlay: React.FC<Props> = ({
                 boxShadow:
                   hpPct <= 45 && totalHealPotions > 0 && healCdLeftMs === 0
                     ? '0 0 14px rgba(255, 66, 96, 0.85)'
-                    : undefined,
+                    : '0 4px 10px rgba(0, 0, 0, 0.65)',
                 pointerEvents: 'auto',
+                zIndex: 22,
               }}
             >
-              <span style={{ fontSize: isShortLandscape ? 16 : isMobile ? 18 : 20, lineHeight: 1 }}>🧪</span>
-              <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 9 : 10, fontWeight: 700 }}>
-                {totalHealPotions > 0 ? `Hồi x${totalHealPotions}` : 'Hết Thuốc'}
+              <span style={{ fontSize: isShortLandscape ? 15 : isMobile ? 17 : 20, lineHeight: 1 }}>🧪</span>
+              <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 9 : 10, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                {totalHealPotions > 0 ? `Hồi x${totalHealPotions}` : 'Hết'}
               </span>
               {!isMobile && (
                 <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#d1fae5' }}>Q</span>
@@ -1647,48 +1548,211 @@ export const HudOverlay: React.FC<Props> = ({
               )}
             </button>
 
-            {/* Big Primary Spam Attack Button (Unique Weapon Basic Attack!) */}
-            <button
-              className="px-btn px-btn-gold skill-arc-btn"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                onBasicAttack();
-                if (holdAttackRef.current) window.clearInterval(holdAttackRef.current);
-                holdAttackRef.current = window.setInterval(() => {
-                  onBasicAttack();
-                }, Math.max(260, weaponDef.basicAttack.cooldownMs));
-              }}
-              onPointerUp={() => {
-                if (holdAttackRef.current) {
-                  window.clearInterval(holdAttackRef.current);
-                  holdAttackRef.current = null;
-                }
-              }}
-              onPointerCancel={() => {
-                if (holdAttackRef.current) {
-                  window.clearInterval(holdAttackRef.current);
-                  holdAttackRef.current = null;
-                }
-              }}
-              title={`${weaponDef.basicAttack.name}: ${weaponDef.basicAttack.desc} (Phím J / F)`}
+            <div
               style={{
                 position: 'absolute',
-                right: 0,
-                bottom: 0,
-                width: atkSize,
-                height: atkSize,
-                flexDirection: 'column',
-                gap: 3,
-                borderColor: weaponDef.accent,
-                borderWidth: 3,
-                pointerEvents: 'auto',
+                right: isMobile ? 8 : 14,
+                bottom: isCompactPortrait ? 52 : isShortLandscape ? 8 : 14,
+                width: clusterW,
+                height: clusterH,
+                pointerEvents: 'none',
               }}
             >
-              <PixelIcon name={`weapon_${weaponDef.id}`} size={isMobile ? 28 : 34} />
-              <span style={{ fontSize: isMobile ? 10 : 12, fontWeight: 700, color: '#1a1204' }}>{weaponDef.basicAttack.name}</span>
-            </button>
-          </div>
+              {/* Stacked Top-Right of Skill Cluster: Brush Bar (Hoạ) + NGỰ KIẾM & TỰ TU */}
+              <div
+                style={{
+                  position: 'absolute',
+                  top: self.weaponId === 'hoa' && isShortLandscape ? -14 : 0,
+                  right: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'flex-end',
+                  gap: 4,
+                  pointerEvents: 'none',
+                }}
+              >
+                {self.weaponId === 'hoa' && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      pointerEvents: 'auto',
+                      background: 'rgba(10, 14, 26, 0.9)',
+                      border: `2px solid ${brushDrawActive ? '#4de8c2' : '#354166'}`,
+                      padding: '2px 5px',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <button
+                      className={`px-btn ${brushDrawActive ? 'px-btn-jade' : 'px-btn-gold'}`}
+                      onClick={() => {
+                        sfx.click();
+                        onToggleBrushDraw();
+                      }}
+                      title="Bật chế độ vẽ tự do trên bản đồ (Phím B)"
+                      style={{ padding: isMobile ? '2px 6px' : '4px 9px', fontSize: isMobile ? 10 : 11, gap: 4 }}
+                    >
+                      <PixelIcon name="brush" size={12} />
+                      <span>{brushDrawActive ? 'VẼ: BẬT' : 'BÚT VẼ'}</span>
+                    </button>
+                    {inkPalette.map((col) => (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => {
+                          sfx.click();
+                          onChangeInkColor(col);
+                          if (!brushDrawActive) onToggleBrushDraw();
+                        }}
+                        title="Chọn màu mực"
+                        style={{
+                          width: isMobile ? 15 : 18,
+                          height: isMobile ? 15 : 18,
+                          background: col,
+                          border: inkColor === col ? '2px solid #fff' : '2px solid #4a5880',
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: isShortLandscape ? 4 : 6,
+                    pointerEvents: 'auto',
+                  }}
+                >
+                  <button
+                    className={`px-btn ${self.autoCultivate ? 'px-btn-jade' : ''}`}
+                    onClick={() => {
+                      sfx.click();
+                      onToggleAuto();
+                    }}
+                    title="Tự Động Tu Luyện & Đánh Quái (C)"
+                    style={{ padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11 }}
+                  >
+                    {self.autoCultivate ? 'TỰ TU: BẬT' : 'TỰ TU: TẮT'}
+                  </button>
+
+                  <button
+                    className={`px-btn ${self.flying ? 'px-btn-jade' : 'px-btn-gold'}`}
+                    onClick={() => {
+                      sfx.ngukiem();
+                      onToggleFly();
+                    }}
+                    title="Ngự Kiếm Phi Hành (Space)"
+                    style={{ padding: isShortLandscape ? '2px 6px' : isMobile ? '3px 8px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, gap: 4 }}
+                  >
+                    <PixelIcon name="ngukiem" size={isShortLandscape ? 11 : 14} />
+                    <span>{self.flying ? 'ĐANG BAY' : 'NGỰ KIẾM'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 4 Fanned Weapon-Specific Skill Buttons (Cleanly spaced, 0px overlap!) */}
+              {arcLayout.map(({ slot, icon, angleDeg }) => {
+                const sk = weaponDef.skills.find((s) => s.slot === slot)!;
+                const readyAt = self.cooldowns[sk.slot] || 0;
+                const leftMs = Math.max(0, readyAt - nowTick);
+                const cdSec = Math.ceil(leftMs / 1000);
+                const cdRatio = Math.min(1, leftMs / sk.cooldownMs);
+                const rad = (angleDeg * Math.PI) / 180;
+                const cx = atkSize / 2 - Math.cos(rad) * radius;
+                const cy = atkSize / 2 + Math.sin(rad) * radius;
+                const isJammed = jammedSlot === sk.slot;
+
+                return (
+                  <button
+                    key={sk.id}
+                    className={`px-btn skill-arc-btn ${isJammed ? 'skill-jammed' : ''}`}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onCastSkill(sk.slot);
+                    }}
+                    title={`${sk.name} (${sk.hotkey}) - ${sk.mpCost} LL: ${sk.description}`}
+                    style={{
+                      position: 'absolute',
+                      right: Math.round(cx - skSize / 2),
+                      bottom: Math.round(cy - skSize / 2),
+                      width: skSize,
+                      height: skSize,
+                      flexDirection: 'column',
+                      padding: 2,
+                      gap: 1,
+                      borderColor: isJammed ? '#ff2e88' : leftMs > 0 ? '#3a466e' : sk.color,
+                      pointerEvents: 'auto',
+                    }}
+                  >
+                    <PixelIcon name={icon} size={isShortLandscape ? 17 : isMobile ? 19 : 23} />
+                    <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 8.5 : 10.5, lineHeight: 1.05, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {isJammed ? 'ERR' : sk.name}
+                    </span>
+                    {!isMobile && (
+                      <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#9aa8c7' }}>{sk.hotkey}</span>
+                    )}
+                    {isJammed ? (
+                      <div className="skill-cd-overlay" style={{ color: '#ff48b0', fontSize: 12 }}>
+                        ⛔{jammedLeft}s
+                      </div>
+                    ) : leftMs > 0 ? (
+                      <>
+                        <div className="skill-cd-bar" style={{ height: `${Math.round((1 - cdRatio) * 100)}%` }} />
+                        <div className="skill-cd-overlay" style={{ color: cdHackedLeft > 0 ? '#d8b4fe' : '#f5c451' }}>
+                          {cdSec}s
+                        </div>
+                      </>
+                    ) : null}
+                  </button>
+                );
+              })}
+
+              {/* Big Primary Spam Attack Button */}
+              <button
+                className="px-btn px-btn-gold skill-arc-btn"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                  onBasicAttack();
+                  if (holdAttackRef.current) window.clearInterval(holdAttackRef.current);
+                  holdAttackRef.current = window.setInterval(() => {
+                    onBasicAttack();
+                  }, Math.max(260, weaponDef.basicAttack.cooldownMs));
+                }}
+                onPointerUp={() => {
+                  if (holdAttackRef.current) {
+                    window.clearInterval(holdAttackRef.current);
+                    holdAttackRef.current = null;
+                  }
+                }}
+                onPointerCancel={() => {
+                  if (holdAttackRef.current) {
+                    window.clearInterval(holdAttackRef.current);
+                    holdAttackRef.current = null;
+                  }
+                }}
+                title={`${weaponDef.basicAttack.name}: ${weaponDef.basicAttack.desc} (Phím J / F)`}
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  bottom: 0,
+                  width: atkSize,
+                  height: atkSize,
+                  flexDirection: 'column',
+                  gap: 2,
+                  borderColor: weaponDef.accent,
+                  borderWidth: 3,
+                  pointerEvents: 'auto',
+                }}
+              >
+                <PixelIcon name={`weapon_${weaponDef.id}`} size={isShortLandscape ? 24 : isMobile ? 27 : 33} />
+                <span style={{ fontSize: isShortLandscape ? 9 : isMobile ? 10 : 12, fontWeight: 700, color: '#1a1204' }}>{weaponDef.basicAttack.name}</span>
+              </button>
+            </div>
+          </>
         );
       })()}
     </div>
