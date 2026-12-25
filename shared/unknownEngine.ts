@@ -124,7 +124,7 @@ export const GLITCH_SPAWN = { x: 1920, y: 1595 };
 export const GLITCH_BOSS_SPAWN = { x: 1920, y: 920 };
 export const GLITCH_EXIT_PORTAL = { x: 1920, y: 1860, radius: 105 };
 
-export const UNKNOWN_BASE_HP = 180_000;
+export const UNKNOWN_BASE_HP = 1_200_000;
 export const UNKNOWN_CLEAR_STONES = 5_000_000;
 export const UNKNOWN_CLEAR_JADE = 50_000;
 export const SS2_KEY_REDEEM_STONES = 25_000_000;
@@ -132,8 +132,8 @@ export const SS2_KEY_REDEEM_JADE = 2_500_000;
 
 export function getUnknownMaxHpForPlayers(playerCount: number, highestPlayerPower: number): number {
   const n = Math.max(1, playerCount);
-  const baseByPower = Math.max(UNKNOWN_BASE_HP, Math.round(highestPlayerPower * 5.2));
-  const coopMult = n === 1 ? 1 : 1 + (n - 1) * 0.65;
+  const baseByPower = Math.max(UNKNOWN_BASE_HP, Math.round(highestPlayerPower * 9.5));
+  const coopMult = n === 1 ? 1 : 1 + (n - 1) * 0.85;
   return Math.round(baseByPower * coopMult);
 }
 
@@ -198,13 +198,13 @@ export function rollUnknownDamage(
 ): { damage: number; tag: string; isGlitchCrit: boolean } {
   const basePct =
     attackKind === 'slash'
-      ? 0.16
+      ? 0.18
       : attackKind === 'beam'
-        ? 0.22
+        ? 0.25
         : attackKind === 'pillar'
-          ? 0.28
-          : 0.33;
-  const phaseMult = phase === 1 ? 1.05 : phase === 2 ? 1.22 : 1.4;
+          ? 0.31
+          : 0.36;
+  const phaseMult = phase === 1 ? 1.08 : phase === 2 ? 1.25 : 1.44;
   const coopMult = coopPlayers >= 2 ? 1.15 : 1;
 
   const r = Math.random();
@@ -214,22 +214,22 @@ export function rollUnknownDamage(
   if (r < 0.1) {
     chaosMult = 0.25 + Math.random() * 0.28;
     tag = 'NULL';
-  } else if (r < 0.65) {
-    chaosMult = 0.72 + Math.random() * 0.85;
+  } else if (r < 0.62) {
+    chaosMult = 0.78 + Math.random() * 0.85;
     tag = r < 0.36 ? 'GLITCH' : '0x7F';
-  } else if (r < 0.88) {
-    chaosMult = 1.52 + Math.random() * 0.45;
+  } else if (r < 0.87) {
+    chaosMult = 1.55 + Math.random() * 0.45;
     tag = 'CORRUPT!';
     isGlitchCrit = true;
   } else {
-    chaosMult = 2.0 + Math.random() * 0.45;
+    chaosMult = 2.05 + Math.random() * 0.45;
     tag = 'FATAL_NaN!';
     isGlitchCrit = true;
   }
 
   const raw = Math.round(targetMaxHp * basePct * phaseMult * coopMult * chaosMult);
-  // Cap single hit at 48% maxHp so players who dodge & heal can persist through the fight
-  const capped = Math.max(55, Math.min(Math.round(targetMaxHp * 0.48), raw));
+  // Cap single hit at 56% maxHp so Unknown hits terrifyingly hard yet stays survivable with potions + dodging
+  const capped = Math.max(80, Math.min(Math.round(targetMaxHp * 0.56), raw));
   return { damage: capped, tag, isGlitchCrit };
 }
 
@@ -519,12 +519,12 @@ export function stepUnknownEngine(
           hackKind: kc.cmdKind,
           hackDurationMs:
             kc.cmdKind === 'corrupt_ui'
-              ? 7500
+              ? 8800
               : kc.cmdKind === 'cd_lock'
-                ? 8000
+                ? 7000
                 : kc.cmdKind === 'ban_skill'
-                  ? 6500
-                  : 2600,
+                  ? 5500
+                  : 2400,
           hackSlot: kc.extraSlot,
           commandText: kc.commandText,
           label: `> ${kc.commandText}`,
@@ -553,8 +553,8 @@ export function stepUnknownEngine(
     }
   }
 
-  // Trigger Admin Console Commands periodically (including `/kick` in co-op, UI melt, CD hack, skill ban, TP swap, slow, MP drain — NEVER /kill!)
-  const adminCmdCd = brain.phase === 1 ? 10500 : brain.phase === 2 ? 8400 : 6800;
+  // Trigger Admin Console Commands periodically — PRIMARILY visual obstruction / blinding glitch hacks (~70%) so it's hard to see!
+  const adminCmdCd = brain.phase === 1 ? 9000 : brain.phase === 2 ? 7200 : 5800;
   if (now - brain.lastAdminCmdAt >= adminCmdCd) {
     const kickCd = brain.phase === 3 ? 14000 : 18500;
     const canKick = alive.length >= 2 && now - brain.lastKickAt >= kickCd;
@@ -567,18 +567,25 @@ export function stepUnknownEngine(
     let cmdKind: UnknownAdminCmdKind;
     let commandText: string;
     let extraSlot: 's1' | 's2' | 's3' | 's4' | undefined;
-    let castMs = 2200;
+    let castMs = 2000;
 
-    if (canKick && Math.random() < 0.42) {
+    if (canKick && Math.random() < 0.35) {
       cmdKind = 'kick';
       commandText = `/kick @${handle}`;
-      castMs = 2800;
+      castMs = 2600;
+    } else if (Math.random() < 0.7) {
+      // 70% Visual-Obstruction / Screen-Glitch commands (makes screen & UI hard to see!)
+      cmdKind = 'corrupt_ui';
+      const visCmds = [
+        `/blind_void @${handle} --static`,
+        `/corrupt_ui @${handle} --melt`,
+        `/desync_gpu @${handle} --invert`,
+      ];
+      commandText = visCmds[Math.floor(Math.random() * visCmds.length)];
     } else {
-      const pool: UnknownAdminCmdKind[] = ['corrupt_ui', 'cd_lock', 'ban_skill', 'tp_swap', 'slow', 'drain_mp'];
+      const pool: UnknownAdminCmdKind[] = ['cd_lock', 'ban_skill', 'tp_swap', 'slow', 'drain_mp'];
       cmdKind = pool[Math.floor(Math.random() * pool.length)];
-      if (cmdKind === 'corrupt_ui') {
-        commandText = `/corrupt_ui @${handle} --melt`;
-      } else if (cmdKind === 'cd_lock') {
+      if (cmdKind === 'cd_lock') {
         commandText = `/cd_lock @${handle} +5s`;
       } else if (cmdKind === 'ban_skill') {
         const slots: Array<'s1' | 's2' | 's3' | 's4'> = ['s1', 's2', 's3', 's4'];
@@ -602,7 +609,7 @@ export function stepUnknownEngine(
       startedAt: now,
       executeAt: now + castMs,
       staggerDamage: 0,
-      staggerThreshold: Math.max(1800, Math.round(boss.maxHp * 0.04)),
+      staggerThreshold: Math.max(3500, Math.round(boss.maxHp * 0.048)),
       extraSlot,
     };
     brain.mode = 'casting_cmd';
@@ -642,7 +649,7 @@ export function stepUnknownEngine(
   }
 
   // Lead target slightly like a real PvP player cutting off escape angles
-  const baseSpeed = (brain.phase === 1 ? 240 : brain.phase === 2 ? 275 : 310) * (alive.length >= 2 ? 1.08 : 1);
+  const baseSpeed = (brain.phase === 1 ? 265 : brain.phase === 2 ? 305 : 345) * (alive.length >= 2 ? 1.08 : 1);
   const predX = target.x + target.vx * 0.32;
   const predY = target.y + target.vy * 0.32;
   const pdx = predX - boss.x;
@@ -703,7 +710,7 @@ export function stepUnknownEngine(
 
   // 5. High-Threat Combat Skill Patterns
   // A) Void Pillar Barrage (telegraphed, dodgeable for Perfect Dodge!)
-  const pillarCd = brain.phase === 1 ? 5000 : brain.phase === 2 ? 3900 : 3000;
+  const pillarCd = brain.phase === 1 ? 4400 : brain.phase === 2 ? 3400 : 2600;
   if (now - brain.lastPillarAt >= pillarCd && dist <= 680) {
     brain.lastPillarAt = now;
     brain.anim = 'unstable';
@@ -738,7 +745,7 @@ export function stepUnknownEngine(
   }
 
   // B) Spiral Void Vortex (close-mid AoE)
-  const vortexCd = brain.phase === 3 ? 5600 : 7800;
+  const vortexCd = brain.phase === 3 ? 4800 : 6600;
   if (brain.phase >= 2 && now - brain.lastVortexAt >= vortexCd && dist <= 400) {
     brain.lastVortexAt = now;
     brain.anim = 'unstable';
@@ -765,7 +772,7 @@ export function stepUnknownEngine(
   }
 
   // C) Predictive Glitch Beam
-  const beamCd = brain.phase === 1 ? 3000 : brain.phase === 2 ? 2350 : 1850;
+  const beamCd = brain.phase === 1 ? 2600 : brain.phase === 2 ? 2050 : 1600;
   if (now - brain.lastBeamAt >= beamCd && dist >= 145 && dist <= 620) {
     brain.lastBeamAt = now;
     brain.anim = 'attack';
@@ -794,7 +801,7 @@ export function stepUnknownEngine(
   }
 
   // D) Fast Glitch Tendril Slash
-  const slashCd = brain.phase === 1 ? 1450 : brain.phase === 2 ? 1200 : 950;
+  const slashCd = brain.phase === 1 ? 1250 : brain.phase === 2 ? 1000 : 820;
   if (now - brain.lastBasicAt >= slashCd && dist <= 195) {
     brain.lastBasicAt = now;
     brain.anim = 'attack';
