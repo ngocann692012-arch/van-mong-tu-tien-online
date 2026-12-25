@@ -147,8 +147,8 @@ export const GLITCH_SPAWN = { x: 1920, y: 1595 };
 export const GLITCH_BOSS_SPAWN = { x: 1920, y: 920 };
 export const GLITCH_EXIT_PORTAL = { x: 1920, y: 1860, radius: 105 };
 
-export const UNKNOWN_BASE_HP = 1_200_000;
-export const UNKNOWN_CLONE_BASE_HP = 1_000_000;
+export const UNKNOWN_BASE_HP = 650_000;
+export const UNKNOWN_CLONE_BASE_HP = 520_000;
 export const UNKNOWN_CLEAR_STONES = 5_000_000;
 export const UNKNOWN_CLEAR_JADE = 50_000;
 export const SS2_KEY_REDEEM_STONES = 25_000_000;
@@ -172,19 +172,19 @@ export function getUnknownMaxHpForPlayers(
   const tier = getUnknownMockTier(highestPlayerPower);
   const mult = isClone
     ? tier === 3
-      ? 20
+      ? 7.8
       : tier === 2
-        ? 15
+        ? 6.2
         : tier === 1
-          ? 11
-          : 8.5
+          ? 4.8
+          : 3.8
     : tier === 3
-      ? 24
+      ? 9.5
       : tier === 2
-        ? 17.5
+        ? 7.5
         : tier === 1
-          ? 12.5
-          : 9.5;
+          ? 5.8
+          : 4.5;
   const floor = isClone ? UNKNOWN_CLONE_BASE_HP : UNKNOWN_BASE_HP;
   const baseByPower = Math.max(floor, Math.round(highestPlayerPower * mult));
   const coopMult = n === 1 ? 1 : 1 + (n - 1) * 0.85;
@@ -304,39 +304,39 @@ export function rollUnknownDamage(
 ): { damage: number; tag: string; isGlitchCrit: boolean } {
   const basePct =
     attackKind === 'slash'
-      ? 0.17
+      ? 0.075
       : attackKind === 'beam'
-        ? 0.24
+        ? 0.105
         : attackKind === 'pillar'
-          ? 0.3
-          : 0.35;
-  const phaseMult = phase === 1 ? 1.05 : phase === 2 ? 1.22 : 1.4;
-  const mockMult = mockTier === 3 ? 1.25 : mockTier === 2 ? 1.18 : mockTier === 1 ? 1.1 : 1;
-  const coopMult = coopPlayers >= 2 ? 1.12 : 1;
+          ? 0.13
+          : 0.15;
+  const phaseMult = phase === 1 ? 1.0 : phase === 2 ? 1.12 : 1.24;
+  const mockMult = mockTier === 3 ? 1.15 : mockTier === 2 ? 1.1 : mockTier === 1 ? 1.05 : 1;
+  const coopMult = coopPlayers >= 2 ? 1.08 : 1;
 
   const r = Math.random();
   let chaosMult: number;
   let tag = 'ERR';
   let isGlitchCrit = false;
-  if (r < 0.1) {
-    chaosMult = 0.25 + Math.random() * 0.28;
+  if (r < 0.16) {
+    chaosMult = 0.42 + Math.random() * 0.25;
     tag = 'NULL';
-  } else if (r < 0.6) {
-    chaosMult = 0.78 + Math.random() * 0.85;
-    tag = r < 0.34 ? 'GLITCH' : '0x7F';
-  } else if (r < 0.86) {
-    chaosMult = 1.55 + Math.random() * 0.45;
+  } else if (r < 0.7) {
+    chaosMult = 0.78 + Math.random() * 0.44;
+    tag = r < 0.42 ? 'GLITCH' : '0x7F';
+  } else if (r < 0.92) {
+    chaosMult = 1.22 + Math.random() * 0.26;
     tag = mockTier >= 2 ? 'MOCK_CRIT!' : 'CORRUPT!';
     isGlitchCrit = true;
   } else {
-    chaosMult = 2.05 + Math.random() * 0.45;
+    chaosMult = 1.48 + Math.random() * 0.22;
     tag = 'FATAL_NaN!';
     isGlitchCrit = true;
   }
 
-  const maxCapPct = mockTier === 3 ? 0.62 : mockTier === 2 ? 0.6 : mockTier === 1 ? 0.57 : 0.54;
+  const maxCapPct = mockTier === 3 ? 0.22 : mockTier === 2 ? 0.2 : mockTier === 1 ? 0.18 : 0.16;
   const raw = Math.round(targetMaxHp * basePct * phaseMult * mockMult * coopMult * chaosMult);
-  const capped = Math.max(85, Math.min(Math.round(targetMaxHp * maxCapPct), raw));
+  const capped = Math.max(45, Math.min(Math.round(targetMaxHp * maxCapPct), raw));
   return { damage: capped, tag, isGlitchCrit };
 }
 
@@ -401,15 +401,15 @@ export function onUnknownDamaged(
       brain.rapidHitsResetAt = now + 3200;
     }
     brain.rapidHitsWindow += 1;
-    const hitLimit = brain.mockTier === 3 ? 6 : 8;
+    const hitLimit = brain.mockTier === 3 ? 8 : 10;
     if (brain.rapidHitsWindow >= hitLimit) {
       brain.rapidHitsWindow = 0;
-      brain.adaptedUntil = now + 4200;
+      brain.adaptedUntil = now + 3500;
       actions.push({
         type: 'text',
         x: boss.x,
         y: boss.y - 84,
-        label: zalgoify('ADAPTED_0x01 (-25% DMG)', 1),
+        label: zalgoify('ADAPTED_0x01 (-18% DMG)', 1),
         color: '#ff48b0',
       });
       actions.push({
@@ -637,26 +637,28 @@ export function stepUnknownEngine(
     brain.lastTargetPosX = target.x;
     brain.lastTargetPosY = target.y;
     brain.targetStillSince = now;
-  } else if (now - brain.targetStillSince >= 2800 && now - brain.lastCampPunishAt >= 4500 && !brain.kickCast) {
-    // Anti-Cheese: punish standing still >2.8s with an instant Void Pillar right underfoot!
+  } else if (now - brain.targetStillSince >= 4200 && now - brain.lastCampPunishAt >= 6200 && !brain.kickCast) {
+    // Anti-Cheese: punish standing still >4.2s with a clearly telegraphed Void Pillar
     brain.lastCampPunishAt = now;
+    const campX = target.x + (Math.random() - 0.5) * 44;
+    const campY = target.y + (Math.random() - 0.5) * 44;
     brain.telegraphs.push({
       id: `ucamp_${now}`,
       kind: 'pillar',
-      x: target.x,
-      y: target.y,
-      radius: 126,
-      hitAt: now + 1000,
+      x: campX,
+      y: campY,
+      radius: 108,
+      hitAt: now + 1300,
       color: '#ff2e88',
     });
     actions.push({
       type: 'vfx',
       vfxKind: 'boss_telegraph',
-      x: target.x,
-      y: target.y,
-      radius: 126,
+      x: campX,
+      y: campY,
+      radius: 108,
       color: '#ff2e88',
-      durationMs: 1000,
+      durationMs: 1300,
     });
     actions.push({
       type: 'text',
@@ -953,33 +955,32 @@ export function stepUnknownEngine(
     brain.anim = Math.hypot(brain.vx, brain.vy) > 18 ? 'move' : 'idle';
   }
 
-  // 5. Behavior-Memory Predictive Combat Skill Patterns
-  // A) Void Pillar Barrage (reads player's turn bias to trap their escape arc!)
-  const pillarCd = Math.round((brain.phase === 1 ? 4300 : brain.phase === 2 ? 3300 : 2500) * mockFast);
+  // 5. Human-Like Combat Skill Patterns (clear dodge windows + natural human aim scatter — NO aimbot!)
+  // A) Void Pillar Barrage (humanized prediction with natural scatter & generous 1.35s dodge window)
+  const pillarCd = Math.round((brain.phase === 1 ? 5200 : brain.phase === 2 ? 4200 : 3400) * mockFast);
   if (now - brain.lastPillarAt >= pillarCd && dist <= 700) {
     brain.lastPillarAt = now;
     brain.anim = 'unstable';
-    brain.animUntil = now + 620;
-    const count = brain.phase === 3 || brain.mockTier === 3 ? 4 : brain.phase === 2 || brain.mockTier === 2 ? 3 : 2;
+    brain.animUntil = now + 580;
+    const count = brain.phase === 3 ? 3 : 2;
     const biasSign = brain.targetTurnBias >= 0 ? 1 : -1;
     for (let i = 0; i < count; i++) {
-      const leadSec = 0.24 + i * 0.22;
-      // Rotate lead vector slightly along player's learned turn bias!
-      const biasAngle = i === 0 ? 0 : biasSign * (0.28 * i);
+      const leadSec = 0.14 + i * 0.14;
+      const biasAngle = i === 0 ? 0 : biasSign * (0.22 * i);
       const lvx = target.vx * Math.cos(biasAngle) - target.vy * Math.sin(biasAngle);
       const lvy = target.vx * Math.sin(biasAngle) + target.vy * Math.cos(biasAngle);
       const aim = clampToGlitchArena(
-        target.x + lvx * leadSec + (i === 0 ? 0 : (Math.random() - 0.5) * 125),
-        target.y + lvy * leadSec + (i === 0 ? 0 : (Math.random() - 0.5) * 110)
+        target.x + lvx * leadSec + (Math.random() - 0.5) * (i === 0 ? 90 : 175),
+        target.y + lvy * leadSec + (Math.random() - 0.5) * (i === 0 ? 85 : 160)
       );
-      const rad = brain.phase === 3 ? 138 : 124;
+      const rad = brain.phase === 3 ? 114 : 104;
       brain.telegraphs.push({
         id: `utg_${now}_${i}`,
         kind: 'pillar',
         x: aim.x,
         y: aim.y,
         radius: rad,
-        hitAt: now + 1120 + i * 145,
+        hitAt: now + 1350 + i * 170,
         color: i % 2 === 0 ? '#c87cff' : '#ff2e88',
       });
       actions.push({
@@ -989,25 +990,25 @@ export function stepUnknownEngine(
         y: aim.y,
         radius: rad,
         color: i % 2 === 0 ? '#c87cff' : '#ff2e88',
-        durationMs: 1120 + i * 145,
+        durationMs: 1350 + i * 170,
       });
     }
   }
 
-  // B) Spiral Void Vortex (triggers faster in bait_counter against melee rushers!)
-  const vortexCd = Math.round((brain.phase === 3 ? 4600 : 6200) * mockFast);
-  if ((brain.phase >= 2 || brain.mode === 'bait_counter') && now - brain.lastVortexAt >= vortexCd && dist <= 390) {
+  // B) Spiral Void Vortex
+  const vortexCd = Math.round((brain.phase === 3 ? 5800 : 7200) * mockFast);
+  if ((brain.phase >= 2 || brain.mode === 'bait_counter') && now - brain.lastVortexAt >= vortexCd && dist <= 360) {
     brain.lastVortexAt = now;
     brain.anim = 'unstable';
-    brain.animUntil = now + 800;
-    const rad = 198;
+    brain.animUntil = now + 760;
+    const rad = 168;
     brain.telegraphs.push({
       id: `uvx_${now}`,
       kind: 'vortex',
       x: boss.x,
       y: boss.y,
       radius: rad,
-      hitAt: now + 1080,
+      hitAt: now + 1300,
       color: '#ff2e88',
     });
     actions.push({
@@ -1017,56 +1018,63 @@ export function stepUnknownEngine(
       y: boss.y,
       radius: rad,
       color: '#ff2e88',
-      durationMs: 1080,
+      durationMs: 1300,
     });
   }
 
-  // C) Predictive Glitch Beam
-  const beamCd = Math.round((brain.phase === 1 ? 2500 : brain.phase === 2 ? 1950 : 1550) * mockFast);
-  if (now - brain.lastBeamAt >= beamCd && dist >= 140 && dist <= 640) {
+  // C) Human-Aimed Telegraphed Glitch Beam (780ms warning + human scatter so sidestepping cleanly dodges!)
+  const beamCd = Math.round((brain.phase === 1 ? 3500 : brain.phase === 2 ? 2850 : 2350) * mockFast);
+  if (now - brain.lastBeamAt >= beamCd && dist >= 145 && dist <= 620) {
     brain.lastBeamAt = now;
     brain.anim = 'attack';
-    brain.animUntil = now + 460;
-    const aimX = target.x + target.vx * 0.34;
-    const aimY = target.y + target.vy * 0.34;
-    actions.push({
-      type: 'vfx',
-      vfxKind: 'unknown_beam',
-      x: boss.x,
-      y: boss.y,
-      tx: aimX,
-      ty: aimY,
-      radius: 92,
+    brain.animUntil = now + 440;
+    // Human reaction scatter ±75px + mild imperfect lead -> feels like a real player aiming manually!
+    const aim = clampToGlitchArena(
+      target.x + target.vx * 0.16 + (Math.random() - 0.5) * 145,
+      target.y + target.vy * 0.16 + (Math.random() - 0.5) * 145
+    );
+    const beamRad = 86;
+    brain.telegraphs.push({
+      id: `ubm_${now}`,
+      kind: 'beam',
+      x: aim.x,
+      y: aim.y,
+      radius: beamRad,
+      hitAt: now + 780,
       color: '#d48aff',
     });
-    if (!target.godMode && Math.hypot(target.x - aimX, target.y - aimY) <= 110) {
-      const rolled = rollUnknownDamage(target.maxHp, 'beam', brain.phase, alive.length, brain.mockTier);
-      actions.push({
-        type: 'damage_player',
-        targetId: target.id,
-        damage: rolled.damage,
-        label: `-${rolled.damage} [${rolled.tag}]`,
-      });
-    }
+    actions.push({
+      type: 'vfx',
+      vfxKind: 'boss_telegraph',
+      x: aim.x,
+      y: aim.y,
+      radius: beamRad,
+      color: '#d48aff',
+      durationMs: 780,
+    });
   }
 
-  // D) Fast Glitch Tendril Slash
-  const slashCd = Math.round((brain.phase === 1 ? 1200 : brain.phase === 2 ? 960 : 780) * mockFast);
-  if (now - brain.lastBasicAt >= slashCd && dist <= 200) {
+  // D) Melee Glitch Tendril Slash (short range, misses if target is actively dodging fast!)
+  const slashCd = Math.round((brain.phase === 1 ? 1750 : brain.phase === 2 ? 1450 : 1200) * mockFast);
+  if (now - brain.lastBasicAt >= slashCd && dist <= 148) {
     brain.lastBasicAt = now;
     brain.anim = 'attack';
-    brain.animUntil = now + 400;
+    brain.animUntil = now + 380;
+    const missOffsetX = (Math.random() - 0.5) * 40;
+    const missOffsetY = (Math.random() - 0.5) * 40;
     actions.push({
       type: 'vfx',
       vfxKind: 'unknown_slash',
       x: boss.x,
       y: boss.y,
-      tx: target.x,
-      ty: target.y,
-      radius: 100,
+      tx: target.x + missOffsetX,
+      ty: target.y + missOffsetY,
+      radius: 88,
       color: '#b876ff',
     });
-    if (!target.godMode) {
+    const targetSpeed = Math.hypot(target.vx, target.vy);
+    const humanWhiff = targetSpeed > 130 && Math.random() < 0.34;
+    if (!target.godMode && !humanWhiff) {
       const rolled = rollUnknownDamage(target.maxHp, 'slash', brain.phase, alive.length, brain.mockTier);
       actions.push({
         type: 'damage_player',

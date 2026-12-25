@@ -3667,7 +3667,7 @@ export class GameWorldDO extends DurableObject<Env> {
       const instId = ent.ownerId || p.glitchInstId || p.id;
       const brain = this.unknownBrains.get(instId);
       if (brain && brain.adaptedUntil > now && !hasCounter) {
-        finalAmt = Math.max(10, Math.round(finalAmt * 0.75));
+        finalAmt = Math.max(10, Math.round(finalAmt * 0.82));
       }
     }
     ent.hp = Math.max(0, ent.hp - finalAmt);
@@ -4769,9 +4769,9 @@ export class GameWorldDO extends DurableObject<Env> {
       } else if (act.type === 'damage_player' && act.targetId && act.damage) {
         const tgt = this.players.get(act.targetId);
         if (!tgt || tgt.worldId !== 'glitch' || tgt.godMode) continue;
-        // Brief 550ms hit i-frame prevents simultaneous overlapping telegraphs from instant 1-frame double-killing!
+        // 900ms hit i-frame prevents overlapping skills from bursting players down unfairly!
         if ((tgt.glitchHitIFrameUntil || 0) > now) continue;
-        tgt.glitchHitIFrameUntil = now + 550;
+        tgt.glitchHitIFrameUntil = now + 900;
         let dmg = act.damage;
         if (tgt.shieldUntil > now) dmg = Math.round(dmg * 0.45);
         if (tgt.tribulationBuffUntil > now) dmg = Math.round(dmg * 0.72);
