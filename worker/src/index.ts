@@ -1012,7 +1012,7 @@ export class GameWorldDO extends DurableObject<Env> {
     const inCombat = hasAggro || nowMs - this.lastCombatAt < 6500;
     const anyMoving = Array.from(this.players.values()).some((p) => Math.hypot(p.vx, p.vy) > 5);
     const isActive = anyMoving || nowMs - this.lastInputAt < 16000;
-    const delay = hasGlitchFight ? 450 : inCombat ? 900 : isActive ? 2500 : 12000;
+    const delay = hasGlitchFight ? 200 : inCombat ? 900 : isActive ? 2500 : 12000;
     const targetAt = nowMs + delay;
     if (force || this.nextAlarmAt === 0 || targetAt + 250 < this.nextAlarmAt) {
       this.nextAlarmAt = targetAt;
@@ -4498,7 +4498,7 @@ export class GameWorldDO extends DurableObject<Env> {
         this.unknownBrains.set(instId, brain);
       }
       const lastStep = this.unknownLastStepAt.get(instId) || 0;
-      const dtSec = lastStep > 0 ? Math.min(1.5, Math.max(0.25, (now - lastStep) / 1000)) : 0.45;
+      const dtSec = lastStep > 0 ? Math.min(1.5, Math.max(0.08, (now - lastStep) / 1000)) : 0.22;
       this.unknownLastStepAt.set(instId, now);
       const uActions = stepUnknownEngine(
         brain,
@@ -4717,7 +4717,7 @@ export class GameWorldDO extends DurableObject<Env> {
       p.mp = Math.round(p.maxMp * 0.6);
       this.sendToPlayer(p.id, {
         type: 'toast',
-        text: '💀 Bị [Entity: Unknown] hạ gục! Hãy mua thêm Thuốc Hồi Máu tại Chợ Đen rồi quay lại!',
+        text: '💀 Bị [Entity: Unknown] hạ gục...',
         tone: 'error',
       });
     } else if (reason === 'retreat') {

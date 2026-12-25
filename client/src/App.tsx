@@ -451,7 +451,7 @@ export function App() {
     const total = MARKET_POTION_IDS.reduce((sum, id) => sum + (self.inventory[id] || 0), 0);
     if (total <= 0) {
       sfx.click();
-      showToast('Chưa có Thuốc Hồi Máu! Mua ngay ở Quầy Thuốc Chưởng Quỹ Chợ Đen.', 'error');
+      showToast('Hết thuốc hồi máu.', 'error');
       setBagInitialTab('market');
       setActiveModal('hanhtrang');
       return;

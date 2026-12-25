@@ -1806,7 +1806,7 @@ export const GameModals: React.FC<Props> = ({
                   {/* NPC Chưởng Quỹ Chợ Đen — Quầy Thuốc Hồi Máu (Essential for Easter Egg Boss!) */}
                   <div className="px-box" style={{ padding: 10, borderColor: '#52e8b8', background: 'rgba(10, 28, 30, 0.85)' }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#58e396', marginBottom: 6 }}>
-                      🧪 Quầy Thuốc Hồi Máu · Chưởng Quỹ Chợ Đen (Dùng nhanh bằng nút 🧪 góc phải / phím Q)
+                      🧪 Quầy Thuốc · Chưởng Quỹ Chợ Đen
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
                       {MARKET_POTION_IDS.map((pid) => {

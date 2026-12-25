@@ -97,7 +97,6 @@ export const HudOverlay: React.FC<Props> = ({
   onInteractNpc,
 }) => {
   const [chatExpanded, setChatExpanded] = useState(false);
-  const [confirmLeaveGlitchUntil, setConfirmLeaveGlitchUntil] = useState(0);
   const [chatTab, setChatTab] = useState<ChatChannel>('world');
   const [chatInput, setChatInput] = useState('');
   const [unread, setUnread] = useState(0);
@@ -688,26 +687,10 @@ export const HudOverlay: React.FC<Props> = ({
             boxShadow: '0 0 22px rgba(200, 92, 255, 0.45)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#f5d0fe', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               👁️ {zalgoify(Math.floor(nowTick / 250) % 5 === 0 ? 'ERR_0x404' : 'Entity: Unknown', 1)}
             </span>
-            <button
-              className="px-btn px-btn-crimson"
-              style={{ padding: '2px 7px', fontSize: isMobile ? 9 : 11, flexShrink: 0 }}
-              onClick={() => {
-                sfx.click();
-                const now = Date.now();
-                if (confirmLeaveGlitchUntil > now) {
-                  setConfirmLeaveGlitchUntil(0);
-                  onLeaveGlitch?.();
-                } else {
-                  setConfirmLeaveGlitchUntil(now + 3500);
-                }
-              }}
-            >
-              {confirmLeaveGlitchUntil > nowTick ? 'Xác nhận thoát?' : '↩ Thoát'}
-            </button>
           </div>
           <div
             className="px-bar-track"
@@ -754,7 +737,7 @@ export const HudOverlay: React.FC<Props> = ({
                 fontFamily: 'monospace',
               }}
             >
-              ⚠ TERMINAL: {unknownBoss.kickCast.commandText} — Dồn sát thương để ngắt!
+              &gt; {unknownBoss.kickCast.commandText}
             </div>
           )}
         </div>
@@ -1532,7 +1515,7 @@ export const HudOverlay: React.FC<Props> = ({
                 e.stopPropagation();
                 onQuickHeal?.();
               }}
-              title="Uống Thuốc Hồi Máu nhanh (Phím Q) — Mua thêm tại Chợ Đen!"
+              title="Hồi Máu"
               style={{
                 position: 'absolute',
                 ...(isCompactPortrait

@@ -1202,7 +1202,7 @@ export const NPC_DIALOGUES: Record<string, NpcDialogueTree> = {
         ],
       },
       tip: {
-        text: 'Không thể giết chết nó đâu — đánh tới cùng nó sẽ bỏ chạy vào hư vô và đánh rơi Chìa Khóa SS2! Ngươi càng mạnh nó càng khinh thường và tự đẩy sinh mệnh lên cao hơn nữa, nhớ mua thật nhiều Thuốc Hồi Máu ở Chưởng Quỹ Chợ Đen!',
+        text: 'Không thể giết chết nó đâu — đánh tới cùng nó sẽ bỏ chạy vào hư vô và đánh rơi Chìa Khóa SS2! Ngươi càng mạnh nó càng khinh thường và tự đẩy sinh mệnh lên cao hơn nữa...',
         mood: 'terrified',
         choices: [
           { label: '📜 Mở Tàng Kinh Các', action: 'open_gongfa' },
@@ -1241,7 +1241,7 @@ export const NPC_DIALOGUES: Record<string, NpcDialogueTree> = {
         ],
       },
       tremble: {
-        text: 'Chúng ta ở trong thế giới này đều sống trong sợ hãi từng ngày... Có một Thực Thể Tối Cao nằm ngoài mọi quy luật ở phía ngoài góc trên bên phải. Nếu ngươi dám đối mặt nó, nhất định phải mang thật nhiều Thuốc Hồi Máu từ Chợ Đen!',
+        text: 'Chúng ta ở trong thế giới này đều sống trong sợ hãi từng ngày... Có một Thực Thể Tối Cao nằm ngoài mọi quy luật ở phía ngoài góc trên bên phải. Một khi đã bước vào đó... sẽ không có đường quay ra đâu!',
         glitchWord: '/̷b̸l̶i̴n̵d̸_v̷o̵i̶d̵',
         mood: 'terrified',
         choices: [

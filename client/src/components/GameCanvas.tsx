@@ -514,6 +514,9 @@ export const GameCanvas: React.FC<Props> = ({
         ry: number;
         vx: number;
         vy: number;
+        srvX: number;
+        srvY: number;
+        srvAt: number;
         facing: 'left' | 'right';
         walkPhase: number;
         speed: number;
@@ -1569,23 +1572,53 @@ export const GameCanvas: React.FC<Props> = ({
               ry: ent.y,
               vx: ent.vx || 0,
               vy: ent.vy || 0,
+              srvX: ent.x,
+              srvY: ent.y,
+              srvAt: now,
               facing: ent.facing || ent.unknownFacing || 'left',
               walkPhase: Math.random() * 6,
               speed: 0,
             };
             entityVisRef.current.set(ent.id, ev);
           }
+          if (Math.abs(ent.x - ev.srvX) > 0.25 || Math.abs(ent.y - ev.srvY) > 0.25) {
+            ev.srvX = ent.x;
+            ev.srvY = ent.y;
+            ev.srvAt = now;
+          }
           const prevX = ev.rx;
           const prevY = ev.ry;
-          const errDist = Math.hypot(ent.x - ev.rx, ent.y - ev.ry);
+          const targetVx = ent.vx || 0;
+          const targetVy = ent.vy || 0;
+          // Smooth human-like acceleration/steering velocity blend (no abrupt start-stop jerks!)
+          const velBlend = Math.min(1, dt * (ent.kind === 'unknown_boss' ? 8.5 : 7.0));
+          ev.vx += (targetVx - ev.vx) * velBlend;
+          ev.vy += (targetVy - ev.vy) * velBlend;
+
+          // Continuous 60fps dead-reckoning extrapolation between server ticks (moves fluidly like a real player!)
+          const elapsedSec = Math.min(0.45, Math.max(0, (now - ev.srvAt) / 1000));
+          let predX = ev.srvX + targetVx * elapsedSec;
+          let predY = ev.srvY + targetVy * elapsedSec;
+          if (ent.kind === 'unknown_boss') {
+            const edx = (predX - 1920) / 860;
+            const edy = (predY - 1050) / 460;
+            const ed = Math.hypot(edx, edy);
+            if (ed > 1) {
+              predX = 1920 + (edx / ed) * 860;
+              predY = 1050 + (edy / ed) * 460;
+            }
+          }
+          const errDist = Math.hypot(predX - ev.rx, predY - ev.ry);
           if (errDist > 420) {
-            ev.rx = ent.x;
-            ev.ry = ent.y;
+            ev.rx = predX;
+            ev.ry = predY;
           } else {
-            // Smooth 60fps glide + gentle velocity follow so ALL bosses & Unknown move fluidly like real players!
-            const blend = Math.min(1, dt * (ent.kind === 'unknown_boss' ? 7.8 : 6.2));
-            ev.rx += (ent.x - ev.rx) * blend;
-            ev.ry += (ent.y - ev.ry) * blend;
+            // Advance continuously by smoothed velocity + gentle spring correction toward extrapolated server path
+            ev.rx += ev.vx * dt;
+            ev.ry += ev.vy * dt;
+            const corr = Math.min(1, dt * (ent.kind === 'unknown_boss' ? 6.5 : 5.8));
+            ev.rx += (predX - ev.rx) * corr;
+            ev.ry += (predY - ev.ry) * corr;
           }
           const mvDx = ev.rx - prevX;
           const mvDy = ev.ry - prevY;
@@ -1600,7 +1633,7 @@ export const GameCanvas: React.FC<Props> = ({
           renderables.push({
             kind: 'entity',
             y: ev.ry,
-            ent: { ...ent, x: ev.rx, y: ev.ry, facing: ev.facing, unknownFacing: ev.facing },
+            ent: { ...ent, x: ev.rx, y: ev.ry, vx: ev.vx, vy: ev.vy, facing: ev.facing, unknownFacing: ev.facing },
           });
         } else {
           renderables.push({ kind: 'entity', y: ent.y, ent });
@@ -1948,8 +1981,8 @@ export const GameCanvas: React.FC<Props> = ({
             const phase = ent.unknownPhase || 1;
             const strideBob = isMovingVis ? -Math.abs(Math.sin(wPhase)) * 7 : Math.sin(tSec * 3.5) * 3;
             const strideTilt = isMovingVis ? Math.sin(wPhase) * 0.06 : 0;
-            const jitX = Math.sin(tSec * 29) > 0.84 ? Math.round(Math.cos(tSec * 53) * (2 + phase)) : 0;
-            const jitY = Math.sin(tSec * 23) > 0.88 ? Math.round(Math.sin(tSec * 41) * 2) : 0;
+            const jitX = ent.unknownAnim === 'unstable' && Math.sin(tSec * 29) > 0.78 ? Math.round(Math.cos(tSec * 53) * (2 + phase)) : 0;
+            const jitY = ent.unknownAnim === 'unstable' && Math.sin(tSec * 23) > 0.82 ? Math.round(Math.sin(tSec * 41) * 2) : 0;
 
             if (isMovingVis && Math.random() < 0.35) {
               burstsRef.current.push({
