@@ -131,6 +131,7 @@ interface OnlinePlayer extends PlayerPrivateState {
   counterBuffUntil?: number;
   killStreak?: number;
   killStreakUntil?: number;
+  glitchInstId?: string;
 }
 
 interface EntityAiState {
@@ -178,9 +179,11 @@ export class GameWorldDO extends DurableObject<Env> {
   pendingTexts: FloatingTextEvent[] = [];
   entityAi = new Map<string, EntityAiState>();
   worldBossDps = new Map<string, { name: string; username?: string; damage: number }>();
-  unknownBrain: UnknownBrainState | null = null;
-  unknownDps = new Map<string, { name: string; username?: string; damage: number }>();
-  unknownLastStepAt = 0;
+  unknownBrains = new Map<string, UnknownBrainState>();
+  unknownDps = new Map<string, Map<string, { name: string; username?: string; damage: number }>>();
+  unknownLastStepAt = new Map<string, number>();
+  glitchPendingSplits = new Map<string, { joinerId: string; hostInstId: string; commandText: string; startedAt: number; executeAt: number }>();
+  glitchIntroLocks = new Map<string, { targetId: string; targetName: string; commandText: string; startedAt: number; executeAt: number }>();
   lastWorldBossSpawnAt = 0;
   worldBossRotation = 0;
   lastCombatAt = 0;
@@ -2327,6 +2330,7 @@ export class GameWorldDO extends DurableObject<Env> {
           this.sendToPlayer(p.id, { type: 'toast', text: `Mở ${ent.name}: +${stones} Đá, +${jade} Tiên Ngọc, +1 ${ITEMS[bonusItem].name}!`, tone: 'gold' });
           this.persistPlayer(p);
         } else if (ent.kind === 'ss2_key_drop') {
+          if (ent.ownerId && ent.ownerId !== (p.glitchInstId || p.id)) return;
           this.entities = this.entities.filter((e) => e.id !== ent.id);
           p.inventory['chia_khoa_ss2'] = (p.inventory['chia_khoa_ss2'] || 0) + 1;
           const bonusStones = 2_000_000;
@@ -3499,7 +3503,7 @@ export class GameWorldDO extends DurableObject<Env> {
       .filter((e) => {
         if (e.worldId !== p.worldId || e.respawnAt > now) return false;
         if (p.worldId === 'trial') return (e.kind === 'trial_boss' || e.kind === 'tower_boss') && e.ownerId === p.id;
-        if (p.worldId === 'glitch') return e.kind === 'unknown_boss';
+        if (p.worldId === 'glitch') return e.kind === 'unknown_boss' && e.ownerId === (p.glitchInstId || p.id);
         return e.kind === 'dummy' || e.kind === 'demon_beast' || e.kind === 'world_boss';
       })
       .map((e) => ({ id: e.id, worldId: e.worldId, x: e.x, y: e.y }));
@@ -3543,13 +3547,13 @@ export class GameWorldDO extends DurableObject<Env> {
         this.pendingVfx.push({
           ...v,
           worldId: v.worldId ?? p.worldId,
-          ownerId: v.ownerId ?? (p.worldId === 'trial' ? p.id : undefined),
+          ownerId: v.ownerId ?? (p.worldId === 'trial' ? p.id : p.worldId === 'glitch' ? (p.glitchInstId || p.id) : undefined),
         }),
       pushText: (t) =>
         this.pendingTexts.push({
           ...t,
           worldId: t.worldId ?? p.worldId,
-          ownerId: t.ownerId ?? (p.worldId === 'trial' ? p.id : undefined),
+          ownerId: t.ownerId ?? (p.worldId === 'trial' ? p.id : p.worldId === 'glitch' ? (p.glitchInstId || p.id) : undefined),
         }),
       toast: (text, tone) => this.sendToPlayer(p.id, { type: 'toast', text, tone }),
       onStunTarget: (tid, durMs) => {
@@ -3609,7 +3613,7 @@ export class GameWorldDO extends DurableObject<Env> {
       if (worldId === 'trial') {
         if ((e.kind !== 'trial_boss' && e.kind !== 'tower_boss') || e.ownerId !== ownerId) continue;
       } else if (worldId === 'glitch') {
-        if (e.kind !== 'unknown_boss') continue;
+        if (e.kind !== 'unknown_boss' || (ownerId && e.ownerId && e.ownerId !== ownerId)) continue;
       } else if (e.kind !== 'dummy' && e.kind !== 'demon_beast' && e.kind !== 'world_boss') {
         continue;
       }
@@ -3681,24 +3685,34 @@ export class GameWorldDO extends DurableObject<Env> {
       this.worldBossDps.set(p.id, prev);
     }
     if (ent.kind === 'unknown_boss') {
-      const prev = this.unknownDps.get(p.id) || { name: p.name, username: p.username, damage: 0 };
+      const instId = ent.ownerId || p.glitchInstId || p.id;
+      let dpsMap = this.unknownDps.get(instId);
+      if (!dpsMap) {
+        dpsMap = new Map();
+        this.unknownDps.set(instId, dpsMap);
+      }
+      const prev = dpsMap.get(p.id) || { name: p.name, username: p.username, damage: 0 };
       prev.damage += finalAmt;
       prev.name = p.name;
-      this.unknownDps.set(p.id, prev);
-      if (ent.hp > 0 && this.unknownBrain) {
-        const dmgRes = onUnknownDamaged(this.unknownBrain, ent, p, finalAmt, now);
-        this.applyUnknownActions(dmgRes.actions, now);
-        ent.unknownPhase = this.unknownBrain.phase;
-        ent.unknownAnim = this.unknownBrain.anim;
-        ent.kickCast = this.unknownBrain.kickCast
-          ? {
-              targetId: this.unknownBrain.kickCast.targetId,
-              targetName: this.unknownBrain.kickCast.targetName,
-              commandText: this.unknownBrain.kickCast.commandText,
-              startedAt: this.unknownBrain.kickCast.startedAt,
-              executeAt: this.unknownBrain.kickCast.executeAt,
-            }
-          : null;
+      dpsMap.set(p.id, prev);
+      const brain = this.unknownBrains.get(instId);
+      if (ent.hp > 0 && brain) {
+        const dmgRes = onUnknownDamaged(brain, ent, p, finalAmt, now);
+        this.applyUnknownActions(dmgRes.actions, now, instId);
+        ent.unknownPhase = brain.phase;
+        ent.unknownAnim = brain.anim;
+        if (!this.glitchIntroLocks.has(instId) && !Array.from(this.glitchPendingSplits.values()).some((s) => s.hostInstId === instId)) {
+          ent.kickCast = brain.kickCast
+            ? {
+                targetId: brain.kickCast.targetId,
+                targetName: brain.kickCast.targetName,
+                commandText: brain.kickCast.commandText,
+                cmdKind: brain.kickCast.cmdKind,
+                startedAt: brain.kickCast.startedAt,
+                executeAt: brain.kickCast.executeAt,
+              }
+            : null;
+        }
       }
     }
     if (ent.hp > 0 && (ent.kind === 'demon_beast' || ent.kind === 'trial_boss' || ent.kind === 'tower_boss' || ent.kind === 'world_boss')) {
@@ -3739,16 +3753,20 @@ export class GameWorldDO extends DurableObject<Env> {
     }
     if (ent.hp === 0) {
       if (ent.kind === 'unknown_boss') {
+        const instId = ent.ownerId || p.glitchInstId || p.id;
         const dropX = ent.x;
         const dropY = ent.y;
         this.entities = this.entities.filter((e) => e.id !== ent.id);
-        this.unknownBrain = null;
+        this.unknownBrains.delete(instId);
+        this.unknownLastStepAt.delete(instId);
+        this.glitchIntroLocks.delete(instId);
         // Unknown NEVER dies — it executes /disconnect --self, flees into a void rift, and drops a physical SS2 Key!
-        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'glitch', kind: 'unknown_vortex', x: dropX, y: dropY, radius: 280, color: '#ff2e88' });
-        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'glitch', kind: 'unknown_halo', x: dropX, y: dropY, radius: 190, color: '#f5c451' });
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'glitch', ownerId: instId, kind: 'unknown_vortex', x: dropX, y: dropY, radius: 280, color: '#ff2e88' });
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'glitch', ownerId: instId, kind: 'unknown_halo', x: dropX, y: dropY, radius: 190, color: '#f5c451' });
         this.pendingTexts.push({
           id: crypto.randomUUID(),
           worldId: 'glitch',
+          ownerId: instId,
           x: dropX,
           y: dropY - 72,
           text: zalgoify('> /disconnect --self // SEE_U_IN_SS2', 2),
@@ -3756,8 +3774,9 @@ export class GameWorldDO extends DurableObject<Env> {
           kind: 'system',
         });
         this.entities.push({
-          id: `ss2_key_drop_${now}`,
+          id: `ss2_key_drop_${instId}_${now}`,
           worldId: 'glitch',
+          ownerId: instId,
           kind: 'ss2_key_drop',
           name: '🔑 Chìa Khóa SS2',
           zoneId: 'glitch-arena',
@@ -3768,7 +3787,8 @@ export class GameWorldDO extends DurableObject<Env> {
           respawnAt: 0,
           hitFlashUntil: 0,
         });
-        const participants = Array.from(this.unknownDps.keys());
+        const dpsMap = this.unknownDps.get(instId);
+        const participants = dpsMap ? Array.from(dpsMap.keys()) : [];
         if (!participants.includes(p.id)) participants.push(p.id);
         for (const aid of participants) {
           const part = this.players.get(aid);
@@ -3780,14 +3800,14 @@ export class GameWorldDO extends DurableObject<Env> {
           part.inventory['ho_kiep_dan'] = (part.inventory['ho_kiep_dan'] || 0) + 8;
           this.grantExp(part, 320_000, now);
           this.persistPlayer(part);
-          this.pendingVfx.push({ id: crypto.randomUUID(), worldId: part.worldId, kind: 'dotpha', x: part.x, y: part.y });
+          this.pendingVfx.push({ id: crypto.randomUUID(), worldId: part.worldId, ownerId: instId, kind: 'dotpha', x: part.x, y: part.y });
           this.sendToPlayer(part.id, {
             type: 'toast',
             text: `👁 [Entity: Unknown] ĐÃ BỎ CHẠY! +${UNKNOWN_CLEAR_STONES.toLocaleString('en-US')} Đá, +${UNKNOWN_CLEAR_JADE.toLocaleString('en-US')} Ngọc — Hãy NHẶT [Chìa Khóa SS2] rơi trên sàn!`,
             tone: 'gold',
           });
         }
-        this.unknownDps.clear();
+        this.unknownDps.delete(instId);
         this.pushChat(
           'system',
           'sys',
@@ -4367,18 +4387,111 @@ export class GameWorldDO extends DurableObject<Env> {
         }
       }
     }
-    // Dedicated Independent Engine for Easter Egg Boss [Entity: Unknown] in 'glitch' world
+    // Dedicated Independent Per-Dimension Engine for Easter Egg Boss [Entity: Unknown]
+    // 1. Resolve completed Clone-Split transitions (splits 2 players into private glitch dimensions!)
+    for (const [jid, sp] of Array.from(this.glitchPendingSplits.entries())) {
+      const jp = this.players.get(jid);
+      if (!jp || jp.worldId !== 'glitch') {
+        this.glitchPendingSplits.delete(jid);
+        continue;
+      }
+      if (now >= sp.executeAt) {
+        this.glitchPendingSplits.delete(jid);
+        const hostBoss = this.entities.find((e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.ownerId === sp.hostInstId);
+        if (hostBoss) {
+          hostBoss.kickCast = null;
+          hostBoss.unknownAnim = 'idle';
+        }
+        // Notify host players that Unknown split its clone & pulled the 2nd player into a separate void!
+        for (const hp of this.players.values()) {
+          if (hp.worldId === 'glitch' && hp.id !== jp.id && (hp.glitchInstId || hp.id) === sp.hostInstId) {
+            this.sendToPlayer(hp.id, {
+              type: 'glitch_clone_split',
+              commandText: sp.commandText,
+              reason: `👁 [Entity: Unknown] đã PHÂN THÂN kéo ${jp.name} sang không gian riêng biệt!`,
+            });
+          }
+        }
+        // Move joiner into their OWN private dimension with a dedicated Unknown Clone!
+        jp.glitchInstId = jp.id;
+        jp.x = GLITCH_SPAWN.x;
+        jp.y = GLITCH_SPAWN.y;
+        jp.vx = 0;
+        jp.vy = 0;
+        jp.moveSeq += 1;
+        this.spawnUnknownInstance(jp.id, jp, now, true);
+        this.sendToPlayer(jp.id, {
+          type: 'glitch_clone_split',
+          commandText: sp.commandText,
+          reason: `👁 [Entity: Unknown] phát hiện 2 người — đã PHÂN THÂN và kéo bạn vào không gian đối đầu riêng!`,
+        });
+        this.sendToPlayer(jp.id, { type: 'force_sync', worldId: 'glitch', x: jp.x, y: jp.y });
+      }
+    }
+
+    // 2. Step every active Glitch dimension independently
     const glitchPlayers = Array.from(this.players.values()).filter((p) => p.worldId === 'glitch');
-    const unknownEnt = this.entities.find((e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.hp > 0);
-    if (unknownEnt && glitchPlayers.length > 0) {
-      if (!this.unknownBrain) this.unknownBrain = createUnknownBrain(now);
-      const dtSec = this.unknownLastStepAt > 0 ? Math.min(1.5, Math.max(0.25, (now - this.unknownLastStepAt) / 1000)) : 0.65;
-      this.unknownLastStepAt = now;
+    const activeInstIds = new Set<string>(glitchPlayers.map((gp) => gp.glitchInstId || gp.id));
+
+    for (const instId of activeInstIds) {
+      const instPlayers = glitchPlayers.filter((gp) => (gp.glitchInstId || gp.id) === instId);
+      const uEnt = this.entities.find((e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.ownerId === instId && e.hp > 0);
+      if (!uEnt || instPlayers.length === 0) continue;
+
       this.lastCombatAt = now;
+      // Hold combat during active `/clone --split` animation so players watch Unknown duplicate & type!
+      const activeSplit = Array.from(this.glitchPendingSplits.values()).find((sp) => sp.hostInstId === instId);
+      if (activeSplit) {
+        uEnt.vx = 0;
+        uEnt.vy = 0;
+        uEnt.anim = 'unstable';
+        uEnt.unknownAnim = 'unstable';
+        uEnt.kickCast = {
+          targetId: activeSplit.joinerId,
+          targetName: this.players.get(activeSplit.joinerId)?.name || 'player',
+          commandText: activeSplit.commandText,
+          cmdKind: 'clone_split',
+          startedAt: activeSplit.startedAt,
+          executeAt: activeSplit.executeAt,
+        };
+        continue;
+      }
+
+      // Hold combat during short 1.75s pre-fight ROOT TERMINAL typing animation!
+      const introLock = this.glitchIntroLocks.get(instId);
+      if (introLock) {
+        if (now < introLock.executeAt) {
+          uEnt.vx = 0;
+          uEnt.vy = 0;
+          uEnt.anim = 'unstable';
+          uEnt.unknownAnim = 'unstable';
+          uEnt.kickCast = {
+            targetId: introLock.targetId,
+            targetName: introLock.targetName,
+            commandText: introLock.commandText,
+            cmdKind: 'init_arena',
+            startedAt: introLock.startedAt,
+            executeAt: introLock.executeAt,
+          };
+          continue;
+        } else {
+          this.glitchIntroLocks.delete(instId);
+          uEnt.kickCast = null;
+        }
+      }
+
+      let brain = this.unknownBrains.get(instId);
+      if (!brain) {
+        brain = createUnknownBrain(now);
+        this.unknownBrains.set(instId, brain);
+      }
+      const lastStep = this.unknownLastStepAt.get(instId) || 0;
+      const dtSec = lastStep > 0 ? Math.min(1.5, Math.max(0.25, (now - lastStep) / 1000)) : 0.45;
+      this.unknownLastStepAt.set(instId, now);
       const uActions = stepUnknownEngine(
-        this.unknownBrain,
-        unknownEnt,
-        glitchPlayers.map((gp) => ({
+        brain,
+        uEnt,
+        instPlayers.map((gp) => ({
           id: gp.id,
           name: gp.name,
           username: gp.username,
@@ -4395,34 +4508,82 @@ export class GameWorldDO extends DurableObject<Env> {
         now,
         dtSec
       );
-      unknownEnt.vx = this.unknownBrain.vx;
-      unknownEnt.vy = this.unknownBrain.vy;
-      unknownEnt.facing = this.unknownBrain.facing;
-      unknownEnt.anim = this.unknownBrain.anim;
-      unknownEnt.unknownAnim = this.unknownBrain.anim;
-      unknownEnt.unknownFacing = this.unknownBrain.facing;
-      unknownEnt.unknownPhase = this.unknownBrain.phase;
-      unknownEnt.kickCast = this.unknownBrain.kickCast
+      uEnt.vx = brain.vx;
+      uEnt.vy = brain.vy;
+      uEnt.facing = brain.facing;
+      uEnt.anim = brain.anim;
+      uEnt.unknownAnim = brain.anim;
+      uEnt.unknownFacing = brain.facing;
+      uEnt.unknownPhase = brain.phase;
+      uEnt.kickCast = brain.kickCast
         ? {
-            targetId: this.unknownBrain.kickCast.targetId,
-            targetName: this.unknownBrain.kickCast.targetName,
-            commandText: this.unknownBrain.kickCast.commandText,
-            cmdKind: this.unknownBrain.kickCast.cmdKind,
-            startedAt: this.unknownBrain.kickCast.startedAt,
-            executeAt: this.unknownBrain.kickCast.executeAt,
+            targetId: brain.kickCast.targetId,
+            targetName: brain.kickCast.targetName,
+            commandText: brain.kickCast.commandText,
+            cmdKind: brain.kickCast.cmdKind,
+            startedAt: brain.kickCast.startedAt,
+            executeAt: brain.kickCast.executeAt,
           }
         : null;
-      this.applyUnknownActions(uActions, now);
-    } else if (glitchPlayers.length === 0) {
-      // Reset Unknown & any unclaimed key drop when nobody is in mapglitch
-      if (unknownEnt || this.entities.some((e) => e.worldId === 'glitch' && e.kind === 'ss2_key_drop')) {
-        this.entities = this.entities.filter((e) => e.worldId !== 'glitch');
-        this.unknownBrain = null;
-        this.unknownDps.clear();
+      this.applyUnknownActions(uActions, now, instId);
+    }
+
+    // 3. Clean up empty glitch dimensions
+    this.entities = this.entities.filter((e) => e.worldId !== 'glitch' || (e.ownerId && activeInstIds.has(e.ownerId)));
+    for (const instId of Array.from(this.unknownBrains.keys())) {
+      if (!activeInstIds.has(instId)) {
+        this.unknownBrains.delete(instId);
+        this.unknownLastStepAt.delete(instId);
+        this.unknownDps.delete(instId);
+        this.glitchIntroLocks.delete(instId);
       }
     }
 
     this.flushWorldTick();
+  }
+
+  private spawnUnknownInstance(instId: string, ownerPlayer: OnlinePlayer, now: number, isClone: boolean) {
+    this.entities = this.entities.filter((e) => !(e.worldId === 'glitch' && e.ownerId === instId));
+    const maxHp = getUnknownMaxHpForPlayers(1, ownerPlayer.combatPower || 12000);
+    const brain = createUnknownBrain(now);
+    this.unknownBrains.set(instId, brain);
+    this.unknownDps.delete(instId);
+    this.unknownLastStepAt.set(instId, now);
+    const handle = ownerPlayer.username || ownerPlayer.name.replace(/\s+/g, '_').toLowerCase();
+    const introCmd = isClone ? `/clone_void @${handle} --1v1` : `/override_void @${handle} --start`;
+    this.glitchIntroLocks.set(instId, {
+      targetId: ownerPlayer.id,
+      targetName: ownerPlayer.name,
+      commandText: introCmd,
+      startedAt: now,
+      executeAt: now + 1750,
+    });
+    this.entities.push({
+      id: `unknown_boss_${instId}`,
+      worldId: 'glitch',
+      ownerId: instId,
+      kind: 'unknown_boss',
+      name: isClone ? 'Entity: Unknown [Phân Thân]' : 'Entity: Unknown',
+      zoneId: 'glitch-arena',
+      x: GLITCH_BOSS_SPAWN.x,
+      y: GLITCH_BOSS_SPAWN.y,
+      hp: maxHp,
+      maxHp,
+      respawnAt: 0,
+      hitFlashUntil: 0,
+      aggro: true,
+      unknownAnim: 'unstable',
+      unknownFacing: 'left',
+      unknownPhase: 1,
+      kickCast: {
+        targetId: ownerPlayer.id,
+        targetName: ownerPlayer.name,
+        commandText: introCmd,
+        cmdKind: 'init_arena',
+        startedAt: now,
+        executeAt: now + 1750,
+      },
+    });
   }
 
   private enterGlitchWorld(p: OnlinePlayer, now: number) {
@@ -4440,50 +4601,68 @@ export class GameWorldDO extends DurableObject<Env> {
     p.moveSeq += 1;
     this.lastCombatAt = now;
 
-    const inGlitch = Array.from(this.players.values()).filter((pl) => pl.worldId === 'glitch');
-    const maxPower = inGlitch.reduce((m, pl) => Math.max(m, pl.combatPower || 12000), 12000);
-    const existing = this.entities.find((e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.hp > 0);
-    if (!existing) {
-      const maxHp = getUnknownMaxHpForPlayers(inGlitch.length, maxPower);
-      this.unknownBrain = createUnknownBrain(now);
-      this.unknownDps.clear();
-      this.unknownLastStepAt = now;
-      this.entities.push({
-        id: 'unknown_boss_main',
-        worldId: 'glitch',
-        kind: 'unknown_boss',
-        name: 'Entity: Unknown',
-        zoneId: 'glitch-arena',
-        x: GLITCH_BOSS_SPAWN.x,
-        y: GLITCH_BOSS_SPAWN.y,
-        hp: maxHp,
-        maxHp,
-        respawnAt: 0,
-        hitFlashUntil: 0,
-        aggro: true,
-        unknownAnim: 'idle',
-        unknownFacing: 'left',
-        unknownPhase: 1,
-        kickCast: null,
-      });
-    } else if (inGlitch.length >= 2) {
-      // Scale Unknown stronger when co-op players join!
-      const scaledHp = getUnknownMaxHpForPlayers(inGlitch.length, maxPower);
-      if (scaledHp > existing.maxHp) {
-        const ratio = existing.hp / Math.max(1, existing.maxHp);
-        existing.maxHp = scaledHp;
-        existing.hp = Math.max(100, Math.round(scaledHp * ratio));
+    // Detect if another player is ALREADY inside the Glitch Realm!
+    const host = Array.from(this.players.values()).find((pl) => pl.id !== p.id && pl.worldId === 'glitch');
+    if (host) {
+      const hostInstId = host.glitchInstId || host.id;
+      const hostBoss = this.entities.find((e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.ownerId === hostInstId && e.hp > 0);
+      if (hostBoss) {
+        // Place joiner briefly in host's dimension (2.8s) so BOTH players watch Unknown type `/clone --split` & physically duplicate!
+        p.glitchInstId = hostInstId;
+        p.x = GLITCH_SPAWN.x + 85;
+        const handle = p.username || p.name.replace(/\s+/g, '_').toLowerCase();
+        const cmd = `/clone --split @${handle}`;
+        this.glitchPendingSplits.set(p.id, {
+          joinerId: p.id,
+          hostInstId,
+          commandText: cmd,
+          startedAt: now,
+          executeAt: now + 2800,
+        });
+        hostBoss.unknownAnim = 'unstable';
+        hostBoss.kickCast = {
+          targetId: p.id,
+          targetName: p.name,
+          commandText: cmd,
+          cmdKind: 'clone_split',
+          startedAt: now,
+          executeAt: now + 2800,
+        };
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'glitch', ownerId: hostInstId, kind: 'unknown_halo', x: hostBoss.x, y: hostBoss.y, radius: 190, color: '#22d3ee' });
+        this.pendingTexts.push({
+          id: crypto.randomUUID(),
+          worldId: 'glitch',
+          ownerId: hostInstId,
+          x: hostBoss.x,
+          y: hostBoss.y - 96,
+          text: zalgoify('⚠ 2 PLAYERS DETECTED :: /clone --split', 2),
+          color: '#22d3ee',
+          kind: 'system',
+        });
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: '👁 Phát hiện 2 người! [Entity: Unknown] đang gõ lệnh PHÂN THÂN & tách không gian riêng...',
+          tone: 'error',
+        });
+        this.sendToPlayer(host.id, {
+          type: 'toast',
+          text: `👁 ${p.name} vừa bước vào! [Entity: Unknown] đang phân thân để tách 2 không gian!`,
+          tone: 'error',
+        });
+        this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'glitch', x: p.x, y: p.y });
+        return;
       }
-      this.sendToPlayer(p.id, {
-        type: 'toast',
-        text: '⚠ Đi chung 2+ người khiến [Entity: Unknown] mạnh hơn & mở khóa lệnh /kick!',
-        tone: 'error',
-      });
     }
+
+    // Solo entry: own private Glitch dimension + 1.75s pre-fight ROOT TERMINAL typing opener!
+    p.glitchInstId = p.id;
+    this.spawnUnknownInstance(p.id, p, now, false);
     this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'glitch', x: p.x, y: p.y });
   }
 
   private leaveGlitchWorld(p: OnlinePlayer, now: number, reason: 'retreat' | 'defeat' | 'kicked') {
+    this.glitchPendingSplits.delete(p.id);
+    p.glitchInstId = undefined;
     p.lastTeleportAt = now;
     p.worldId = 'sect';
     p.x = 1920;
@@ -4512,12 +4691,13 @@ export class GameWorldDO extends DurableObject<Env> {
     this.broadcastMove(p);
   }
 
-  private applyUnknownActions(actions: ReturnType<typeof stepUnknownEngine>, now: number) {
+  private applyUnknownActions(actions: ReturnType<typeof stepUnknownEngine>, now: number, instId?: string) {
     for (const act of actions) {
       if (act.type === 'vfx') {
         this.pendingVfx.push({
           id: crypto.randomUUID(),
           worldId: 'glitch',
+          ownerId: instId,
           kind: (act.vfxKind || 'unknown_slash') as any,
           x: act.x || GLITCH_BOSS_SPAWN.x,
           y: act.y || GLITCH_BOSS_SPAWN.y,
@@ -4531,6 +4711,7 @@ export class GameWorldDO extends DurableObject<Env> {
         this.pendingTexts.push({
           id: crypto.randomUUID(),
           worldId: 'glitch',
+          ownerId: instId,
           x: act.x || GLITCH_BOSS_SPAWN.x,
           y: act.y || GLITCH_BOSS_SPAWN.y,
           text: act.label || 'ERR',
@@ -4628,9 +4809,12 @@ export class GameWorldDO extends DurableObject<Env> {
       const glitchEnts = this.entities.filter((e) => e.worldId === 'glitch');
       for (const p of this.players.values()) {
         const isTrial = p.worldId === 'trial';
+        const isGlitch = p.worldId === 'glitch';
+        const gInst = p.glitchInstId || p.id;
         const pVfx = vfx.filter((v) => {
           if (v.worldId && v.worldId !== p.worldId) return false;
           if (isTrial && v.ownerId && v.ownerId !== p.id) return false;
+          if (isGlitch && v.ownerId && v.ownerId !== gInst) return false;
           const d1 = Math.hypot(v.x - p.x, v.y - p.y);
           const d2 = v.tx !== undefined && v.ty !== undefined ? Math.hypot(v.tx - p.x, v.ty - p.y) : d1;
           return Math.min(d1, d2) <= 1150;
@@ -4638,18 +4822,27 @@ export class GameWorldDO extends DurableObject<Env> {
         const pTexts = floatingTexts.filter((t) => {
           if (t.worldId && t.worldId !== p.worldId) return false;
           if (isTrial && t.ownerId && t.ownerId !== p.id) return false;
+          if (isGlitch && t.ownerId && t.ownerId !== gInst) return false;
           return Math.hypot(t.x - p.x, t.y - p.y) <= 1100;
         });
         this.sendToPlayer(p.id, {
           type: 'tick',
           self: this.toPrivate(p),
-          players: isTrial ? [this.toPublic(p)] : p.worldId === 'pvp' ? pvpPlayers : p.worldId === 'glitch' ? glitchPlayers : sectPlayers,
+          players: isTrial
+            ? [this.toPublic(p)]
+            : p.worldId === 'pvp'
+              ? pvpPlayers
+              : isGlitch
+                ? Array.from(this.players.values())
+                    .filter((gp) => gp.worldId === 'glitch' && (gp.glitchInstId || gp.id) === gInst)
+                    .map((gp) => this.toPublic(gp))
+                : sectPlayers,
           entities: isTrial
             ? this.entities.filter((e) => e.worldId === 'trial' && e.ownerId === p.id)
             : p.worldId === 'pvp'
               ? pvpEnts
-              : p.worldId === 'glitch'
-                ? glitchEnts
+              : isGlitch
+                ? glitchEnts.filter((e) => !e.ownerId || e.ownerId === gInst)
                 : sectEnts,
           vfx: pVfx.length ? pVfx : undefined,
           floatingTexts: pTexts.length ? pTexts : undefined,

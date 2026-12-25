@@ -1969,21 +1969,56 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.ellipse(ent.x, ent.y + 12, 46, 15, 0, 0, Math.PI * 2);
             ctx.fill();
 
+            const isCloneSplit = ent.kickCast?.cmdKind === 'clone_split';
+            const splitProg =
+              isCloneSplit && ent.kickCast
+                ? Math.max(0, Math.min(1, (Date.now() - ent.kickCast.startedAt) / Math.max(1, ent.kickCast.executeAt - ent.kickCast.startedAt)))
+                : 0;
+
             if (unknownBossImg && unknownBossImg.complete) {
-              ctx.save();
-              ctx.imageSmoothingEnabled = false;
-              ctx.translate(Math.round(ent.x + jitX), Math.round(ent.y - dh / 2 + 16 + strideBob + jitY));
-              ctx.rotate(strideTilt);
-              if (ent.unknownFacing === 'left') ctx.scale(-1, 1);
-              // Velocity-trailing chromatic ghost afterimage
-              const trailOff = isMovingVis ? 8 : 4;
-              ctx.globalAlpha = 0.34;
-              ctx.filter = 'hue-rotate(90deg)';
-              ctx.drawImage(unknownBossImg, uFrame * 64, uRow * 64, 64, 64, -dw / 2 - trailOff, -dh / 2, dw, dh);
-              ctx.globalAlpha = 1;
-              ctx.filter = ent.hitFlashUntil > Date.now() ? 'brightness(2.5) contrast(1.4)' : 'none';
-              ctx.drawImage(unknownBossImg, uFrame * 64, uRow * 64, 64, 64, -dw / 2, -dh / 2, dw, dh);
-              ctx.restore();
+              if (isCloneSplit) {
+                // Visual Clone Split Animation: Unknown tears into TWO glowing clones pulling apart with glitch lightning!
+                const sep = Math.round(16 + splitProg * 78);
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.strokeStyle = Math.floor(tSec * 16) % 2 === 0 ? '#22d3ee' : '#ff2e88';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(Math.round(ent.x - sep), Math.round(ent.y - 54));
+                ctx.lineTo(Math.round(ent.x), Math.round(ent.y - 54 + Math.sin(tSec * 40) * 16));
+                ctx.lineTo(Math.round(ent.x + sep), Math.round(ent.y - 54));
+                ctx.stroke();
+                ctx.restore();
+
+                for (const side of [-1, 1] as const) {
+                  ctx.save();
+                  ctx.imageSmoothingEnabled = false;
+                  ctx.translate(
+                    Math.round(ent.x + side * sep + jitX),
+                    Math.round(ent.y - dh / 2 + 16 + Math.sin(tSec * 18 + side) * 4)
+                  );
+                  if (side === -1) ctx.scale(-1, 1);
+                  ctx.globalAlpha = side === 1 ? 0.95 : 0.78 + splitProg * 0.22;
+                  ctx.filter = side === -1 ? 'hue-rotate(115deg) brightness(1.25)' : 'contrast(1.3)';
+                  ctx.drawImage(unknownBossImg, uFrame * 64, 3 * 64, 64, 64, -dw / 2, -dh / 2, dw, dh);
+                  ctx.restore();
+                }
+              } else {
+                ctx.save();
+                ctx.imageSmoothingEnabled = false;
+                ctx.translate(Math.round(ent.x + jitX), Math.round(ent.y - dh / 2 + 16 + strideBob + jitY));
+                ctx.rotate(strideTilt);
+                if (ent.unknownFacing === 'left') ctx.scale(-1, 1);
+                // Velocity-trailing chromatic ghost afterimage
+                const trailOff = isMovingVis ? 8 : 4;
+                ctx.globalAlpha = 0.34;
+                ctx.filter = 'hue-rotate(90deg)';
+                ctx.drawImage(unknownBossImg, uFrame * 64, uRow * 64, 64, 64, -dw / 2 - trailOff, -dh / 2, dw, dh);
+                ctx.globalAlpha = 1;
+                ctx.filter = ent.hitFlashUntil > Date.now() ? 'brightness(2.5) contrast(1.4)' : 'none';
+                ctx.drawImage(unknownBossImg, uFrame * 64, uRow * 64, 64, 64, -dw / 2, -dh / 2, dw, dh);
+                ctx.restore();
+              }
             }
 
             // Jumping Zalgo Name Tag + HP: NaN / NaN bar!

@@ -8,7 +8,7 @@ import {
 } from '../../../shared/unknownEngine';
 
 interface GlitchDialogueOverlayProps {
-  phase: 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze';
+  phase: 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze' | 'clone_split_flash';
   kickedCommand?: string;
   onFinishCorridor: () => void;
   onFinishBossIntro: () => void;
@@ -141,6 +141,44 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
           </div>
           <div style={{ fontSize: 11, color: '#ff52a8', marginTop: 6 }}>
             {zalgoify('FRAME_LOCK 1000ms -> SECT_HALL...', 1)}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'clone_split_flash') {
+    const jx = ((tick * 19) % 13) - 6;
+    const jy = ((tick * 11) % 9) - 4;
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 142,
+          pointerEvents: 'none',
+          background: tick % 4 === 0 ? 'rgba(0,0,0,0.92)' : 'rgba(14, 3, 24, 0.62)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <div
+          className="glitch-btn-shattered"
+          style={{
+            padding: '16px 26px',
+            textAlign: 'center',
+            transform: `translate(${jx}px, ${jy}px) skewX(${(tick % 5) - 2}deg)`,
+          }}
+        >
+          <div style={{ fontSize: 11, color: '#22d3ee', marginBottom: 6 }}>
+            ROOT TERMINAL · 2 PLAYERS DETECTED :: CLONE_FORK()
+          </div>
+          <div style={{ fontSize: 17, fontWeight: 700, color: '#67ffcb' }}>
+            {`> ${kickedCommand || '/clone --split @player'}`}
+          </div>
+          <div style={{ fontSize: 12, color: '#f0abfc', marginTop: 6 }}>
+            {zalgoify('PHÂN THÂN THÀNH CÔNG — ĐÃ TÁCH VÀO KHÔNG GIAN RIÊNG!', 2)}
           </div>
         </div>
       </div>

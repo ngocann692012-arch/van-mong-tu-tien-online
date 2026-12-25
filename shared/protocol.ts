@@ -216,7 +216,7 @@ export interface WorldEntityState {
     targetId: string;
     targetName: string;
     commandText: string;
-    cmdKind?: 'kick' | 'cd_lock' | 'corrupt_ui' | 'ban_skill' | 'tp_swap' | 'slow' | 'drain_mp' | 'flee';
+    cmdKind?: 'kick' | 'cd_lock' | 'corrupt_ui' | 'ban_skill' | 'tp_swap' | 'slow' | 'drain_mp' | 'flee' | 'clone_split' | 'init_arena';
     startedAt: number;
     executeAt: number;
   } | null;
@@ -456,5 +456,6 @@ export type ServerMessage =
   | { type: 'market_update'; market: MarketListing[] }
   | { type: 'guide_push'; guide: GuidePayload }
   | { type: 'glitch_kicked'; commandText: string; reason: string }
+  | { type: 'glitch_clone_split'; commandText: string; reason: string }
   | { type: 'key_pickup_glitch'; itemName: string; spiritStones: number; immortalJade: number }
   | { type: 'toast'; text: string; tone?: 'info' | 'gold' | 'error' };

@@ -60,7 +60,7 @@ export function App() {
   const [activeModal, setActiveModal] = useState<ModalId>(null);
   const [bagInitialTab, setBagInitialTab] = useState<'bag' | 'market'>('bag');
   const [activeNpcDialogue, setActiveNpcDialogue] = useState<'npc_elder' | 'npc_alchemist' | 'npc_merchant' | null>(null);
-  const [glitchPhase, setGlitchPhase] = useState<'none' | 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze'>('none');
+  const [glitchPhase, setGlitchPhase] = useState<'none' | 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze' | 'clone_split_flash'>('none');
   const [kickedCommandText, setKickedCommandText] = useState<string>('/kick @player');
   const [activeGuide, setActiveGuide] = useState<GuidePayload | null>(null);
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
@@ -278,6 +278,13 @@ export function App() {
             setGlitchPhase('kicked_flash');
             showToast(msg.reason, 'error');
             window.setTimeout(() => setGlitchPhase('none'), 1600);
+            break;
+          case 'glitch_clone_split':
+            sfx.glitch(true);
+            setKickedCommandText(msg.commandText || '/clone --split @player');
+            setGlitchPhase('clone_split_flash');
+            showToast(msg.reason, 'gold');
+            window.setTimeout(() => setGlitchPhase('none'), 1350);
             break;
           case 'key_pickup_glitch':
             sfx.glitch(true);
@@ -517,8 +524,8 @@ export function App() {
         glitchIntensity={
           glitchPhase === 'corridor_dialogue' || glitchPhase === 'key_pickup_freeze'
             ? 1
-            : glitchPhase === 'kicked_flash'
-              ? 0.9
+            : glitchPhase === 'kicked_flash' || glitchPhase === 'clone_split_flash'
+              ? 0.92
               : (self.uiCorruptUntil || 0) > Date.now()
                 ? 0.78
                 : glitchPhase === 'boss_intro'
