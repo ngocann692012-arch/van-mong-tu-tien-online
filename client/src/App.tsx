@@ -23,6 +23,7 @@ import { AuthGate } from './components/AuthGate';
 import { GameCanvas, type ChatBubbleEntry, type ForceSyncState, type RemoteMovePacket } from './components/GameCanvas';
 import { GameModals } from './components/GameModals';
 import { GlitchDialogueOverlay, NpcDialogueModal } from './components/GlitchAndNpcModal';
+import { NativeOsErrorPopups } from './components/NativeOsErrorPopups';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
 import { NewbieGuideOverlay } from './components/NewbieGuideOverlay';
 import { enterMobileFullscreenIfNeeded } from './utils/fullscreen';
@@ -696,6 +697,11 @@ export function App() {
           }}
         />
       )}
+
+      <NativeOsErrorPopups
+        activeUntil={self.fakeErrorUntil || 0}
+        inGlitchWorld={self.worldId === 'glitch'}
+      />
 
       {glitchPhase !== 'none' && (
         <GlitchDialogueOverlay
