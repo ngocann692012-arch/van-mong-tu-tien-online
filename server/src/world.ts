@@ -474,8 +474,8 @@ export class GameWorld {
       p.mp,
       p.spiritStones,
       p.immortalJade,
-      p.worldId === 'trial' ? 1920 : p.x,
-      p.worldId === 'trial' ? 1270 : p.y,
+      p.worldId === 'trial' ? 1920 : p.x > WORLD_WIDTH - 40 ? 3580 : p.x,
+      p.worldId === 'trial' ? 1270 : p.x > WORLD_WIDTH - 40 ? 555 : p.y,
       JSON.stringify(p.inventory),
       JSON.stringify(p.gongfa),
       JSON.stringify(p.ownedPets),
@@ -953,7 +953,8 @@ export class GameWorld {
 
     switch (msg.type) {
       case 'move': {
-        let nx = Math.max(40, Math.min(WORLD_WIDTH - 40, msg.x));
+        const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7605 : WORLD_WIDTH - 40;
+        let nx = Math.max(40, Math.min(maxX, msg.x));
         let ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, msg.y));
         if (!p.flying && !isPointWalkable(nx, ny, p.worldId)) {
           const clamped = clampToNearestWalkable(nx, ny, p.worldId);

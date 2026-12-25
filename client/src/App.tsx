@@ -498,6 +498,15 @@ export function App() {
         showOtherPlayers={showOtherPlayers}
         brushDrawActive={brushDrawActive && self.weaponId === 'hoa'}
         inkColor={inkColor}
+        glitchIntensity={
+          glitchPhase === 'corridor_dialogue'
+            ? 1
+            : glitchPhase === 'kicked_flash'
+              ? 0.85
+              : glitchPhase === 'boss_intro'
+                ? 0.45
+                : 0
+        }
         onClearAutoTarget={() => setAutoTarget(null)}
         onMoveSync={(x, y, vx, vy, facing, seq) => sendMsg({ type: 'move', x, y, vx, vy, facing, seq })}
         onInteractEntity={handleInteractEntity}
@@ -568,6 +577,14 @@ export function App() {
         onLeaveGlitch={() => sendMsg({ type: 'leave_glitch_world' })}
         onQuickHeal={handleQuickHeal}
         onOpenGuide={() => setActiveGuide({ mode: 'full', stepIndex: 0 })}
+        nearbyNpc={
+          entities.find(
+            (e) =>
+              (e.kind === 'elder' || e.kind === 'alchemist' || e.kind === 'merchant') &&
+              Math.hypot(e.x - self.x, e.y - self.y) <= 220
+          ) || null
+        }
+        onInteractNpc={handleInteractEntity}
         onBasicAttack={triggerBasicAttack}
         onCastSkill={triggerCastSkill}
         onToggleFly={() => sendMsg({ type: 'toggle_fly' })}

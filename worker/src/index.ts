@@ -1205,7 +1205,7 @@ export class GameWorldDO extends DurableObject<Env> {
         updated_at = ?
       WHERE account_id = ?`,
       p.name, p.skinId, p.weaponId, p.worldId === 'trial' || p.worldId === 'glitch' ? 'sect' : p.worldId, p.realmId, p.tuVi, p.hp, p.mp, p.spiritStones, p.immortalJade,
-      p.worldId === 'trial' || p.worldId === 'glitch' ? 1920 : p.x, p.worldId === 'trial' || p.worldId === 'glitch' ? 1270 : p.y, JSON.stringify(p.inventory), JSON.stringify(p.gongfa), JSON.stringify(p.ownedPets), p.petId,
+      p.worldId === 'trial' || p.worldId === 'glitch' ? 1920 : p.x > WORLD_WIDTH - 40 ? 3580 : p.x, p.worldId === 'trial' || p.worldId === 'glitch' ? 1270 : p.x > WORLD_WIDTH - 40 ? 555 : p.y, JSON.stringify(p.inventory), JSON.stringify(p.gongfa), JSON.stringify(p.ownedPets), p.petId,
       p.activeQuestId, p.questProgress, p.sectId, p.doublePillUntil, p.tuLinhBuffUntil, p.tribulationBuffUntil, p.pvpKills, p.combatPower, p.godMode ? 1 : 0,
       p.titleId, p.bio, p.lastCheckinDay, p.checkinStreak, p.beastsKilled, p.pillsCrafted, p.treasuresOpened, p.weaponLevel || 0,
       JSON.stringify(p.unlockedSkins || []),
@@ -1771,7 +1771,8 @@ export class GameWorldDO extends DurableObject<Env> {
           this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
           return;
         }
-        let nx = Math.max(40, Math.min(WORLD_WIDTH - 40, msg.x));
+        const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7605 : WORLD_WIDTH - 40;
+        let nx = Math.max(40, Math.min(maxX, msg.x));
         let ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, msg.y));
         if (!p.flying && !isPointWalkable(nx, ny, p.worldId)) {
           const clamped = clampToNearestWalkable(nx, ny, p.worldId);

@@ -1559,19 +1559,17 @@ export const ZONES: ZoneDef[] = [
   },
   {
     id: 'bi-dao-hu-vo',
-    name: '??? · VẾT NỨT HƯ VÔ',
-    subtitle: 'E̸R̵R̷O̸R̴_404',
-    centerX: 3480,
-    centerY: 255,
+    name: 'HÀNH LANG GỖ CỔ · NGOÀI BẢN ĐỒ',
+    subtitle: 'Lối Đi Ẩn · Phía Đông Bắc',
+    centerX: 5400,
+    centerY: 556,
     qiMultiplier: 1.0,
-    description: 'Lối đi ẩn ngoài góc trên bên phải bản đồ.',
-    color: '#c87cff',
+    description: 'Hành lang gỗ dài nối tiếp từ mép góc trên bên phải dẫn thẳng ra ngoài bản đồ.',
+    color: '#d9954c',
     hidden: true,
     walkPolys: [
-      // Secret connector from Vọng Tiên Đình east edge -> deep top-right corridor
-      [[2865, 210], [3800, 210], [3800, 305], [2865, 305]],
-      // Secret connector from Linh Thú Viên top-right corner up into the corridor
-      [[3520, 230], [3625, 230], [3625, 505], [3520, 505]],
+      // Connects cleanly flush with the far top-right edge of Linh Thú Viên (x=3615..3640) and extends 4,000px OUTSIDE the map!
+      [[3615, 504], [7605, 504], [7605, 608], [3615, 608]],
     ],
   },
 ];

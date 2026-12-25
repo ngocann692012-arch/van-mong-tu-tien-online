@@ -778,7 +778,7 @@ export const NPC_DIALOGUES: Record<string, NpcDialogueTree> = {
         ],
       },
       secret_ask: {
-        text: 'Đừng bao giờ đi quá xa ra ngoài mép GÓC TRÊN BÊN PHẢI ở Vọng Tiên Đình hay Linh Thú Viên! Ở đó có một lối đi bị giấu kín... Chỉ hiện ra khi ngươi bước tới gần. Ai đi vào hành lang lặp lại rồi quay lưng bước về đều bị Thực Thể Vô Danh kéo vào vùng lỗi!',
+        text: 'Đừng bao giờ đi ra khỏi mép đông góc trên bên phải của Linh Thú Viên! Ở đó có một hành lang gỗ cổ đốt đuốc bị giấu kín nối tiếp thẳng ra ngoài bản đồ... Chỉ hiện ra khi ngươi bước tới sát mép. Hành lang rất dài, càng đi bầu trời xung quanh càng tối đen; đến cuối bị bức tường chặn lại, nếu quay lưng bước về sẽ bị Thực Thể Vô Danh kéo vào vùng lỗi!',
         glitchWord: 'w̵a̷n̸n̶a̴ ̷p̵l̸a̵y̴ ̵s̷m̴t̵h̸?̵',
         mood: 'terrified',
         choices: [

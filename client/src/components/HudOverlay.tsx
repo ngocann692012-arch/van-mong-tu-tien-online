@@ -57,6 +57,8 @@ interface Props {
   onLeaveGlitch?: () => void;
   onQuickHeal?: () => void;
   onOpenGuide?: () => void;
+  nearbyNpc?: WorldEntityState | null;
+  onInteractNpc?: (ent: WorldEntityState) => void;
 }
 
 export const HudOverlay: React.FC<Props> = ({
@@ -91,6 +93,8 @@ export const HudOverlay: React.FC<Props> = ({
   onLeaveGlitch,
   onQuickHeal,
   onOpenGuide,
+  nearbyNpc,
+  onInteractNpc,
 }) => {
   const [chatExpanded, setChatExpanded] = useState(false);
   const [chatTab, setChatTab] = useState<ChatChannel>('world');
@@ -1183,6 +1187,39 @@ export const HudOverlay: React.FC<Props> = ({
           {isFs ? '🗗' : '⛶'}
         </button>
       </div>
+
+      {/* 1-TAP NEARBY NPC INTERACTION PROMPT (Mobile & Desktop friendly!) */}
+      {nearbyNpc && !activeModal && !chatExpanded && onInteractNpc && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: isCompactPortrait ? 52 : isShortLandscape ? 48 : 62,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 24,
+            pointerEvents: 'auto',
+          }}
+        >
+          <button
+            className="px-btn px-btn-gold anim-gold-ready"
+            onClick={() => {
+              sfx.click();
+              onInteractNpc(nearbyNpc);
+            }}
+            style={{
+              padding: isMobile ? '6px 14px' : '8px 18px',
+              fontSize: isMobile ? 12 : 14,
+              fontWeight: 700,
+              gap: 6,
+              whiteSpace: 'nowrap',
+              boxShadow: '0 4px 0 #1a1204, 0 0 18px rgba(245, 196, 81, 0.45)',
+            }}
+          >
+            <span>💬</span>
+            <span>Nói Chuyện: {nearbyNpc.name}</span>
+          </button>
+        </div>
+      )}
 
       {/* BOTTOM-CENTER CHAT (DEAD-CENTERED VIA LEFT/RIGHT MARGIN AUTO — NEVER SHIFTS!) */}
       {!chatExpanded ? (

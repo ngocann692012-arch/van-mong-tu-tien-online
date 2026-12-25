@@ -400,6 +400,7 @@ interface Props {
   onSelectPlayer: (player: PlayerPublicState) => void;
   onCommitInkStroke: (points: { x: number; y: number }[], color: string) => void;
   onCorridorGlitchTrigger?: () => void;
+  glitchIntensity?: number;
 }
 
 interface Motes {
@@ -434,6 +435,7 @@ export const GameCanvas: React.FC<Props> = ({
   onSelectPlayer,
   onCommitInkStroke,
   onCorridorGlitchTrigger,
+  glitchIntensity = 0,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -448,6 +450,7 @@ export const GameCanvas: React.FC<Props> = ({
     showOtherPlayers,
     brushDrawActive,
     inkColor,
+    glitchIntensity,
   });
   stateRef.current = {
     self,
@@ -460,11 +463,14 @@ export const GameCanvas: React.FC<Props> = ({
     showOtherPlayers,
     brushDrawActive,
     inkColor,
+    glitchIntensity,
   };
 
   const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger });
   callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger };
-  const corridorRef = useRef({ loops: 0, wallHit: false, wallHitX: 0, triggered: false, darkness: 0 });
+  const corridorRef = useRef({ wallHit: false, wallHitX: 0, triggered: false, darkness: 0 });
+  const glitchBufRef = useRef<HTMLCanvasElement | null>(null);
+  const glitchFreezeUntilRef = useRef(0);
   const activeStrokeRef = useRef<{ x: number; y: number }[] | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const activeStrokeLenRef = useRef<number>(0);
@@ -922,7 +928,8 @@ export const GameCanvas: React.FC<Props> = ({
         const tx = clickTargetRef.current.x - lp.x;
         const ty = clickTargetRef.current.y - lp.y;
         const dist = Math.hypot(tx, ty);
-        if (dist < 18) {
+        const arrivalDist = clickTargetRef.current.entityId ? 105 : 18;
+        if (dist < arrivalDist) {
           if (clickTargetRef.current.entityId) {
             const ent = allEntities.find((e) => e.id === clickTargetRef.current?.entityId);
             if (ent) callbacksRef.current.onInteractEntity(ent);
@@ -955,7 +962,9 @@ export const GameCanvas: React.FC<Props> = ({
           lp.facing = vx < 0 ? 'left' : 'right';
         }
 
-        let nx = Math.max(50, Math.min(WORLD_WIDTH - 50, lp.x + vx * dt));
+        const onWoodenCorridorBand = curSelf.worldId === 'sect' && lp.y >= 485 && lp.y <= 628 && lp.x >= 3520;
+        const maxWorldX = onWoodenCorridorBand ? 7595 : WORLD_WIDTH - 50;
+        let nx = Math.max(50, Math.min(maxWorldX, lp.x + vx * dt));
         let ny = Math.max(50, Math.min(WORLD_HEIGHT - 50, lp.y + vy * dt));
         if (!curSelf.flying && !isPointWalkable(nx, ny, curSelf.worldId)) {
           if (isPointWalkable(nx, lp.y, curSelf.worldId)) {
@@ -972,43 +981,32 @@ export const GameCanvas: React.FC<Props> = ({
         lp.y = ny;
       }
 
-      // Easter Egg Secret Top-Right Repeating Corridor State Machine (Sect map only)
+      // Easter Egg Long Wooden Torch Corridor State Machine (Extends OUTSIDE top-right edge of map: x=3635 -> 7600!)
       const corr = corridorRef.current;
       if (curSelf.worldId === 'sect') {
-        const inUpperRightCorridor = (lp.x >= 2935 && lp.y <= 325) || (lp.x >= 3510 && lp.y <= 440);
-        if (inUpperRightCorridor) {
-          const depthX = Math.max(0, Math.min(1, (lp.x - 2940) / 360));
-          const depthY = lp.x >= 3510 ? Math.max(0, Math.min(1, (445 - lp.y) / 145)) : 0;
-          const targetDark = Math.min(0.97, Math.max(depthX, depthY) * 0.97);
-          corr.darkness += (targetDark - corr.darkness) * Math.min(1, dt * 4.5);
-
-          // Looping corridor when walking rightward past x=3715 (3 loops -> blocking wall!)
-          if (lp.y <= 325 && lp.x >= 3715) {
-            if (corr.loops < 3) {
-              corr.loops += 1;
-              lp.x -= 240;
-              cameraRef.current.x -= 240;
-              shakeRef.current.amp = Math.max(shakeRef.current.amp, 5);
-            } else {
-              // Blocked by the glitch obsidian wall!
-              lp.x = Math.min(lp.x, 3726);
-              if (!corr.wallHit) {
-                corr.wallHit = true;
-                corr.wallHitX = lp.x;
-                shakeRef.current.amp = Math.max(shakeRef.current.amp, 9);
-              }
+        const onWoodenCorridor = lp.x >= 3630 && lp.y >= 475 && lp.y <= 640;
+        if (onWoodenCorridor) {
+          // Surrounding sky smoothly darkens as you walk further outside the map!
+          const targetDark = Math.max(0, Math.min(0.96, (lp.x - 3680) / 2350));
+          corr.darkness += (targetDark - corr.darkness) * Math.min(1, dt * 3.5);
+          // Reached the ancient dead-end wall at the far end of the wooden corridor!
+          if (lp.x >= 7525) {
+            lp.x = Math.min(lp.x, 7575);
+            if (!corr.wallHit) {
+              corr.wallHit = true;
+              corr.wallHitX = lp.x;
+              shakeRef.current.amp = Math.max(shakeRef.current.amp, 6);
             }
           }
-          // After hitting the blocking wall, turning back and walking ~85px backward triggers FULL GLITCH!
-          if (corr.wallHit && !corr.triggered && lp.x <= corr.wallHitX - 85) {
+          // After hitting the end wall, turning around and walking ~115px back triggers REAL framebuffer crash glitch!
+          if (corr.wallHit && !corr.triggered && lp.x <= corr.wallHitX - 115) {
             corr.triggered = true;
             clickTargetRef.current = null;
             callbacksRef.current.onCorridorGlitchTrigger?.();
           }
         } else {
           corr.darkness = Math.max(0, corr.darkness - dt * 2.5);
-          if (lp.y > 530 || lp.x < 2820) {
-            corr.loops = 0;
+          if (lp.x < 3500 || lp.y > 680 || lp.y < 430) {
             corr.wallHit = false;
             corr.wallHitX = 0;
             corr.triggered = false;
@@ -1016,8 +1014,8 @@ export const GameCanvas: React.FC<Props> = ({
         }
       } else {
         corr.darkness = 0;
-        corr.loops = 0;
         corr.wallHit = false;
+        corr.wallHitX = 0;
         corr.triggered = false;
       }
 
@@ -1089,20 +1087,28 @@ export const GameCanvas: React.FC<Props> = ({
 
       const halfViewW = cw / (2 * zoom);
       const halfViewH = ch / (2 * zoom);
-      const viewX = Math.max(halfViewW, Math.min(WORLD_WIDTH - halfViewW, cam.x)) + shakeX;
+      // Smoothly allow camera to follow player OUTSIDE the top-right edge along the secret wooden corridor!
+      const camMaxRight =
+        curSelf.worldId === 'sect' && (lp.x > 3560 || cam.x > WORLD_WIDTH - halfViewW) && lp.y < 820
+          ? 7760
+          : WORLD_WIDTH;
+      const viewX = Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x)) + shakeX;
       const viewY = Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y)) + shakeY;
 
-      // LAYER 0: Sky & Distant Mountains (0.16x Parallax)
+      // LAYER 0: Sky & Distant Mountains (0.16x Parallax — extends seamlessly past WORLD_WIDTH!)
       ctx.imageSmoothingEnabled = !pxMap;
       if (manifest) {
         const sky = imgCache.get(manifest.skyBackdrop);
         if (sky && sky.complete) {
-          const pxOffsetX = (viewX - WORLD_WIDTH / 2) * 0.16;
+          const pxOffsetX = ((viewX - WORLD_WIDTH / 2) * 0.16) % WORLD_WIDTH;
           const pxOffsetY = (viewY - WORLD_HEIGHT / 2) * 0.16;
           ctx.save();
           ctx.translate(cw / 2, ch / 2);
           ctx.scale(zoom * 1.12, zoom * 1.12);
           ctx.drawImage(sky, -WORLD_WIDTH / 2 - pxOffsetX, -WORLD_HEIGHT / 2 - pxOffsetY, WORLD_WIDTH, WORLD_HEIGHT);
+          if (viewX > WORLD_WIDTH - halfViewW - 200) {
+            ctx.drawImage(sky, WORLD_WIDTH / 2 - pxOffsetX, -WORLD_HEIGHT / 2 - pxOffsetY, WORLD_WIDTH, WORLD_HEIGHT);
+          }
           ctx.restore();
         }
       }
@@ -1216,86 +1222,173 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       if (curSelf.worldId === 'sect') {
-        // Hidden Secret Top-Right Path: invisible until player walks near (2885,255) or (3570,480)!
-        const dNearVong = Math.hypot(lp.x - 2895, lp.y - 258);
-        const dNearLinh = Math.hypot(lp.x - 3570, lp.y - 475);
-        const inCorrNow = (lp.x >= 2925 && lp.y <= 335) || (lp.x >= 3505 && lp.y <= 455);
-        const pathReveal = inCorrNow
-          ? 1
-          : Math.max(0, 1 - Math.min(dNearVong, dNearLinh) / 235);
+        // Hidden Long Wooden Torch Corridor connecting strictly OUTSIDE the eastern top-right edge of Linh Thú Viên (x=3635 -> 7605)!
+        // NEVER overlaps the map — invisible until you approach the top-right edge (3635, 556)!
+        const dNearEdge = Math.hypot(lp.x - 3635, lp.y - 556);
+        const onCorr = lp.x >= 3620 && lp.y >= 470 && lp.y <= 645;
+        const pathReveal = onCorr ? 1 : Math.max(0, 1 - dNearEdge / 225);
+
+        // Progressively darken the surrounding sky & distant map as you walk deeper outside the map!
+        if (corridorRef.current.darkness > 0.015) {
+          ctx.save();
+          ctx.fillStyle = `rgba(4, 6, 14, ${corridorRef.current.darkness.toFixed(3)})`;
+          ctx.fillRect(viewX - halfViewW - 120, viewY - halfViewH - 120, halfViewW * 2 + 240, halfViewH * 2 + 240);
+          ctx.restore();
+        }
+
         if (pathReveal > 0.02) {
           ctx.save();
-          // Fade surrounding sect map to pitch black as player goes deeper into the corridor!
-          if (corridorRef.current.darkness > 0.02) {
-            ctx.fillStyle = `rgba(3, 1, 8, ${corridorRef.current.darkness.toFixed(3)})`;
-            ctx.fillRect(viewX - halfViewW - 80, viewY - halfViewH - 80, halfViewW * 2 + 160, halfViewH * 2 + 160);
-          }
           ctx.globalAlpha = Math.min(1, pathReveal);
-          // Vertical hidden steps up from Linh Thú Viên top-right edge (3525..3615, y=295..495)
-          for (let sy = 480; sy >= 295; sy -= 28) {
-            const flick = Math.sin(tSec * 5 + sy * 0.1) > 0.7 ? '#a855f7' : '#2d2346';
-            ctx.fillStyle = '#151026';
-            ctx.fillRect(3532, sy, 80, 22);
-            ctx.strokeStyle = flick;
-            ctx.lineWidth = 2;
-            ctx.strokeRect(3532, sy, 80, 22);
-          }
-          // Main Repeating Eerie Stone Corridor (x=2875..3760, y=212..302)
-          ctx.fillStyle = '#110c20';
-          ctx.fillRect(2875, 212, 885, 92);
-          ctx.strokeStyle = 'rgba(184, 118, 255, 0.55)';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(2875, 212, 885, 92);
-          // Repeating corridor tiles & eerie wall pillars (identical pattern every 80px for seamless looping!)
-          for (let tx = 2880; tx < 3750; tx += 80) {
-            ctx.fillStyle = '#1b1332';
-            ctx.fillRect(tx + 6, 220, 68, 76);
-            ctx.strokeStyle = 'rgba(148, 86, 218, 0.35)';
-            ctx.lineWidth = 1.5;
-            ctx.strokeRect(tx + 6, 220, 68, 76);
-            // Pillar caps along north edge
-            ctx.fillStyle = '#281a4a';
-            ctx.fillRect(tx + 28, 188, 24, 26);
-            ctx.fillStyle = corridorRef.current.loops >= 2 ? '#ff3d9a' : '#8b5cf6';
-            ctx.fillRect(tx + 36, 196, 8, 6);
-            // Glitch cracks intensifying per loop
-            if (corridorRef.current.loops >= 1 && (tx / 80) % 2 === 0) {
-              ctx.fillStyle = 'rgba(236, 72, 153, 0.35)';
-              ctx.fillRect(tx + 16, 246, 28, 3);
+          ctx.imageSmoothingEnabled = false;
+
+          const startX = 3632;
+          const endX = 7612;
+          const topY = 500;
+          const deckH = 110;
+          const visLeft = Math.max(startX, Math.floor((viewX - halfViewW - 220) / 24) * 24);
+          const visRight = Math.min(endX, Math.ceil((viewX + halfViewW + 220) / 24) * 24);
+
+          if (visRight > visLeft) {
+            // 1) Heavy dark-oak under-deck support structure & timber pilings
+            ctx.fillStyle = '#251409';
+            ctx.fillRect(visLeft, topY + deckH, visRight - visLeft, 24);
+            ctx.fillStyle = '#3b2110';
+            ctx.fillRect(visLeft, topY + deckH, visRight - visLeft, 10);
+            for (let bx = Math.floor(visLeft / 180) * 180; bx <= visRight; bx += 180) {
+              if (bx < startX) continue;
+              ctx.fillStyle = '#1d0f07';
+              ctx.fillRect(bx, topY + deckH + 10, 16, 48);
+              ctx.fillStyle = '#3a2010';
+              ctx.fillRect(bx + 2, topY + deckH + 10, 6, 44);
             }
-          }
-          // Watching eerie eyes in the darkness once inside!
-          if (corridorRef.current.darkness > 0.35) {
-            for (let ei = 0; ei < 4; ei++) {
-              const ex = 3040 + ei * 180;
-              const ey = ei % 2 === 0 ? 148 : 348;
-              const blink = Math.sin(tSec * 2.2 + ei * 1.9) > -0.82;
-              if (blink) {
-                ctx.fillStyle = 'rgba(240, 224, 255, 0.78)';
-                ctx.fillRect(ex - 10, ey, 6, 4);
-                ctx.fillRect(ex + 4, ey, 6, 4);
-                ctx.fillStyle = '#ff2e88';
-                ctx.fillRect(ex - 8, ey + 1, 2, 2);
-                ctx.fillRect(ex + 6, ey + 1, 2, 2);
+
+            // 2) Warm Handcrafted Cedar/Oak Wooden Floorboards (detailed planks + grain + iron studs!)
+            ctx.fillStyle = '#2a160a';
+            ctx.fillRect(visLeft, topY, visRight - visLeft, deckH);
+            for (let px = visLeft; px < visRight; px += 24) {
+              const plankIdx = Math.floor(px / 24);
+              const tone = plankIdx % 3 === 0 ? '#7e4d26' : plankIdx % 3 === 1 ? '#6e421f' : '#8a562c';
+              ctx.fillStyle = tone;
+              ctx.fillRect(px + 1, topY + 3, 22, deckH - 6);
+              // Wood grain highlights & weathered crevices
+              ctx.fillStyle = '#9e6738';
+              ctx.fillRect(px + 4, topY + 6 + (plankIdx % 4) * 18, 12, 3);
+              ctx.fillStyle = '#4e2d14';
+              ctx.fillRect(px + 7, topY + 26 + ((plankIdx * 3) % 5) * 14, 10, 2);
+              // Dark iron nail studs at top & bottom of every plank
+              ctx.fillStyle = '#261810';
+              ctx.fillRect(px + 5, topY + 7, 3, 3);
+              ctx.fillRect(px + 16, topY + 7, 3, 3);
+              ctx.fillRect(px + 5, topY + deckH - 10, 3, 3);
+              ctx.fillRect(px + 16, topY + deckH - 10, 3, 3);
+            }
+
+            // 3) Carved Wooden Railings along North & South edges (warm wood tones!)
+            // North rail (behind player)
+            ctx.fillStyle = '#3d2210';
+            ctx.fillRect(visLeft, topY - 14, visRight - visLeft, 6);
+            ctx.fillStyle = '#9a6335';
+            ctx.fillRect(visLeft, topY - 16, visRight - visLeft, 3);
+            ctx.fillStyle = '#4e2c15';
+            ctx.fillRect(visLeft, topY - 5, visRight - visLeft, 4);
+            // South rail
+            ctx.fillStyle = '#3d2210';
+            ctx.fillRect(visLeft, topY + deckH - 2, visRight - visLeft, 7);
+            ctx.fillStyle = '#9a6335';
+            ctx.fillRect(visLeft, topY + deckH - 4, visRight - visLeft, 3);
+
+            // Wooden Railing Posts + Flickering Wall Torches (Đèn Đuốc) every 220px!
+            const firstPost = Math.max(startX + 40, Math.floor(visLeft / 110) * 110);
+            for (let rx = firstPost; rx <= visRight; rx += 110) {
+              // North & South wooden balusters
+              ctx.fillStyle = '#2c170b';
+              ctx.fillRect(rx - 5, topY - 22, 10, 24);
+              ctx.fillStyle = '#7b4b25';
+              ctx.fillRect(rx - 3, topY - 20, 6, 20);
+              ctx.fillStyle = '#b47b47';
+              ctx.fillRect(rx - 4, topY - 22, 8, 3);
+
+              ctx.fillStyle = '#2c170b';
+              ctx.fillRect(rx - 5, topY + deckH - 12, 10, 22);
+              ctx.fillStyle = '#7b4b25';
+              ctx.fillRect(rx - 3, topY + deckH - 10, 6, 18);
+              ctx.fillStyle = '#b47b47';
+              ctx.fillRect(rx - 4, topY + deckH - 12, 8, 3);
+
+              // Every 2nd post (220px) holds a warm Flickering Torch (Đèn Đuốc)!
+              if (Math.round(rx / 110) % 2 === 0) {
+                // Deep near the end (x > 6300), occasional torches flicker dimly for atmosphere!
+                const dimSeed = Math.sin(tSec * 9.5 + rx * 0.03);
+                const torchLit = rx < 6400 || dimSeed > -0.45;
+                const flk = 0.85 + 0.15 * Math.sin(tSec * 14 + rx * 0.17);
+
+                for (const ty of [topY - 30, topY + deckH - 18]) {
+                  // Torch wooden staff + iron brazier cup
+                  ctx.fillStyle = '#23140c';
+                  ctx.fillRect(rx - 3, ty, 6, 16);
+                  ctx.fillStyle = '#473d3a';
+                  ctx.fillRect(rx - 6, ty - 3, 12, 5);
+                  if (torchLit) {
+                    // Warm radial amber firelight pool illuminating the wooden corridor!
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    const rad = Math.round((88 + Math.sin(tSec * 11 + rx) * 8) * flk);
+                    const grad = ctx.createRadialGradient(rx, ty - 6, 4, rx, ty - 6, rad);
+                    grad.addColorStop(0, `rgba(255, 195, 92, ${(0.34 * flk).toFixed(3)})`);
+                    grad.addColorStop(0.5, `rgba(255, 118, 34, ${(0.14 * flk).toFixed(3)})`);
+                    grad.addColorStop(1, 'rgba(255, 80, 10, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(rx, ty - 6, rad, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+
+                    // Dancing 3-layer pixel flame + floating ember spark
+                    const sway = Math.round(Math.sin(tSec * 15 + rx) * 2);
+                    const fh = 10 + Math.round(Math.sin(tSec * 19 + rx * 0.5) * 3);
+                    ctx.fillStyle = '#ff4818';
+                    ctx.fillRect(rx - 5 + sway, ty - 4 - fh, 10, fh + 2);
+                    ctx.fillStyle = '#ffa228';
+                    ctx.fillRect(rx - 3 + sway, ty - 2 - Math.round(fh * 0.8), 6, Math.round(fh * 0.8));
+                    ctx.fillStyle = '#fff39c';
+                    ctx.fillRect(rx - 2, ty - 6, 4, 5);
+                    // Rising ember spark
+                    const emY = ty - 14 - ((Math.floor(tSec * 28 + rx) % 24));
+                    ctx.fillStyle = '#ffd166';
+                    ctx.fillRect(rx + Math.round(Math.sin(tSec * 6 + rx) * 4), emY, 2, 2);
+                  }
+                }
               }
             }
-          }
-          // Blocking Glitched Obsidian Wall after 3 loops!
-          if (corridorRef.current.loops >= 3) {
-            const wx = 3740;
-            ctx.fillStyle = '#07040e';
-            ctx.fillRect(wx, 165, 52, 175);
-            ctx.strokeStyle = '#ff2e88';
-            ctx.lineWidth = 3;
-            ctx.strokeRect(wx, 165, 52, 175);
-            for (let gy = 175; gy < 330; gy += 16) {
-              ctx.fillStyle = Math.sin(tSec * 14 + gy) > 0 ? '#c87cff' : '#38e8ff';
-              ctx.fillRect(wx + 6 + Math.round(Math.sin(tSec * 19 + gy) * 5), gy, 32, 4);
+
+            // 4) Sealed Ancient Timber-and-Stone Dead-End Wall at the very end (x = 7605)!
+            if (visRight >= endX - 60) {
+              const wx = endX - 8;
+              ctx.fillStyle = '#1b110a';
+              ctx.fillRect(wx, topY - 68, 64, deckH + 108);
+              ctx.fillStyle = '#472c18';
+              ctx.fillRect(wx + 4, topY - 62, 54, deckH + 96);
+              // Horizontal heavy oak planks + dark iron cross-bands
+              for (let wy = topY - 56; wy < topY + deckH + 28; wy += 18) {
+                ctx.fillStyle = '#5f3b21';
+                ctx.fillRect(wx + 6, wy, 50, 14);
+                ctx.fillStyle = '#2d1a0d';
+                ctx.fillRect(wx + 6, wy + 14, 50, 3);
+              }
+              ctx.fillStyle = '#22242c';
+              ctx.fillRect(wx + 4, topY - 22, 54, 10);
+              ctx.fillRect(wx + 4, topY + deckH - 22, 54, 10);
+              ctx.strokeStyle = '#120a05';
+              ctx.lineWidth = 3;
+              ctx.strokeRect(wx, topY - 68, 64, deckH + 108);
+
+              if (corridorRef.current.wallHit) {
+                ctx.font = 'bold 13px "Pixelify Sans", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#f3d2a2';
+                ctx.fillText('← ĐƯỜNG CÙNG · QUAY LẠI...', wx - 42, topY - 78);
+              }
             }
-            ctx.font = 'bold 13px "Pixelify Sans", monospace';
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#ff70c8';
-            ctx.fillText(corridorRef.current.wallHit ? '← QUAY LẠI...' : '▓ BỨC TƯỜNG LỖI ▓', wx - 16, 155);
           }
           ctx.restore();
         }
@@ -2176,6 +2269,67 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.fillRect(0, 0, cw, ch);
         ctx.globalAlpha = 1;
       }
+
+      // REAL Live Canvas Framebuffer Corruption & Stutter-Freeze Glitch Pass (Corridor Crash / Boss Intro / Kick!)
+      const gInt = stateRef.current.glitchIntensity || 0;
+      if (gInt > 0.01) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (!glitchBufRef.current) {
+          glitchBufRef.current = document.createElement('canvas');
+        }
+        const gBuf = glitchBufRef.current;
+        if (gBuf.width !== cw || gBuf.height !== ch) {
+          gBuf.width = cw;
+          gBuf.height = ch;
+        }
+        const gCtx = gBuf.getContext('2d');
+        // Capture real live canvas frame — freeze it intermittently to create authentic crash stutter!
+        const shouldFreeze = now < glitchFreezeUntilRef.current;
+        if (!shouldFreeze && gCtx) {
+          gCtx.drawImage(canvas, 0, 0);
+          if (Math.random() < 0.24 * gInt) {
+            glitchFreezeUntilRef.current = now + 70 + Math.random() * 140;
+          }
+        }
+        if (shouldFreeze) {
+          ctx.drawImage(gBuf, 0, 0);
+        }
+        // Occasional 1-frame signal dropout (pure black stutter blink)
+        if (Math.random() < 0.11 * gInt) {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, cw, ch);
+        } else {
+          // 1) Real horizontal framebuffer scanline slice tearing
+          const slices = Math.floor((12 + Math.random() * 16) * gInt);
+          for (let s = 0; s < slices; s++) {
+            const sy = Math.floor(Math.random() * ch);
+            const sh = Math.max(2, Math.floor(2 + Math.random() * (34 * gInt)));
+            const dx = Math.round((Math.random() * 2 - 1) * 145 * gInt);
+            ctx.drawImage(gBuf, 0, sy, cw, sh, dx, sy, cw, sh);
+          }
+          // 2) Real VRAM rectangular heap-block copy corruption
+          const blocks = Math.floor((6 + Math.random() * 10) * gInt);
+          for (let b = 0; b < blocks; b++) {
+            const bw = Math.floor(36 + Math.random() * 160);
+            const bh = Math.floor(10 + Math.random() * 52);
+            const sx = Math.floor(Math.random() * Math.max(1, cw - bw));
+            const sy = Math.floor(Math.random() * Math.max(1, ch - bh));
+            const tx = Math.floor(Math.random() * Math.max(1, cw - bw));
+            const ty = Math.floor(Math.random() * Math.max(1, ch - bh));
+            ctx.drawImage(gBuf, sx, sy, bw, bh, tx, ty, bw, bh);
+          }
+          // 3) Brief RGB/Difference framebuffer desync flash (looks like genuine GPU sync conflict)
+          if (Math.random() < 0.35 * gInt) {
+            ctx.save();
+            ctx.globalCompositeOperation = Math.random() < 0.5 ? 'difference' : 'exclusion';
+            ctx.globalAlpha = 0.42 * gInt;
+            const shiftX = Math.round((Math.random() * 2 - 1) * 18);
+            const shiftY = Math.round((Math.random() * 2 - 1) * 6);
+            ctx.drawImage(gBuf, shiftX, shiftY);
+            ctx.restore();
+          }
+        }
+      }
     };
 
     rafId = requestAnimationFrame(frame);
@@ -2196,7 +2350,12 @@ export const GameCanvas: React.FC<Props> = ({
 
     const halfViewW = canvas.width / (2 * zoom);
     const halfViewH = canvas.height / (2 * zoom);
-    const viewX = Math.max(halfViewW, Math.min(WORLD_WIDTH - halfViewW, cam.x));
+    const lp = localPosRef.current;
+    const camMaxRight =
+      stateRef.current.self.worldId === 'sect' && (lp.x > 3560 || cam.x > WORLD_WIDTH - halfViewW) && lp.y < 820
+        ? 7760
+        : WORLD_WIDTH;
+    const viewX = Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x));
     const viewY = Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y));
 
     const sx = (clientX - rect.left) * dpr;
@@ -2280,13 +2439,18 @@ export const GameCanvas: React.FC<Props> = ({
     const { x: wx, y: wy } = worldPt;
 
     const now = Date.now();
-    const clickedEnt = stateRef.current.entities.find(
-      (ent) => ent.respawnAt <= now && Math.hypot(ent.x - wx, ent.y - 25 - wy) < 58
-    );
+    const clickedEnt = stateRef.current.entities.find((ent) => {
+      if (ent.respawnAt > now) return false;
+      const isNpc = ent.kind === 'elder' || ent.kind === 'alchemist' || ent.kind === 'merchant';
+      const hitRadius = isNpc ? 82 : 60;
+      const centerY = isNpc ? ent.y - 42 : ent.y - 25;
+      return Math.hypot(ent.x - wx, centerY - wy) < hitRadius;
+    });
 
     if (clickedEnt) {
+      const isNpc = clickedEnt.kind === 'elder' || clickedEnt.kind === 'alchemist' || clickedEnt.kind === 'merchant';
       const dist = Math.hypot(clickedEnt.x - localPosRef.current.x, clickedEnt.y - localPosRef.current.y);
-      if (dist <= 165) {
+      if (dist <= (isNpc ? 240 : 165)) {
         callbacksRef.current.onInteractEntity(clickedEnt);
         return;
       }
