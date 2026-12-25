@@ -124,7 +124,7 @@ export const GLITCH_SPAWN = { x: 1920, y: 1595 };
 export const GLITCH_BOSS_SPAWN = { x: 1920, y: 920 };
 export const GLITCH_EXIT_PORTAL = { x: 1920, y: 1860, radius: 105 };
 
-export const UNKNOWN_BASE_HP = 2_400_000;
+export const UNKNOWN_BASE_HP = 180_000;
 export const UNKNOWN_CLEAR_STONES = 5_000_000;
 export const UNKNOWN_CLEAR_JADE = 50_000;
 export const SS2_KEY_REDEEM_STONES = 25_000_000;
@@ -132,8 +132,8 @@ export const SS2_KEY_REDEEM_JADE = 2_500_000;
 
 export function getUnknownMaxHpForPlayers(playerCount: number, highestPlayerPower: number): number {
   const n = Math.max(1, playerCount);
-  const baseByPower = Math.max(UNKNOWN_BASE_HP, Math.round(highestPlayerPower * 13.5));
-  const coopMult = n === 1 ? 1 : 1 + (n - 1) * 0.95;
+  const baseByPower = Math.max(UNKNOWN_BASE_HP, Math.round(highestPlayerPower * 5.2));
+  const coopMult = n === 1 ? 1 : 1 + (n - 1) * 0.65;
   return Math.round(baseByPower * coopMult);
 }
 
@@ -228,8 +228,8 @@ export function rollUnknownDamage(
   }
 
   const raw = Math.round(targetMaxHp * basePct * phaseMult * coopMult * chaosMult);
-  // Cap single hit at 58% maxHp so players who dodge & heal can persist through the fight
-  const capped = Math.max(65, Math.min(Math.round(targetMaxHp * 0.58), raw));
+  // Cap single hit at 48% maxHp so players who dodge & heal can persist through the fight
+  const capped = Math.max(55, Math.min(Math.round(targetMaxHp * 0.48), raw));
   return { damage: capped, tag, isGlitchCrit };
 }
 
@@ -602,7 +602,7 @@ export function stepUnknownEngine(
       startedAt: now,
       executeAt: now + castMs,
       staggerDamage: 0,
-      staggerThreshold: Math.max(5500, Math.round(boss.maxHp * 0.05)),
+      staggerThreshold: Math.max(1800, Math.round(boss.maxHp * 0.04)),
       extraSlot,
     };
     brain.mode = 'casting_cmd';
