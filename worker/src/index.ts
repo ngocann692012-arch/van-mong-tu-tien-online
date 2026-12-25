@@ -110,6 +110,7 @@ export class GameWorldDO extends DurableObject<Env> {
   inkStrokes: InkStrokeEvent[] = [];
   pendingVfx: VfxEvent[] = [];
   pendingTexts: FloatingTextEvent[] = [];
+  lastCombatAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -658,7 +659,7 @@ export class GameWorldDO extends DurableObject<Env> {
         server.send(JSON.stringify(initMsg));
       }
 
-      await this.ctx.storage.setAlarm(Date.now() + 1500);
+      await this.ctx.storage.setAlarm(Date.now() + 1200);
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -836,7 +837,8 @@ export class GameWorldDO extends DurableObject<Env> {
     const sockets = this.ctx.getWebSockets();
     if (sockets.length === 0) return;
     this.tick();
-    await this.ctx.storage.setAlarm(Date.now() + 140);
+    const inCombat = Date.now() - this.lastCombatAt < 6000;
+    await this.ctx.storage.setAlarm(Date.now() + (inCombat ? 650 : 1200));
   }
 
   private getSectName(sectId: string | null): string | null {
@@ -1422,15 +1424,18 @@ export class GameWorldDO extends DurableObject<Env> {
         if (p.autoCultivate && Math.hypot(p.vx, p.vy) < 5 && !p.flying) p.meditating = true;
         break;
       case 'basic_attack': {
+        this.lastCombatAt = now;
         p.meditating = false;
         this.runBasicAttack(p, msg.aimAngle, now);
         break;
       }
       case 'cast_skill':
+        this.lastCombatAt = now;
         this.handleCastSkill(p, msg.skillId, msg.targetX, msg.targetY, msg.aimAngle, now);
         break;
       case 'draw_ink': {
         if (p.weaponId !== 'hoa' || !Array.isArray(msg.points) || msg.points.length < 3) return;
+        this.lastCombatAt = now;
         if ((p.cooldowns['ink_attack'] || 0) > now && !p.godMode) {
           this.sendToPlayer(p.id, { type: 'toast', text: 'Thần Bút đang hồi tụ mực!', tone: 'info' });
           return;
@@ -2540,6 +2545,18 @@ export class GameWorldDO extends DurableObject<Env> {
         break;
       }
     }
+
+    if (
+      this.pendingVfx.length > 0 ||
+      this.pendingTexts.length > 0 ||
+      msg.type === 'basic_attack' ||
+      msg.type === 'cast_skill' ||
+      msg.type === 'draw_ink' ||
+      msg.type === 'interact' ||
+      msg.type === 'breakthrough'
+    ) {
+      this.flushWorldTick();
+    }
   }
 
   private buildCombatContext(p: OnlinePlayer, now: number): {
@@ -2870,6 +2887,10 @@ export class GameWorldDO extends DurableObject<Env> {
         this.persistPlayer(p);
       }
     }
+    this.flushWorldTick();
+  }
+
+  private flushWorldTick() {
     if (this.players.size > 0) {
       const vfx = this.pendingVfx.splice(0);
       const floatingTexts = this.pendingTexts.splice(0);

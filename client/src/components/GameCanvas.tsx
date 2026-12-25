@@ -687,13 +687,31 @@ export const GameCanvas: React.FC<Props> = ({
           resolve(imgCache.get(src)!);
           return;
         }
-        const img = new Image();
-        img.onload = () => {
-          imgCache.set(src, img);
-          resolve(img);
+        let attempt = 0;
+        const tryLoad = () => {
+          const img = new Image();
+          img.onload = () => {
+            imgCache.set(src, img);
+            resolve(img);
+          };
+          img.onerror = () => {
+            attempt += 1;
+            if (!cancelled && attempt <= 2) {
+              const sep = src.includes('?') ? '&' : '?';
+              window.setTimeout(() => {
+                if (!cancelled) {
+                  img.src = `${src}${sep}retry=${attempt}`;
+                } else {
+                  resolve(img);
+                }
+              }, 900 * attempt);
+            } else {
+              resolve(img);
+            }
+          };
+          img.src = src;
         };
-        img.onerror = () => resolve(img);
-        img.src = src;
+        tryLoad();
       });
 
     (async () => {
@@ -882,7 +900,7 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       const isMovingNow = Math.hypot(vx, vy) > 2;
-      const syncDue = isMovingNow ? now - lastNetSync >= 240 : isMovingNow !== lastSentMoving || (now - lastNetSync >= 320 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
+      const syncDue = isMovingNow ? now - lastNetSync >= 150 : isMovingNow !== lastSentMoving || (now - lastNetSync >= 220 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
       if (syncDue && (isMovingNow || lastSentMoving || Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2)) {
         lastNetSync = now;
         lastSentMoving = isMovingNow;
