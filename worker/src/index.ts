@@ -4769,9 +4769,9 @@ export class GameWorldDO extends DurableObject<Env> {
       } else if (act.type === 'damage_player' && act.targetId && act.damage) {
         const tgt = this.players.get(act.targetId);
         if (!tgt || tgt.worldId !== 'glitch' || tgt.godMode) continue;
-        // 900ms hit i-frame prevents overlapping skills from bursting players down unfairly!
+        // 1100ms hit i-frame prevents overlapping skills from bursting players down unfairly!
         if ((tgt.glitchHitIFrameUntil || 0) > now) continue;
-        tgt.glitchHitIFrameUntil = now + 900;
+        tgt.glitchHitIFrameUntil = now + 1100;
         let dmg = act.damage;
         if (tgt.shieldUntil > now) dmg = Math.round(dmg * 0.45);
         if (tgt.tribulationBuffUntil > now) dmg = Math.round(dmg * 0.72);
@@ -4805,9 +4805,9 @@ export class GameWorldDO extends DurableObject<Env> {
         } else if (act.hackKind === 'cd_lock') {
           tgt.cdHackUntil = Math.max(tgt.cdHackUntil || 0, now + dur);
           for (const slot of ['s1', 's2', 's3', 's4']) {
-            tgt.cooldowns[slot] = Math.max(tgt.cooldowns[slot] || now, now) + 4500;
+            tgt.cooldowns[slot] = Math.max(tgt.cooldowns[slot] || now, now) + 2500;
           }
-          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [HỒI CHIÊU +4.5s!]`, color: '#c084fc', kind: 'crit' });
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [HỒI CHIÊU +2.5s!]`, color: '#c084fc', kind: 'crit' });
         } else if (act.hackKind === 'ban_skill' && act.hackSlot) {
           tgt.jammedSkillSlot = act.hackSlot;
           tgt.jammedSkillUntil = now + dur;
@@ -4816,11 +4816,11 @@ export class GameWorldDO extends DurableObject<Env> {
           tgt.uiCorruptUntil = Math.max(tgt.uiCorruptUntil || 0, now + 7200);
           this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', ownerId: instId, x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [NHIỄU MÀN HÌNH!]`, color: '#e879f9', kind: 'crit' });
         } else if (act.hackKind === 'slow') {
-          if (!tgt.godMode) tgt.stunnedUntil = Math.max(tgt.stunnedUntil || 0, now + 1150);
+          if (!tgt.godMode) tgt.stunnedUntil = Math.max(tgt.stunnedUntil || 0, now + 550);
           this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [TRỌNG LỰC LỖI!]`, color: '#ff52a8', kind: 'crit' });
         } else if (act.hackKind === 'drain_mp') {
-          if (!tgt.godMode) tgt.mp = Math.max(0, Math.round(tgt.mp - tgt.maxMp * 0.4));
-          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [-40% LINH LỰC!]`, color: '#38bdf8', kind: 'crit' });
+          if (!tgt.godMode) tgt.mp = Math.max(0, Math.round(tgt.mp - tgt.maxMp * 0.25));
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [-25% LINH LỰC!]`, color: '#38bdf8', kind: 'crit' });
         }
       } else if (act.type === 'kick_player' && act.targetId) {
         const tgt = this.players.get(act.targetId);
