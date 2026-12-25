@@ -165,6 +165,7 @@ export class GameWorldDO extends DurableObject<Env> {
   worldBossRotation = 0;
   lastCombatAt = 0;
   lastInputAt = 0;
+  nextAlarmAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -721,7 +722,7 @@ export class GameWorldDO extends DurableObject<Env> {
         server.send(JSON.stringify(initMsg));
       }
 
-      await this.ctx.storage.setAlarm(Date.now() + 1200);
+      await this.scheduleNextAlarm(Date.now(), true);
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -921,6 +922,7 @@ export class GameWorldDO extends DurableObject<Env> {
       const text = typeof message === 'string' ? message : new TextDecoder().decode(message);
       const parsed = JSON.parse(text) as ClientMessage;
       this.handleMessage(accountId, ws, parsed);
+      await this.scheduleNextAlarm(Date.now(), false);
     } catch {
       // ignore malformed
     }
@@ -946,14 +948,28 @@ export class GameWorldDO extends DurableObject<Env> {
     await this.webSocketClose(ws);
   }
 
+  private async scheduleNextAlarm(nowMs: number, force = false): Promise<void> {
+    if (this.ctx.getWebSockets().length === 0) return;
+    const hasAggro = this.entities.some((e) => e.aggro && e.hp > 0);
+    const inCombat = hasAggro || nowMs - this.lastCombatAt < 6500;
+    const anyMoving = Array.from(this.players.values()).some((p) => Math.hypot(p.vx, p.vy) > 5);
+    const isActive = anyMoving || nowMs - this.lastInputAt < 16000;
+    const delay = inCombat ? 900 : isActive ? 2500 : 12000;
+    const targetAt = nowMs + delay;
+    if (force || this.nextAlarmAt === 0 || targetAt + 250 < this.nextAlarmAt) {
+      this.nextAlarmAt = targetAt;
+      await this.ctx.storage.setAlarm(targetAt);
+    }
+  }
+
   async alarm(): Promise<void> {
     const sockets = this.ctx.getWebSockets();
-    if (sockets.length === 0) return;
+    if (sockets.length === 0) {
+      this.nextAlarmAt = 0;
+      return;
+    }
     this.tick();
-    const nowMs = Date.now();
-    const inCombat = nowMs - this.lastCombatAt < 6000;
-    const isActive = nowMs - this.lastInputAt < 45000;
-    await this.ctx.storage.setAlarm(nowMs + (inCombat ? 650 : isActive ? 1400 : 3500));
+    await this.scheduleNextAlarm(Date.now(), true);
   }
 
   private getSectName(sectId: string | null): string | null {
@@ -3795,7 +3811,9 @@ export class GameWorldDO extends DurableObject<Env> {
       else if (p.meditating || p.autoCultivate) p.anim = 'meditate';
       else p.anim = 'idle';
 
-      if (now - p.lastQiGrantAt >= 1000) {
+      const qiElapsedMs = now - p.lastQiGrantAt;
+      if (qiElapsedMs >= 1000) {
+        const dtSec = Math.min(60, qiElapsedMs / 1000);
         p.lastQiGrantAt = now;
         const tTick = computeTalentSummary(p.talents, {
           weaponId: p.weaponId,
@@ -3803,16 +3821,16 @@ export class GameWorldDO extends DurableObject<Env> {
           chaosStacks: p.chaosStacks,
         });
         const westHealing = p.worldId === 'pvp' && p.x <= 850 && p.y >= 920 && p.y <= 1160;
-        if (p.deviationKind === 'tau_hoa' && (p.deviationUntil || 0) > now && !p.godMode && Math.floor(now / 1000) % 3 === 0) {
+        if (p.deviationKind === 'tau_hoa' && (p.deviationUntil || 0) > now && !p.godMode && (dtSec >= 2.5 || Math.floor(now / 1000) % 3 === 0)) {
           const burnScale = tTick.toxinImmunePct > 0 ? 0.5 : 1;
-          const burn = Math.max(8, Math.round(p.maxHp * 0.04 * burnScale));
+          const burn = Math.max(8, Math.round(p.maxHp * 0.04 * burnScale * Math.max(1, dtSec / 3)));
           p.hp = Math.max(Math.round(p.maxHp * 0.15), p.hp - burn);
           this.pendingTexts.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, x: p.x, y: p.y - 46, text: `-${burn} Tẩu Hỏa`, color: '#ff385c', kind: 'dmg' });
         } else {
-          p.hp = Math.min(p.maxHp, p.hp + Math.max(5, Math.round(p.maxHp * (westHealing ? 0.08 : 0.01))));
+          p.hp = Math.min(p.maxHp, p.hp + Math.max(5, Math.round(p.maxHp * (westHealing ? 0.08 : 0.01) * dtSec)));
         }
         const extraMpPct = tTick.lowHpMpRegen ? 0.04 : 0;
-        p.mp = Math.min(p.maxMp, p.mp + Math.max(5, Math.round(p.maxMp * ((westHealing ? 0.1 : 0.03) + extraMpPct))));
+        p.mp = Math.min(p.maxMp, p.mp + Math.max(5, Math.round(p.maxMp * ((westHealing ? 0.1 : 0.03) + extraMpPct) * dtSec)));
         if (tTick.hasGrandEncounter && now - (p.lastGrandEncounterAt || now) >= 120_000) {
           p.lastGrandEncounterAt = now;
           const encStones = 600 + p.realmId * 120;
@@ -3829,11 +3847,11 @@ export class GameWorldDO extends DurableObject<Env> {
           });
         }
         if (p.meditating || p.autoCultivate) {
-          const gained = Math.max(1, Math.round(p.qiPerSec * p.qiMultiplier));
+          const gained = Math.max(1, Math.round(p.qiPerSec * p.qiMultiplier * dtSec));
           p.tuVi = Math.min(p.maxTuVi, p.tuVi + gained);
-          if (p.worldId === 'sect' && getZoneAtPoint(p.x, p.y, 'sect').id === 'dai-dien') this.advanceQuest(p, 'meditate', 1);
-          if (Math.floor(now / 1000) % 2 === 0) {
-            this.grantExp(p, Math.max(4, Math.round(expForLevel(p.level || 1) * 0.0025)), now);
+          if (p.worldId === 'sect' && getZoneAtPoint(p.x, p.y, 'sect').id === 'dai-dien') this.advanceQuest(p, 'meditate', Math.max(1, Math.round(dtSec)));
+          if (dtSec >= 1.5 || Math.floor(now / 1000) % 2 === 0) {
+            this.grantExp(p, Math.max(4, Math.round(expForLevel(p.level || 1) * 0.0025 * Math.max(1, dtSec / 2))), now);
             this.pendingTexts.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, x: p.x, y: p.y - 44, text: `+${gained} Linh Khí`, color: '#58e396', kind: 'qi' });
           }
         }
@@ -3846,7 +3864,7 @@ export class GameWorldDO extends DurableObject<Env> {
           else this.runBasicAttack(p, Math.atan2(near.y - p.y, near.x - p.x), now);
         }
       }
-      if (now - p.lastSavedAt >= 10000) {
+      if (now - p.lastSavedAt >= 45000) {
         p.lastSavedAt = now;
         this.persistPlayer(p);
       }

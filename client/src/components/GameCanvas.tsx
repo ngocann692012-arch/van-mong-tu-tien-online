@@ -959,24 +959,29 @@ export const GameCanvas: React.FC<Props> = ({
         lp.y = ny;
       }
 
-      const isMovingNow = Math.hypot(vx, vy) > 2;
+      const hiddenNow = typeof document !== 'undefined' && document.hidden;
+      const isMovingNow = !hiddenNow && Math.hypot(vx, vy) > 2;
       const dirChanged =
         lp.facing !== lastSentFacing ||
         Math.hypot(vx - lastSentVx, vy - lastSentVy) > 55;
-      // Dead-reckoning smart move sync: send promptly on turn/start/stop (120ms), but only 420ms heartbeat when moving straight!
-      const syncDue = isMovingNow
-        ? (dirChanged && now - lastNetSync >= 120) || now - lastNetSync >= 420
-        : isMovingNow !== lastSentMoving || (now - lastNetSync >= 260 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
-      if (syncDue && (isMovingNow || lastSentMoving || Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2)) {
+      // Dead-reckoning smart move sync: pause while tab is hidden, debounce turns (160ms), 800ms heartbeat when moving straight!
+      const syncDue = hiddenNow
+        ? lastSentMoving
+        : isMovingNow
+          ? (dirChanged && now - lastNetSync >= 160) || now - lastNetSync >= 800
+          : isMovingNow !== lastSentMoving || (now - lastNetSync >= 350 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
+      if (syncDue && (isMovingNow || lastSentMoving || (!hiddenNow && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2))) {
+        const sendVx = hiddenNow ? 0 : vx;
+        const sendVy = hiddenNow ? 0 : vy;
         lastNetSync = now;
         lastSentMoving = isMovingNow;
         lastSentX = lp.x;
         lastSentY = lp.y;
-        lastSentVx = vx;
-        lastSentVy = vy;
+        lastSentVx = sendVx;
+        lastSentVy = sendVy;
         lastSentFacing = lp.facing;
         moveSeqRef.current += 1;
-        callbacksRef.current.onMoveSync(lp.x, lp.y, vx, vy, lp.facing, moveSeqRef.current);
+        callbacksRef.current.onMoveSync(lp.x, lp.y, sendVx, sendVy, lp.facing, moveSeqRef.current);
       }
 
       // 2. Smooth Camera + Decay Screen Shake
@@ -1254,7 +1259,7 @@ export const GameCanvas: React.FC<Props> = ({
               rs.lastSeq = netSeq;
               rs.lastPacketAt = now;
             }
-            const lead = Math.min(0.22, Math.max(0, (now - rs.lastPacketAt) / 1000));
+            const lead = Math.min(0.82, Math.max(0, (now - rs.lastPacketAt) / 1000));
             const predX = rs.tx + rs.vx * lead;
             const predY = rs.ty + rs.vy * lead;
             if (Math.hypot(predX - rs.rx, predY - rs.ry) > 300) {
