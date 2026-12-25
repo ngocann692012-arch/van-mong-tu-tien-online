@@ -113,6 +113,11 @@ export function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+  const clearSessionRef = useRef(clearSession);
+  clearSessionRef.current = clearSession;
+
   const sendMsg = useCallback((msg: ClientMessage) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(msg));
@@ -199,7 +204,7 @@ export function App() {
               }
             }
             if (msg.offlineReport) {
-              showToast(
+              showToastRef.current(
                 `Tu luyện ngoại tuyến ${Math.floor(msg.offlineReport.seconds / 60)} phút: +${msg.offlineReport.tuViGained} Tu Vi!`,
                 'gold'
               );
@@ -218,9 +223,9 @@ export function App() {
             };
             break;
           case 'kicked':
-            showToast(msg.reason, 'error');
+            showToastRef.current(msg.reason, 'error');
             window.alert(msg.reason);
-            clearSession(false);
+            clearSessionRef.current(false);
             break;
           case 'tick':
             setSelf(msg.self);
@@ -293,14 +298,14 @@ export function App() {
             sfx.unknownCmd();
             setKickedCommandText(msg.commandText || '/kick @player');
             setGlitchPhase('kicked_flash');
-            showToast(msg.reason, 'error');
+            showToastRef.current(msg.reason, 'error');
             window.setTimeout(() => setGlitchPhase('none'), 1600);
             break;
           case 'glitch_clone_split':
             sfx.unknownCmd();
             setKickedCommandText(msg.commandText || '/clone --split @player');
             setGlitchPhase('clone_split_flash');
-            showToast(msg.reason, 'gold');
+            showToastRef.current(msg.reason, 'gold');
             window.setTimeout(() => setGlitchPhase('none'), 1350);
             break;
           case 'key_pickup_glitch':
@@ -313,14 +318,14 @@ export function App() {
               }
               setGlitchPhase('none');
               sfx.pickup();
-              showToast(
+              showToastRef.current(
                 `🔑 Đã thu hồi [${msg.itemName}] (+${msg.spiritStones.toLocaleString('en-US')} Đá & +${msg.immortalJade.toLocaleString('en-US')} Ngọc) về Sảnh!`,
                 'gold'
               );
             }, 1050);
             break;
           case 'toast':
-            showToast(msg.text, msg.tone || 'info');
+            showToastRef.current(msg.text, msg.tone || 'info');
             break;
         }
       } catch {
@@ -336,18 +341,18 @@ export function App() {
           .then((r) => {
             if (disposed) return;
             if (r.status === 401) {
-              clearSession(false);
+              clearSessionRef.current(false);
             } else {
-              reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), r.status === 503 ? 12000 : 1800);
+              reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), r.status === 503 ? 8000 : 800);
             }
           })
           .catch(() => {
             if (!disposed) {
-              reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), 1800);
+              reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), 800);
             }
           });
       } else {
-        reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), 1500);
+        reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), 450);
       }
     };
 
@@ -356,7 +361,7 @@ export function App() {
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       ws.close();
     };
-  }, [token, reconnectNonce, showToast, clearSession]);
+  }, [token, reconnectNonce]);
 
   // Auto-enter fullscreen on first tap when running on mobile (covers auto-login reload)
   useEffect(() => {

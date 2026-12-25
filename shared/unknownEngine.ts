@@ -766,7 +766,7 @@ export function stepUnknownEngine(
   const adminCmdCd = Math.round((brain.phase === 1 ? 10500 : brain.phase === 2 ? 8800 : 7500) * mockFast);
   if (now - brain.lastAdminCmdAt >= adminCmdCd) {
     const kickCd = brain.phase === 3 ? 14000 : 18500;
-    const canKick = alive.length >= 2 && now - brain.lastKickAt >= kickCd;
+    const canKick = false && alive.length >= 2 && now - brain.lastKickAt >= kickCd;
     const nonGod = alive.filter((p) => !p.godMode);
     const victim = nonGod.length
       ? nonGod[Math.floor(Math.random() * nonGod.length)]

@@ -48,6 +48,7 @@ import {
   GLITCH_SPAWN,
   SS2_KEY_REDEEM_JADE,
   SS2_KEY_REDEEM_STONES,
+  UNKNOWN_BASE_HP,
   UNKNOWN_CLEAR_JADE,
   UNKNOWN_CLEAR_STONES,
   type UnknownBrainState,
@@ -322,6 +323,21 @@ export class GameWorldDO extends DurableObject<Env> {
         text TEXT NOT NULL,
         timestamp TEXT NOT NULL,
         created_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS glitch_sessions (
+        account_id TEXT PRIMARY KEY,
+        glitch_inst_id TEXT NOT NULL,
+        x REAL NOT NULL,
+        y REAL NOT NULL,
+        hp REAL NOT NULL,
+        mp REAL NOT NULL,
+        boss_hp REAL NOT NULL,
+        boss_max_hp REAL NOT NULL,
+        boss_phase INTEGER NOT NULL DEFAULT 1,
+        mock_tier INTEGER NOT NULL DEFAULT 0,
+        is_clone INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
       );
     `);
 
@@ -940,6 +956,22 @@ export class GameWorldDO extends DurableObject<Env> {
 
     this.computeStats(player, now);
     const cachedGlitch = this.glitchReconnectCache.get(accountId);
+    const dbGlitchRows = this.ctx.storage.sql
+      .exec<{
+        glitch_inst_id: string;
+        x: number;
+        y: number;
+        hp: number;
+        mp: number;
+        boss_hp: number;
+        boss_max_hp: number;
+        boss_phase: number;
+        mock_tier: number;
+        is_clone: number;
+        updated_at: number;
+      }>('SELECT * FROM glitch_sessions WHERE account_id = ?', accountId)
+      .toArray();
+    const dbGlitch = dbGlitchRows[0];
     if (cachedGlitch && cachedGlitch.expiresAt > now) {
       this.glitchReconnectCache.delete(accountId);
       player.worldId = 'glitch';
@@ -952,6 +984,48 @@ export class GameWorldDO extends DurableObject<Env> {
       const hasBoss = this.entities.some((e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.ownerId === cachedGlitch.glitchInstId && e.hp > 0);
       if (!hasBoss) {
         this.spawnUnknownInstance(cachedGlitch.glitchInstId, player, now, cachedGlitch.glitchInstId !== player.id);
+      }
+    } else if (dbGlitch && now - dbGlitch.updated_at < 600_000) {
+      player.worldId = 'glitch';
+      player.glitchInstId = dbGlitch.glitch_inst_id || player.id;
+      player.x = dbGlitch.x || GLITCH_SPAWN.x;
+      player.y = dbGlitch.y || GLITCH_SPAWN.y;
+      player.hp = Math.max(100, Math.min(player.maxHp, dbGlitch.hp || player.maxHp));
+      player.mp = Math.max(50, Math.min(player.maxMp, dbGlitch.mp || player.maxMp));
+      player.lastTeleportAt = now;
+      const hasBoss = this.entities.some(
+        (e) =>
+          e.worldId === 'glitch' &&
+          (e.kind === 'unknown_boss' || e.kind === 'ss2_key_drop') &&
+          e.ownerId === player.glitchInstId
+      );
+      if (!hasBoss) {
+        if (dbGlitch.boss_hp > 0) {
+          this.spawnUnknownInstance(player.glitchInstId, player, now, Boolean(dbGlitch.is_clone));
+          const spawned = this.entities.find(
+            (e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.ownerId === player.glitchInstId
+          );
+          if (spawned) {
+            spawned.maxHp = Math.max(1000, dbGlitch.boss_max_hp || spawned.maxHp);
+            spawned.hp = Math.max(1, Math.min(spawned.maxHp, dbGlitch.boss_hp));
+            spawned.unknownPhase = (dbGlitch.boss_phase === 3 ? 3 : dbGlitch.boss_phase === 2 ? 2 : 1) as 1 | 2 | 3;
+          }
+        } else {
+          this.entities.push({
+            id: `ss2_key_drop_${player.glitchInstId}_${now}`,
+            worldId: 'glitch',
+            ownerId: player.glitchInstId,
+            kind: 'ss2_key_drop',
+            name: '🔑 Chìa Khóa SS2',
+            zoneId: 'glitch-arena',
+            x: GLITCH_BOSS_SPAWN.x,
+            y: GLITCH_BOSS_SPAWN.y,
+            hp: 1,
+            maxHp: 1,
+            respawnAt: 0,
+            hitFlashUntil: 0,
+          });
+        }
       }
     }
     this.players.set(accountId, player);
@@ -990,7 +1064,7 @@ export class GameWorldDO extends DurableObject<Env> {
               hp: p.hp,
               mp: p.mp,
               glitchInstId: p.glitchInstId || p.id,
-              expiresAt: Date.now() + 60000,
+              expiresAt: Date.now() + 600000,
             });
           }
           this.persistPlayer(p);
@@ -1026,7 +1100,11 @@ export class GameWorldDO extends DurableObject<Env> {
       this.nextAlarmAt = 0;
       return;
     }
-    this.tick();
+    try {
+      this.tick();
+    } catch {
+      // Never let a transient tick exception reset the Durable Object and kick players!
+    }
     await this.scheduleNextAlarm(Date.now(), true);
   }
 
@@ -1212,6 +1290,44 @@ export class GameWorldDO extends DurableObject<Env> {
       p.partnerId || null,
       Date.now(), p.id
     );
+    this.saveGlitchSessionSql(p);
+  }
+
+  private saveGlitchSessionSql(p: OnlinePlayer) {
+    if (p.worldId !== 'glitch') return;
+    const instId = p.glitchInstId || p.id;
+    const boss = this.entities.find(
+      (e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.ownerId === instId
+    );
+    const hasKey = this.entities.some(
+      (e) => e.worldId === 'glitch' && e.kind === 'ss2_key_drop' && e.ownerId === instId
+    );
+    const bossHp = boss ? boss.hp : hasKey ? 0 : UNKNOWN_BASE_HP;
+    const bossMaxHp = boss ? boss.maxHp : UNKNOWN_BASE_HP;
+    const bossPhase = boss?.unknownPhase || 1;
+    const mockTier = boss?.mockTier || 0;
+    const isClone = instId !== p.id ? 1 : 0;
+    this.ctx.storage.sql.exec(
+      `INSERT INTO glitch_sessions (account_id, glitch_inst_id, x, y, hp, mp, boss_hp, boss_max_hp, boss_phase, mock_tier, is_clone, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(account_id) DO UPDATE SET
+         glitch_inst_id = excluded.glitch_inst_id,
+         x = excluded.x,
+         y = excluded.y,
+         hp = excluded.hp,
+         mp = excluded.mp,
+         boss_hp = excluded.boss_hp,
+         boss_max_hp = excluded.boss_max_hp,
+         boss_phase = excluded.boss_phase,
+         mock_tier = excluded.mock_tier,
+         is_clone = excluded.is_clone,
+         updated_at = excluded.updated_at`,
+      p.id, instId, p.x, p.y, p.hp, p.mp, bossHp, bossMaxHp, bossPhase, mockTier, isClone, Date.now()
+    );
+  }
+
+  private clearGlitchSessionSql(accountId: string) {
+    this.ctx.storage.sql.exec('DELETE FROM glitch_sessions WHERE account_id = ?', accountId);
   }
 
   private toPublic(p: OnlinePlayer): PlayerPublicState {
@@ -4120,7 +4236,10 @@ export class GameWorldDO extends DurableObject<Env> {
           else this.runBasicAttack(p, Math.atan2(near.y - p.y, near.x - p.x), now);
         }
       }
-      if (now - p.lastSavedAt >= 45000) {
+        if (p.worldId === 'glitch' && (now - p.lastSavedAt >= 10000)) {
+          this.saveGlitchSessionSql(p);
+        }
+        if (now - p.lastSavedAt >= 45000) {
         p.lastSavedAt = now;
         this.persistPlayer(p);
       }
@@ -4432,6 +4551,7 @@ export class GameWorldDO extends DurableObject<Env> {
         jp.vy = 0;
         jp.moveSeq += 1;
         this.spawnUnknownInstance(jp.id, jp, now, true);
+        this.saveGlitchSessionSql(jp);
         this.sendToPlayer(jp.id, {
           type: 'glitch_clone_split',
           commandText: sp.commandText,
@@ -4692,11 +4812,14 @@ export class GameWorldDO extends DurableObject<Env> {
     // Solo entry: own private Glitch dimension + 1.75s pre-fight ROOT TERMINAL typing opener!
     p.glitchInstId = p.id;
     this.spawnUnknownInstance(p.id, p, now, false);
+    this.saveGlitchSessionSql(p);
     this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'glitch', x: p.x, y: p.y });
   }
 
   private leaveGlitchWorld(p: OnlinePlayer, now: number, reason: 'retreat' | 'defeat' | 'kicked') {
     this.glitchPendingSplits.delete(p.id);
+    this.glitchReconnectCache.delete(p.id);
+    this.clearGlitchSessionSql(p.id);
     p.glitchInstId = undefined;
     p.lastTeleportAt = now;
     p.worldId = 'sect';
@@ -4825,13 +4948,8 @@ export class GameWorldDO extends DurableObject<Env> {
       } else if (act.type === 'kick_player' && act.targetId) {
         const tgt = this.players.get(act.targetId);
         if (!tgt || tgt.worldId !== 'glitch') continue;
-        const cmd = `/kick @${tgt.username || tgt.name}`;
-        this.sendToPlayer(tgt.id, {
-          type: 'glitch_kicked',
-          commandText: cmd,
-          reason: act.label || `Bạn vừa bị [Entity: Unknown] dùng lệnh ${cmd} đá văng khỏi Map Glitch!`,
-        });
-        this.leaveGlitchWorld(tgt, now, 'kicked');
+        const cmd = `/kick @${tgt.username || tgt.name} :: DENIED`;
+        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', ownerId: instId, x: tgt.x, y: tgt.y - 56, text: `> ${cmd}`, color: '#ff2e88', kind: 'crit' });
       }
     }
   }
