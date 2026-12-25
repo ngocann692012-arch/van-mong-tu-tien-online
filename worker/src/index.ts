@@ -1726,7 +1726,6 @@ export class GameWorldDO extends DurableObject<Env> {
           p.vx = 0;
           p.vy = 0;
           p.anim = 'idle';
-          this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
           return;
         }
         const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7655 : WORLD_WIDTH - 40;
@@ -4715,14 +4714,8 @@ export class GameWorldDO extends DurableObject<Env> {
           tgt.jammedSkillUntil = now + dur;
           this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [KHÓA CHIÊU!]`, color: '#ff3888', kind: 'crit' });
         } else if (act.hackKind === 'tp_swap') {
-          const dest = clampToGlitchArena(3840 - tgt.x + (Math.random() - 0.5) * 160, 2100 - tgt.y + (Math.random() - 0.5) * 140);
-          tgt.x = dest.x;
-          tgt.y = dest.y;
-          tgt.vx = 0;
-          tgt.vy = 0;
-          tgt.moveSeq += 1;
-          this.sendToPlayer(tgt.id, { type: 'force_sync', worldId: 'glitch', x: tgt.x, y: tgt.y });
-          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [DỊCH CHUYỂN LỖI!]`, color: '#e879f9', kind: 'crit' });
+          tgt.uiCorruptUntil = Math.max(tgt.uiCorruptUntil || 0, now + 7200);
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', ownerId: instId, x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [NHIỄU MÀN HÌNH!]`, color: '#e879f9', kind: 'crit' });
         } else if (act.hackKind === 'slow') {
           if (!tgt.godMode) tgt.stunnedUntil = Math.max(tgt.stunnedUntil || 0, now + 1150);
           this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [TRỌNG LỰC LỖI!]`, color: '#ff52a8', kind: 'crit' });

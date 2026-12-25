@@ -592,7 +592,7 @@ export function stepUnknownEngine(
         extraSlot = slots[Math.floor(Math.random() * slots.length)];
         commandText = `/ban_skill @${handle} ${extraSlot}`;
       } else if (cmdKind === 'tp_swap') {
-        commandText = `/tp_warp @${handle} ~ERR`;
+        commandText = `/flicker_fog @${handle} --blind`;
       } else if (cmdKind === 'slow') {
         commandText = `/gravity @${handle} 0.45`;
       } else {

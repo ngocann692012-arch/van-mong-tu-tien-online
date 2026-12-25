@@ -906,6 +906,10 @@ export const GameCanvas: React.FC<Props> = ({
         lastWorldId = fs.worldId;
         lp.x = fs.x;
         lp.y = fs.y;
+        lastSentX = fs.x;
+        lastSentY = fs.y;
+        lastSentMoving = false;
+        moveSeqRef.current = Math.max(moveSeqRef.current, curSelf.moveSeq || 0) + 1;
         cameraRef.current.x = fs.x;
         cameraRef.current.y = fs.y;
         clickTargetRef.current = null;
@@ -914,22 +918,14 @@ export const GameCanvas: React.FC<Props> = ({
         lastWorldId = curSelf.worldId;
         lp.x = curSelf.x;
         lp.y = curSelf.y;
+        lastSentX = curSelf.x;
+        lastSentY = curSelf.y;
+        lastSentMoving = false;
+        moveSeqRef.current = Math.max(moveSeqRef.current, curSelf.moveSeq || 0) + 1;
         cameraRef.current.x = curSelf.x;
         cameraRef.current.y = curSelf.y;
         clickTargetRef.current = null;
         remoteSmoothRef.current.clear();
-      }
-      // Only gently reconcile from server tick when player is completely idle AND server has acked our latest moveSeq!
-      // Prevents unexplained teleport-back rubberbanding while flying/running between heartbeats.
-      if (
-        !lastSentMoving &&
-        !clickTargetRef.current &&
-        now - lastNetSync > 1600 &&
-        (curSelf.moveSeq || 0) >= moveSeqRef.current &&
-        Math.hypot(curSelf.x - lp.x, curSelf.y - lp.y) > 650
-      ) {
-        lp.x = curSelf.x;
-        lp.y = curSelf.y;
       }
 
       const keys = keysRef.current;
@@ -1043,12 +1039,12 @@ export const GameCanvas: React.FC<Props> = ({
       const dirChanged =
         lp.facing !== lastSentFacing ||
         Math.hypot(vx - lastSentVx, vy - lastSentVy) > 55;
-      // Dead-reckoning smart move sync: pause while tab is hidden, debounce turns (160ms), 800ms heartbeat when moving straight!
+      // Responsive move sync: pause while tab is hidden, fast turns (110ms), 220ms heartbeat while actively moving, 0 packets when idle!
       const syncDue = hiddenNow
         ? lastSentMoving
         : isMovingNow
-          ? (dirChanged && now - lastNetSync >= 160) || now - lastNetSync >= 800
-          : isMovingNow !== lastSentMoving || (now - lastNetSync >= 350 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
+          ? (dirChanged && now - lastNetSync >= 110) || now - lastNetSync >= 220
+          : isMovingNow !== lastSentMoving || (now - lastNetSync >= 200 && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2);
       if (syncDue && (isMovingNow || lastSentMoving || (!hiddenNow && Math.hypot(lp.x - lastSentX, lp.y - lastSentY) > 2))) {
         const sendVx = hiddenNow ? 0 : vx;
         const sendVy = hiddenNow ? 0 : vy;
