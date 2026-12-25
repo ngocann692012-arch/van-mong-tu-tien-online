@@ -60,6 +60,7 @@ export function App() {
   const [activeModal, setActiveModal] = useState<ModalId>(null);
   const [bagInitialTab, setBagInitialTab] = useState<'bag' | 'market'>('bag');
   const [activeNpcDialogue, setActiveNpcDialogue] = useState<'npc_elder' | 'npc_alchemist' | 'npc_merchant' | null>(null);
+  const [nearbyNpc, setNearbyNpc] = useState<WorldEntityState | null>(null);
   const [glitchPhase, setGlitchPhase] = useState<'none' | 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze' | 'clone_split_flash'>('none');
   const [kickedCommandText, setKickedCommandText] = useState<string>('/kick @player');
   const [activeGuide, setActiveGuide] = useState<GuidePayload | null>(null);
@@ -165,6 +166,7 @@ export function App() {
           case 'init':
             receivedInit = true;
             remoteMovesRef.current.clear();
+            setNearbyNpc(null);
             setSelf(msg.self);
             setPlayers(msg.players);
             setEntities(msg.entities);
@@ -553,6 +555,7 @@ export function App() {
           setActiveNpcDialogue(null);
           setGlitchPhase('corridor_dialogue');
         }}
+        onNearbyNpcChange={setNearbyNpc}
       />
 
       {brushDrawActive && self.weaponId === 'hoa' && (
@@ -606,11 +609,9 @@ export function App() {
         onQuickHeal={handleQuickHeal}
         onOpenGuide={() => setActiveGuide({ mode: 'full', stepIndex: 0 })}
         nearbyNpc={
-          entities.find(
-            (e) =>
-              (e.kind === 'elder' || e.kind === 'alchemist' || e.kind === 'merchant' || e.kind === 'ss2_key_drop') &&
-              Math.hypot(e.x - self.x, e.y - self.y) <= 220
-          ) || null
+          nearbyNpc && (nearbyNpc.worldId || 'sect') === (self.worldId || 'sect')
+            ? nearbyNpc
+            : null
         }
         onInteractNpc={handleInteractEntity}
         onBasicAttack={triggerBasicAttack}

@@ -400,6 +400,7 @@ interface Props {
   onSelectPlayer: (player: PlayerPublicState) => void;
   onCommitInkStroke: (points: { x: number; y: number }[], color: string) => void;
   onCorridorGlitchTrigger?: () => void;
+  onNearbyNpcChange?: (entity: WorldEntityState | null) => void;
   glitchIntensity?: number;
   freezeFrame?: boolean;
 }
@@ -436,6 +437,7 @@ export const GameCanvas: React.FC<Props> = ({
   onSelectPlayer,
   onCommitInkStroke,
   onCorridorGlitchTrigger,
+  onNearbyNpcChange,
   glitchIntensity = 0,
   freezeFrame = false,
 }) => {
@@ -470,8 +472,9 @@ export const GameCanvas: React.FC<Props> = ({
     freezeFrame,
   };
 
-  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger });
-  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger };
+  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger, onNearbyNpcChange });
+  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger, onNearbyNpcChange };
+  const lastNearbyNpcIdRef = useRef<string | null>(null);
   const corridorRef = useRef({ wallHit: false, wallHitX: 0, triggered: false, darkness: 0 });
   const glitchBufRef = useRef<HTMLCanvasElement | null>(null);
   const glitchFreezeUntilRef = useRef(0);
@@ -1057,6 +1060,31 @@ export const GameCanvas: React.FC<Props> = ({
         lastSentFacing = lp.facing;
         moveSeqRef.current += 1;
         callbacksRef.current.onMoveSync(lp.x, lp.y, sendVx, sendVy, lp.facing, moveSeqRef.current);
+      }
+
+      // 1b. Live 60fps NPC / SS2 Key proximity check using actual local player position (zero lag & zero stale server pos!)
+      if (callbacksRef.current.onNearbyNpcChange) {
+        const curWorld = curSelf.worldId || 'sect';
+        let bestNpc: WorldEntityState | null = null;
+        let bestDist = Infinity;
+        for (const ent of allEntities) {
+          if (ent.respawnAt > now) continue;
+          if (ent.kind !== 'elder' && ent.kind !== 'alchemist' && ent.kind !== 'merchant' && ent.kind !== 'ss2_key_drop') continue;
+          if ((ent.worldId || 'sect') !== curWorld) continue;
+          const isKey = ent.kind === 'ss2_key_drop';
+          const isAlreadyActive = lastNearbyNpcIdRef.current === ent.id;
+          const maxR = isKey ? (isAlreadyActive ? 140 : 125) : (isAlreadyActive ? 125 : 110);
+          const dNpc = Math.hypot(ent.x - lp.x, ent.y - lp.y);
+          if (dNpc <= maxR && dNpc < bestDist) {
+            bestDist = dNpc;
+            bestNpc = ent;
+          }
+        }
+        const nextId = bestNpc ? bestNpc.id : null;
+        if (nextId !== lastNearbyNpcIdRef.current) {
+          lastNearbyNpcIdRef.current = nextId;
+          callbacksRef.current.onNearbyNpcChange(bestNpc);
+        }
       }
 
       // 2. Smooth Camera + Decay Screen Shake
@@ -2765,7 +2793,7 @@ export const GameCanvas: React.FC<Props> = ({
     if (clickedEnt) {
       const isNpcOrKey = clickedEnt.kind === 'elder' || clickedEnt.kind === 'alchemist' || clickedEnt.kind === 'merchant' || clickedEnt.kind === 'ss2_key_drop';
       const dist = Math.hypot(clickedEnt.x - localPosRef.current.x, clickedEnt.y - localPosRef.current.y);
-      if (dist <= (isNpcOrKey ? 240 : 165)) {
+      if (dist <= (isNpcOrKey ? 135 : 155)) {
         callbacksRef.current.onInteractEntity(clickedEnt);
         return;
       }
