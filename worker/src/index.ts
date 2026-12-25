@@ -111,6 +111,7 @@ export class GameWorldDO extends DurableObject<Env> {
   pendingVfx: VfxEvent[] = [];
   pendingTexts: FloatingTextEvent[] = [];
   lastCombatAt = 0;
+  lastInputAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -837,8 +838,10 @@ export class GameWorldDO extends DurableObject<Env> {
     const sockets = this.ctx.getWebSockets();
     if (sockets.length === 0) return;
     this.tick();
-    const inCombat = Date.now() - this.lastCombatAt < 6000;
-    await this.ctx.storage.setAlarm(Date.now() + (inCombat ? 650 : 1200));
+    const nowMs = Date.now();
+    const inCombat = nowMs - this.lastCombatAt < 6000;
+    const isActive = nowMs - this.lastInputAt < 45000;
+    await this.ctx.storage.setAlarm(nowMs + (inCombat ? 650 : isActive ? 1400 : 3500));
   }
 
   private getSectName(sectId: string | null): string | null {
@@ -1234,6 +1237,7 @@ export class GameWorldDO extends DurableObject<Env> {
     const p = this.players.get(accountId);
     if (!p) return;
     const now = Date.now();
+    this.lastInputAt = now;
     const sql = this.ctx.storage.sql;
 
     switch (msg.type) {

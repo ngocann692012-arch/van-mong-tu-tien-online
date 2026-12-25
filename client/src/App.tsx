@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PVP_ZONES, ZONES } from '../../shared/gameData';
+import { PVP_ZONES, WEAPON_MAP, ZONES } from '../../shared/gameData';
 import type {
   AdminPlayerSummary,
   ChatChannel,
@@ -106,6 +106,38 @@ export function App() {
       wsRef.current.send(JSON.stringify(msg));
     }
   }, []);
+
+  const selfRef = useRef<PlayerPrivateState | null>(null);
+  selfRef.current = self;
+  const lastBasicAtRef = useRef(0);
+  const skillTapGuardRef = useRef<Record<string, number>>({});
+
+  const triggerBasicAttack = useCallback(() => {
+    const cur = selfRef.current;
+    if (!cur) return;
+    const now = Date.now();
+    const minCd = Math.max(180, (WEAPON_MAP[cur.weaponId || 'kiem']?.basicAttack.cooldownMs || 320) - 30);
+    if (!cur.godMode && now - lastBasicAtRef.current < minCd) return;
+    lastBasicAtRef.current = now;
+    sfx.basicSlash(cur.weaponId);
+    sendMsg({ type: 'basic_attack' });
+  }, [sendMsg]);
+
+  const triggerCastSkill = useCallback(
+    (skillId: 's1' | 's2' | 's3' | 's4') => {
+      const cur = selfRef.current;
+      if (!cur) return;
+      const now = Date.now();
+      if (!cur.godMode) {
+        if ((cur.cooldowns?.[skillId] || 0) > now) return;
+        if (now - (skillTapGuardRef.current[skillId] || 0) < 250) return;
+      }
+      skillTapGuardRef.current[skillId] = now;
+      sfx.skill(skillId, cur.weaponId);
+      sendMsg({ type: 'cast_skill', skillId });
+    },
+    [sendMsg]
+  );
 
   useEffect(() => {
     if (!token) return;
@@ -223,7 +255,7 @@ export function App() {
             if (r.status === 401) {
               clearSession(false);
             } else {
-              reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), 1400);
+              reconnectTimer = window.setTimeout(() => setReconnectNonce((n) => n + 1), r.status === 503 ? 12000 : 1800);
             }
           })
           .catch(() => {
@@ -260,20 +292,15 @@ export function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === '1') {
-        sfx.skill('s1', self.weaponId);
-        sendMsg({ type: 'cast_skill', skillId: 's1' });
+        triggerCastSkill('s1');
       } else if (e.key === '2') {
-        sfx.skill('s2', self.weaponId);
-        sendMsg({ type: 'cast_skill', skillId: 's2' });
+        triggerCastSkill('s2');
       } else if (e.key === '3') {
-        sfx.skill('s3', self.weaponId);
-        sendMsg({ type: 'cast_skill', skillId: 's3' });
+        triggerCastSkill('s3');
       } else if (e.key === '4') {
-        sfx.skill('s4', self.weaponId);
-        sendMsg({ type: 'cast_skill', skillId: 's4' });
+        triggerCastSkill('s4');
       } else if (e.key.toLowerCase() === 'j' || e.key.toLowerCase() === 'f') {
-        sfx.basicSlash(self.weaponId);
-        sendMsg({ type: 'basic_attack' });
+        triggerBasicAttack();
       } else if (e.key.toLowerCase() === 'b' && self.weaponId === 'hoa') {
         sfx.click();
         setBrushDrawActive((v) => !v);
@@ -468,14 +495,8 @@ export function App() {
         }}
         onAdminQuickToggleGod={() => sendMsg({ type: 'admin_toggle_godmode' })}
         onAdminQuickHealAll={() => sendMsg({ type: 'admin_heal_all' })}
-        onBasicAttack={() => {
-          sfx.basicSlash(self.weaponId);
-          sendMsg({ type: 'basic_attack' });
-        }}
-        onCastSkill={(skillId) => {
-          sfx.skill(skillId, self.weaponId);
-          sendMsg({ type: 'cast_skill', skillId });
-        }}
+        onBasicAttack={triggerBasicAttack}
+        onCastSkill={triggerCastSkill}
         onToggleFly={() => sendMsg({ type: 'toggle_fly' })}
         onToggleAuto={() => sendMsg({ type: 'toggle_auto' })}
         onToggleMeditate={() => sendMsg({ type: 'toggle_meditate' })}
