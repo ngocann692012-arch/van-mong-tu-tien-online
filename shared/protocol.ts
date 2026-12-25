@@ -229,6 +229,30 @@ export interface InkStrokeEvent {
   expiresAt: number;
 }
 
+export type GuideActionModal =
+  | 'tuluyen'
+  | 'congphap'
+  | 'luyendan'
+  | 'linhthu'
+  | 'profile'
+  | 'breakthrough'
+  | 'map'
+  | 'nhiemvu'
+  | 'hanhtrang'
+  | 'daily'
+  | 'tongmon';
+
+export interface GuidePayload {
+  mode: 'full' | 'step' | 'custom';
+  stepIndex?: number;
+  title?: string;
+  message?: string;
+  actionModal?: GuideActionModal;
+  actionLabel?: string;
+  senderName?: string;
+  forcedByAdmin?: boolean;
+}
+
 // Client -> Server WebSocket messages
 export type ClientMessage =
   | { type: 'move'; x: number; y: number; vx: number; vy: number; facing: FacingDir; seq?: number }
@@ -293,6 +317,16 @@ export type ClientMessage =
       adminBonus?: AdminBonusStats;
       talents?: TalentId[];
       healFull?: boolean;
+    }
+  | {
+      type: 'admin_send_guide';
+      targetAccountId: string;
+      mode: 'full' | 'step' | 'custom';
+      stepIndex?: number;
+      title?: string;
+      message?: string;
+      actionModal?: GuideActionModal;
+      actionLabel?: string;
     };
 
 // Server -> Client WebSocket messages
@@ -338,4 +372,5 @@ export type ServerMessage =
   | { type: 'chat_msg'; message: ChatMessage }
   | { type: 'sects_update'; sects: SectInfo[] }
   | { type: 'market_update'; market: MarketListing[] }
+  | { type: 'guide_push'; guide: GuidePayload }
   | { type: 'toast'; text: string; tone?: 'info' | 'gold' | 'error' };

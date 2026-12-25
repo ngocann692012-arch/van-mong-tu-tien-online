@@ -33,6 +33,7 @@ import { PixelIcon } from './PixelIcons';
 import type {
   AdminPlayerSummary,
   ClientMessage,
+  GuideActionModal,
   LeaderboardEntry,
   MarketListing,
   PlayerPrivateState,
@@ -149,6 +150,10 @@ export const GameModals: React.FC<Props> = ({
   const [lockedTalentSlots, setLockedTalentSlots] = useState<number[]>([]);
   const [recAccountMap, setRecAccountMap] = useState<Record<string, string>>({});
   const [recPassMap, setRecPassMap] = useState<Record<string, string>>({});
+  const [guideTitle, setGuideTitle] = useState<string>('Chỉ Dẫn Tân Thủ Từ Admin');
+  const [guideMessage, setGuideMessage] = useState<string>('');
+  const [guideActionModal, setGuideActionModal] = useState<GuideActionModal | ''>('');
+  const [inspectGuideText, setInspectGuideText] = useState<string>('');
   const [statForm, setStatForm] = useState<{
     loadedId: string;
     spiritStones: number;
@@ -549,6 +554,69 @@ export const GameModals: React.FC<Props> = ({
                         <button className="px-btn px-btn-crimson" onClick={() => { onSend({ type: 'admin_ban', targetAccountId: inspectedPlayer.id, banned: true, reason: 'Vi phạm Sơn Môn' }); onClose(); }}>
                           🚫 Ban
                         </button>
+                      </div>
+                      <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(255,92,122,0.35)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#96ffe0' }}>📖 Chèn Hướng Dẫn Vào UI Đạo Hữu Này:</div>
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                          <button
+                            className="px-btn px-btn-jade"
+                            style={{ fontSize: 11, padding: '3px 8px' }}
+                            onClick={() => {
+                              sfx.pickup();
+                              onSend({ type: 'admin_send_guide', targetAccountId: inspectedPlayer.id, mode: 'full' });
+                            }}
+                          >
+                            📖 Bật Full HD Tân Thủ
+                          </button>
+                          <button
+                            className="px-btn"
+                            style={{ fontSize: 11, padding: '3px 8px', borderColor: '#ff7d6b', color: '#ffb4a8' }}
+                            onClick={() => {
+                              sfx.pickup();
+                              onSend({ type: 'admin_send_guide', targetAccountId: inspectedPlayer.id, mode: 'step', stepIndex: 2 });
+                            }}
+                          >
+                            ⚔ HD Chiến Đấu & Né Đòn
+                          </button>
+                          <button
+                            className="px-btn"
+                            style={{ fontSize: 11, padding: '3px 8px', borderColor: '#c48bff', color: '#e2c4ff' }}
+                            onClick={() => {
+                              sfx.pickup();
+                              onSend({ type: 'admin_send_guide', targetAccountId: inspectedPlayer.id, mode: 'step', stepIndex: 3 });
+                            }}
+                          >
+                            👹 HD Đột Phá Boss
+                          </button>
+                        </div>
+                        <div style={{ display: 'flex', gap: 5 }}>
+                          <input
+                            type="text"
+                            maxLength={320}
+                            placeholder="Hoặc nhập hướng dẫn riêng chèn thẳng vào UI người này..."
+                            value={inspectGuideText}
+                            onChange={(e) => setInspectGuideText(e.target.value)}
+                            style={{ flex: 1, background: '#090d18', border: '2px solid #3c4d7a', color: '#fff', padding: '4px 8px', fontSize: 11 }}
+                          />
+                          <button
+                            className="px-btn px-btn-gold"
+                            style={{ fontSize: 11, padding: '4px 10px' }}
+                            onClick={() => {
+                              if (!inspectGuideText.trim()) return;
+                              sfx.pickup();
+                              onSend({
+                                type: 'admin_send_guide',
+                                targetAccountId: inspectedPlayer.id,
+                                mode: 'custom',
+                                title: `Chỉ Dẫn Từ Admin ${self.name}`,
+                                message: inspectGuideText.trim(),
+                              });
+                              setInspectGuideText('');
+                            }}
+                          >
+                            📨 Chèn UI
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2034,6 +2102,164 @@ export const GameModals: React.FC<Props> = ({
                           )}
                         </div>
                       )}
+
+                      {/* Live Admin Guide Injection into Target Player's UI */}
+                      <div
+                        style={{
+                          marginTop: 8,
+                          padding: 10,
+                          background: 'rgba(14, 28, 44, 0.85)',
+                          border: '2px solid #52e8b8',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: '#72ffe0' }}>
+                            📖 Chèn Hướng Dẫn Trực Tiếp Vào UI Của {targetAcc.name}
+                          </div>
+                          <span style={{ fontSize: 10, color: targetAcc.online ? '#58e396' : '#ff8c9e' }}>
+                            {targetAcc.online ? '● Đang Online (nhận ngay)' : '○ Đang Offline'}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                          <button
+                            className="px-btn px-btn-jade"
+                            style={{ fontSize: 11, padding: '4px 8px' }}
+                            disabled={!targetAcc.online}
+                            onClick={() => {
+                              sfx.pickup();
+                              onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'full' });
+                            }}
+                          >
+                            📚 Bật Full HD Tân Thủ (5 bước)
+                          </button>
+                          <button
+                            className="px-btn"
+                            style={{ fontSize: 11, padding: '4px 8px' }}
+                            disabled={!targetAcc.online}
+                            onClick={() => {
+                              sfx.pickup();
+                              onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'step', stepIndex: 1 });
+                            }}
+                          >
+                            🧘 B2: Tu Luyện
+                          </button>
+                          <button
+                            className="px-btn"
+                            style={{ fontSize: 11, padding: '4px 8px' }}
+                            disabled={!targetAcc.online}
+                            onClick={() => {
+                              sfx.pickup();
+                              onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'step', stepIndex: 2 });
+                            }}
+                          >
+                            ⚔ B3: Chiến Đấu & Né Đòn
+                          </button>
+                          <button
+                            className="px-btn"
+                            style={{ fontSize: 11, padding: '4px 8px' }}
+                            disabled={!targetAcc.online}
+                            onClick={() => {
+                              sfx.pickup();
+                              onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'step', stepIndex: 3 });
+                            }}
+                          >
+                            👹 B4: Đột Phá Boss
+                          </button>
+                          <button
+                            className="px-btn"
+                            style={{ fontSize: 11, padding: '4px 8px' }}
+                            disabled={!targetAcc.online}
+                            onClick={() => {
+                              sfx.pickup();
+                              onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'step', stepIndex: 4 });
+                            }}
+                          >
+                            🌟 B5: Thiên Phú
+                          </button>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 6 }}>
+                          <label style={{ fontSize: 11, color: '#9aa8c7' }}>
+                            Tiêu đề bảng hướng dẫn tùy chỉnh:
+                            <input
+                              type="text"
+                              maxLength={72}
+                              value={guideTitle}
+                              onChange={(e) => setGuideTitle(e.target.value)}
+                              style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#ffe28a', padding: '5px 8px', fontSize: 11 }}
+                            />
+                          </label>
+                          <label style={{ fontSize: 11, color: '#9aa8c7' }}>
+                            Kèm nút mở nhanh tính năng (tuỳ chọn):
+                            <select
+                              value={guideActionModal}
+                              onChange={(e) => setGuideActionModal(e.target.value as GuideActionModal | '')}
+                              style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '5px 8px', fontSize: 11 }}
+                            >
+                              <option value="">Không kèm nút tắt</option>
+                              <option value="tuluyen">⚔ Mở Tu Luyện & Vũ Khí</option>
+                              <option value="congphap">📜 Mở Công Pháp</option>
+                              <option value="luyendan">⚗ Mở Luyện Đan</option>
+                              <option value="linhthu">🦊 Mở Linh Thú</option>
+                              <option value="breakthrough">⚡ Mở Đột Phá Boss</option>
+                              <option value="profile">🌟 Mở Hồ Sơ & Thiên Phú</option>
+                              <option value="map">🗺 Mở Bản Đồ</option>
+                              <option value="nhiemvu">📜 Mở Nhiệm Vụ</option>
+                              <option value="daily">🎁 Mở Điểm Danh Phúc Lợi</option>
+                              <option value="hanhtrang">🎒 Mở Hành Trang</option>
+                              <option value="tongmon">🏮 Mở Tông Môn</option>
+                            </select>
+                          </label>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          maxLength={500}
+                          placeholder="Nhập hướng dẫn chi tiết cho đạo hữu này (sẽ hiện ngay thành bảng nổi đẹp mắt trên màn hình của họ)..."
+                          value={guideMessage}
+                          onChange={(e) => setGuideMessage(e.target.value)}
+                          style={{ width: '100%', background: '#090d18', border: '2px solid #354166', color: '#eef3ff', padding: '6px 8px', fontSize: 12, fontFamily: 'inherit', resize: 'vertical' }}
+                        />
+
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <button
+                            className="px-btn px-btn-gold"
+                            style={{ fontSize: 11, padding: '5px 12px' }}
+                            disabled={!targetAcc.online || !guideMessage.trim()}
+                            onClick={() => {
+                              const labelMap: Record<string, string> = {
+                                tuluyen: 'Mở Tu Luyện & Vũ Khí',
+                                congphap: 'Mở Công Pháp',
+                                luyendan: 'Mở Luyện Đan',
+                                linhthu: 'Mở Linh Thú',
+                                breakthrough: 'Mở Đột Phá Boss',
+                                profile: 'Mở Hồ Sơ & Thiên Phú',
+                                map: 'Mở Bản Đồ',
+                                nhiemvu: 'Mở Nhiệm Vụ',
+                                daily: 'Mở Phúc Lợi Điểm Danh',
+                                hanhtrang: 'Mở Hành Trang',
+                                tongmon: 'Mở Tông Môn',
+                              };
+                              sfx.pickup();
+                              onSend({
+                                type: 'admin_send_guide',
+                                targetAccountId: targetAcc.id,
+                                mode: 'custom',
+                                title: guideTitle.trim() || `Hướng Dẫn Từ Admin ${self.name}`,
+                                message: guideMessage.trim(),
+                                actionModal: guideActionModal || undefined,
+                                actionLabel: guideActionModal ? labelMap[guideActionModal] : undefined,
+                              });
+                              setGuideMessage('');
+                            }}
+                          >
+                            📨 Chèn Hướng Dẫn Tùy Chỉnh Vào UI {targetAcc.name}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>

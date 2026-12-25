@@ -52,6 +52,7 @@ interface Props {
   onAdminQuickHealAll?: () => void;
   trialBoss?: WorldEntityState | null;
   onLeaveTrial?: () => void;
+  onOpenGuide?: () => void;
 }
 
 export const HudOverlay: React.FC<Props> = ({
@@ -82,6 +83,7 @@ export const HudOverlay: React.FC<Props> = ({
   onAdminQuickHealAll,
   trialBoss,
   onLeaveTrial,
+  onOpenGuide,
 }) => {
   const [chatExpanded, setChatExpanded] = useState(false);
   const [chatTab, setChatTab] = useState<ChatChannel>('world');
@@ -564,6 +566,18 @@ export const HudOverlay: React.FC<Props> = ({
                 )}
               </button>
               <button
+                className="px-btn"
+                style={{ padding: '3px 7px', fontSize: 10, borderColor: '#52e8b8', color: '#96ffe0' }}
+                onClick={() => {
+                  sfx.click();
+                  setMobileMenuOpen(false);
+                  onOpenGuide?.();
+                }}
+                title="Hướng Dẫn Tân Thủ"
+              >
+                ?
+              </button>
+              <button
                 className={`px-btn ${activeModal === 'settings' ? 'px-btn-gold' : ''}`}
                 style={{ padding: '3px 7px', fontSize: 10, borderColor: '#5d6b8f' }}
                 onClick={() => {
@@ -577,8 +591,19 @@ export const HudOverlay: React.FC<Props> = ({
               </button>
             </div>
           ) : (
-            /* Action Pills (Desktop): Hồ Sơ, Điểm Danh, BXH, Đan x2, Tụ Linh, Cài đặt */
+            /* Action Pills (Desktop): Hướng Dẫn, Hồ Sơ, Điểm Danh, BXH, Đan x2, Tụ Linh, Cài đặt */
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button
+              className="px-btn"
+              style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 9px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#52e8b8', color: '#96ffe0', whiteSpace: 'nowrap' }}
+              onClick={() => {
+                sfx.click();
+                onOpenGuide?.();
+              }}
+              title="Mở Hướng Dẫn Tân Thủ"
+            >
+              ? HD
+            </button>
             <button
               className={`px-btn ${activeModal === 'profile' ? 'px-btn-gold' : ''}`}
               style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 9px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#7ab8ff', color: '#a8d4ff', whiteSpace: 'nowrap' }}

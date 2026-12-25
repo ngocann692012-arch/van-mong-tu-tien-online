@@ -1831,6 +1831,41 @@ export class GameWorld {
         break;
       }
 
+      case 'admin_send_guide': {
+        if (p.role !== 'admin') return;
+        const targetLive = this.players.get(msg.targetAccountId);
+        if (!targetLive) {
+          this.send(p.ws, { type: 'toast', text: 'Đạo hữu này hiện đang offline, không thể chèn hướng dẫn trực tiếp!', tone: 'error' });
+          return;
+        }
+        const safeMode = msg.mode === 'custom' || msg.mode === 'step' ? msg.mode : 'full';
+        const safeTitle = (msg.title || '').trim().slice(0, 72);
+        const safeMessage = (msg.message || '').trim().slice(0, 500);
+        if (safeMode === 'custom' && !safeMessage) {
+          this.send(p.ws, { type: 'toast', text: 'Hãy nhập nội dung hướng dẫn trước khi gửi!', tone: 'error' });
+          return;
+        }
+        this.send(targetLive.ws, {
+          type: 'guide_push',
+          guide: {
+            mode: safeMode,
+            stepIndex: typeof msg.stepIndex === 'number' ? Math.max(0, Math.min(4, Math.floor(msg.stepIndex))) : 0,
+            title: safeTitle || undefined,
+            message: safeMessage || undefined,
+            actionModal: msg.actionModal || undefined,
+            actionLabel: (msg.actionLabel || '').trim().slice(0, 36) || undefined,
+            senderName: p.name,
+            forcedByAdmin: true,
+          },
+        });
+        this.send(p.ws, {
+          type: 'toast',
+          text: `📖 Đã chèn hướng dẫn trực tiếp vào màn hình của ${targetLive.name}!`,
+          tone: 'gold',
+        });
+        break;
+      }
+
       case 'admin_gift': {
         if (p.role !== 'admin') return;
         const targetLive = this.players.get(msg.targetAccountId);

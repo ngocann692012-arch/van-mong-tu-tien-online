@@ -2202,6 +2202,40 @@ export class GameWorldDO extends DurableObject<Env> {
         this.pushChat('system', 'sys', p.name, 'THIÊN ĐẠO', '#ff5c7a', msg.text.trim());
         this.broadcast({ type: 'toast', text: `[THIÊN ĐẠO] ${msg.text.trim()}`, tone: 'gold' });
         break;
+      case 'admin_send_guide': {
+        if (p.role !== 'admin') return;
+        const targetLive = this.players.get(msg.targetAccountId);
+        if (!targetLive) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Đạo hữu này hiện đang offline, không thể chèn hướng dẫn trực tiếp!', tone: 'error' });
+          return;
+        }
+        const safeMode = msg.mode === 'custom' || msg.mode === 'step' ? msg.mode : 'full';
+        const safeTitle = (msg.title || '').trim().slice(0, 72);
+        const safeMessage = (msg.message || '').trim().slice(0, 500);
+        if (safeMode === 'custom' && !safeMessage) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Hãy nhập nội dung hướng dẫn trước khi gửi!', tone: 'error' });
+          return;
+        }
+        this.sendToPlayer(targetLive.id, {
+          type: 'guide_push',
+          guide: {
+            mode: safeMode,
+            stepIndex: typeof msg.stepIndex === 'number' ? Math.max(0, Math.min(4, Math.floor(msg.stepIndex))) : 0,
+            title: safeTitle || undefined,
+            message: safeMessage || undefined,
+            actionModal: msg.actionModal || undefined,
+            actionLabel: (msg.actionLabel || '').trim().slice(0, 36) || undefined,
+            senderName: p.name,
+            forcedByAdmin: true,
+          },
+        });
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: `📖 Đã chèn hướng dẫn trực tiếp vào màn hình của ${targetLive.name}!`,
+          tone: 'gold',
+        });
+        break;
+      }
       case 'admin_gift': {
         if (p.role !== 'admin') return;
         const stones = Math.max(0, Math.round(msg.spiritStones || 0));

@@ -6,6 +6,7 @@ import type {
   ChatMessage,
   ClientMessage,
   FloatingTextEvent,
+  GuidePayload,
   InkStrokeEvent,
   LeaderboardEntry,
   MarketListing,
@@ -21,6 +22,7 @@ import { AuthGate } from './components/AuthGate';
 import { GameCanvas, type ChatBubbleEntry, type ForceSyncState, type RemoteMovePacket } from './components/GameCanvas';
 import { GameModals } from './components/GameModals';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
+import { NewbieGuideOverlay } from './components/NewbieGuideOverlay';
 import { enterMobileFullscreenIfNeeded } from './utils/fullscreen';
 import { sfx } from './utils/sfx';
 
@@ -53,6 +55,7 @@ export function App() {
   const [floatingTexts, setFloatingTexts] = useState<FloatingTextEvent[]>([]);
   const [toast, setToast] = useState<{ text: string; tone: string } | null>(null);
   const [activeModal, setActiveModal] = useState<ModalId>(null);
+  const [activeGuide, setActiveGuide] = useState<GuidePayload | null>(null);
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
   const [autoTarget, setAutoTarget] = useState<{ x: number; y: number } | null>(null);
 
@@ -165,6 +168,15 @@ export function App() {
             setInkStrokes(msg.inkStrokes || []);
             if (msg.self.role === 'admin') {
               ws.send(JSON.stringify({ type: 'admin_get_accounts' }));
+            } else {
+              try {
+                const seenKey = `vmt_guide_done_${msg.self.id}`;
+                if (!window.localStorage.getItem(seenKey)) {
+                  setActiveGuide({ mode: 'full', stepIndex: 0 });
+                }
+              } catch {
+                // ignore storage access issues
+              }
             }
             if (msg.offlineReport) {
               showToast(
@@ -243,6 +255,14 @@ export function App() {
             break;
           case 'ink_stroke':
             setInkStrokes((prev) => [...prev.filter((s) => s.expiresAt > Date.now()).slice(-55), msg.stroke]);
+            break;
+          case 'guide_push':
+            sfx.pickup();
+            setActiveGuide(msg.guide);
+            showToast(
+              `📖 Admin ${msg.guide.senderName || ''} vừa gửi bảng hướng dẫn cho bạn!`,
+              'gold'
+            );
             break;
           case 'toast':
             showToast(msg.text, msg.tone || 'info');
@@ -505,6 +525,7 @@ export function App() {
         onAdminQuickHealAll={() => sendMsg({ type: 'admin_heal_all' })}
         trialBoss={entities.find((e) => e.kind === 'trial_boss' && e.respawnAt <= Date.now()) || null}
         onLeaveTrial={() => sendMsg({ type: 'leave_breakthrough_trial' })}
+        onOpenGuide={() => setActiveGuide({ mode: 'full', stepIndex: 0 })}
         onBasicAttack={triggerBasicAttack}
         onCastSkill={triggerCastSkill}
         onToggleFly={() => sendMsg({ type: 'toggle_fly' })}
@@ -555,6 +576,26 @@ export function App() {
           setActiveModal('inspect');
         }}
         onNavigateToZone={handleNavigateToZone}
+      />
+
+      <NewbieGuideOverlay
+        guide={activeGuide}
+        onClose={(markDone) => {
+          if (markDone && self) {
+            try {
+              window.localStorage.setItem(`vmt_guide_done_${self.id}`, '1');
+            } catch {
+              // ignore
+            }
+          }
+          setActiveGuide(null);
+        }}
+        onOpenModal={(m) => {
+          setActiveModal(m);
+        }}
+        onSwitchToFullGuide={() => {
+          setActiveGuide({ mode: 'full', stepIndex: 0 });
+        }}
       />
 
       {/* Toast Notification */}
