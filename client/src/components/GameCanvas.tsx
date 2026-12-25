@@ -501,12 +501,45 @@ export const GameCanvas: React.FC<Props> = ({
   const ringsRef = useRef<ShockRing[]>([]);
   const shakeRef = useRef({ amp: 0, flashAlpha: 0, flashColor: '#b8e8ff' });
 
+  // Clear lingering VFX / texts / screen shake whenever switching worlds (sect <-> pvp <-> trial)
+  useEffect(() => {
+    vfxListRef.current = [];
+    textListRef.current = [];
+    burstsRef.current = [];
+    ringsRef.current = [];
+    shakeRef.current = { amp: 0, flashAlpha: 0, flashColor: '#b8e8ff' };
+  }, [self.worldId]);
+
   useEffect(() => {
     const now = performance.now();
+    const curSelf = stateRef.current.self;
+    const lp = localPosRef.current;
     if (incomingVfx.length > 0) {
       for (const v of incomingVfx) {
+        if (v.worldId && curSelf && v.worldId !== curSelf.worldId) continue;
+        const dOrig = Math.hypot(v.x - lp.x, v.y - lp.y);
+        const dTgt = v.tx !== undefined && v.ty !== undefined ? Math.hypot(v.tx - lp.x, v.ty - lp.y) : dOrig;
+        const dist = Math.min(dOrig, dTgt);
+        if (dist > 1100) continue;
+
         vfxListRef.current.push({ ...v, startedAt: now });
-        // Spawn procedural particle bursts, shockwaves & micro screen shake!
+        if (v.kind === 'boss_telegraph') continue;
+
+        const shakeFalloff = dist <= 560 ? Math.max(0, 1 - dist / 560) : 0;
+        const applyShake = (amp: number, flashAlpha = 0, flashColor = '#b8e8ff') => {
+          if (shakeFalloff <= 0.02) return;
+          const nextAmp = amp * shakeFalloff;
+          const nextFlash = flashAlpha * shakeFalloff;
+          if (nextAmp >= shakeRef.current.amp) {
+            shakeRef.current.amp = nextAmp;
+          }
+          if (nextFlash > shakeRef.current.flashAlpha) {
+            shakeRef.current.flashAlpha = nextFlash;
+            shakeRef.current.flashColor = flashColor;
+          }
+        };
+
+        // Spawn procedural particle bursts, shockwaves & distance-attenuated screen shake!
         const spawnBursts = (cx: number, cy: number, count: number, colors: string[], speed: number, gravity = 180) => {
           for (let i = 0; i < count; i++) {
             const ang = Math.random() * Math.PI * 2;
@@ -536,11 +569,7 @@ export const GameCanvas: React.FC<Props> = ({
             (v.kind === 'guitar_encore' && v.skillId !== 'basic_guitar_chord3') ||
             v.skillId === 'fuwa_fuwa_encore' ||
             v.skillId === 'giang_son_nhu_hoa';
-          shakeRef.current = {
-            amp: isUlt ? 11 : 4.5,
-            flashAlpha: isUlt ? 0.16 : 0.04,
-            flashColor: '#ffb8e6',
-          };
+          applyShake(isUlt ? 10 : 4, isUlt ? 0.14 : 0.03, '#ffb8e6');
           const px = v.x;
           const py = v.y;
           ringsRef.current.push({ x: px, y: py, maxRadius: isUlt ? 240 : 105, color: '#ff5eb8', life: 0, maxLife: isUlt ? 0.78 : 0.42 });
@@ -560,11 +589,7 @@ export const GameCanvas: React.FC<Props> = ({
             v.kind === 'ngoclong_ulti' ||
             v.skillId === 'cuu_thien_thanh_long' ||
             v.skillId === 'giang_son_nhu_hoa';
-          shakeRef.current = {
-            amp: isUlt ? 12 : 5,
-            flashAlpha: isUlt ? 0.16 : 0.04,
-            flashColor: '#a9eedf',
-          };
+          applyShake(isUlt ? 11 : 4.5, isUlt ? 0.14 : 0.03, '#a9eedf');
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isUlt ? 255 : 112, color: '#61afb1', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
           if (isUlt) {
             ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 155, color: '#a9eedf', life: -0.14, maxLife: 0.68 });
@@ -573,42 +598,34 @@ export const GameCanvas: React.FC<Props> = ({
           spawnBursts(v.x, v.y - 26, isUlt ? 48 : 16, ['#a9eedf', '#61afb1', '#d8ccf0', '#ffffff'], isUlt ? 300 : 200, 50);
         } else if ((v.casterSkinId === 'special_ultraman' || v.kind === 'ultraman_slash' || v.kind === 'ultraman_beam' || v.kind === 'ultraman_pillar') && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
           const isUlt = v.kind === 'ultraman_beam' || v.skillId === 'spacium_beam';
-          shakeRef.current = {
-            amp: isUlt ? 13 : 5.5,
-            flashAlpha: isUlt ? 0.18 : 0.05,
-            flashColor: '#8ce0ff',
-          };
+          applyShake(isUlt ? 11 : 4.5, isUlt ? 0.16 : 0.04, '#8ce0ff');
           const bx = v.tx ?? v.x;
           const by = v.ty ?? v.y;
           ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 250 : 110, color: '#58b4ff', life: 0, maxLife: isUlt ? 0.8 : 0.42 });
           spawnBursts(bx, by - 22, isUlt ? 44 : 18, ['#ffffff', '#c8f4ff', '#58b4ff', '#d83a4a'], isUlt ? 310 : 210, 60);
         } else if ((v.casterSkinId === 'special_mio' || v.kind === 'mio_bass_wave' || v.kind === 'mio_amp_drop') && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
           const isUlt = v.skillId === 'mio_bass_solo' || v.kind === 'mio_amp_drop';
-          shakeRef.current = {
-            amp: isUlt ? 12 : 5,
-            flashAlpha: isUlt ? 0.16 : 0.04,
-            flashColor: '#c4a8ff',
-          };
+          applyShake(isUlt ? 10 : 4.5, isUlt ? 0.14 : 0.03, '#c4a8ff');
           const bx = v.skillId === 'mio_bass_solo' ? v.x : v.tx ?? v.x;
           const by = v.skillId === 'mio_bass_solo' ? v.y : v.ty ?? v.y;
           ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 245 : 115, color: '#9c78ff', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
           spawnBursts(bx, by - 22, isUlt ? 46 : 18, ['#ffffff', '#dcd2ff', '#9c78ff', '#5878e6'], isUlt ? 290 : 195, 75);
         } else if (v.kind === 'loiphap') {
-          shakeRef.current = { amp: 9, flashAlpha: 0.22, flashColor: '#bfe6ff' };
+          applyShake(8, 0.18, '#bfe6ff');
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 115, color: '#8ce2ff', life: 0, maxLife: 0.42 });
           spawnBursts(v.x, v.y - 16, 20, ['#ffffff', '#8ce2ff', '#b876ff'], 240, 220);
         } else if (v.kind === 'vankiem') {
-          shakeRef.current = { amp: 7, flashAlpha: 0.14, flashColor: '#8ce2ff' };
+          applyShake(6.5, 0.12, '#8ce2ff');
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 165, color: '#52c8ff', life: 0, maxLife: 0.52 });
           spawnBursts(v.x, v.y - 24, 24, ['#c9f3ff', '#52c8ff', '#f5c451'], 260, 140);
         } else if (v.kind === 'kiemkhi') {
-          shakeRef.current.amp = Math.max(shakeRef.current.amp, 3.5);
+          applyShake(3.2, 0);
           const bx = v.tx ?? v.x;
           const by = v.ty ?? v.y;
           ringsRef.current.push({ x: bx, y: by, maxRadius: 56, color: '#72ffe0', life: 0, maxLife: 0.28 });
           spawnBursts(bx, by - 20, 10, ['#ffffff', '#72ffe0', '#f5c451'], 180, 120);
         } else if (v.kind === 'dotpha') {
-          shakeRef.current = { amp: 12, flashAlpha: 0.28, flashColor: '#ffe88a' };
+          applyShake(11, 0.24, '#ffe88a');
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 185, color: '#f5c451', life: 0, maxLife: 0.7 });
           spawnBursts(v.x, v.y - 20, 32, ['#fff4b8', '#f5c451', '#72ffe0'], 280, -60);
         } else if (v.kind === 'hothe') {
@@ -617,11 +634,11 @@ export const GameCanvas: React.FC<Props> = ({
         } else if (v.kind === 'danhoi') {
           spawnBursts(v.x, v.y - 16, 16, ['#8cf5cf', '#ff9eb5', '#ffffff'], 120, -110);
         } else if (v.kind === 'dao_cleave' || v.kind === 'dao_whirl') {
-          shakeRef.current = { amp: v.kind === 'dao_whirl' ? 10 : 5, flashAlpha: v.kind === 'dao_whirl' ? 0.14 : 0, flashColor: '#ff7854' };
+          applyShake(v.kind === 'dao_whirl' ? 9 : 4.5, v.kind === 'dao_whirl' ? 0.12 : 0, '#ff7854');
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: v.kind === 'dao_whirl' ? 240 : 140, color: '#ff6b4a', life: 0, maxLife: 0.42 });
           spawnBursts(v.x, v.y - 18, v.kind === 'dao_whirl' ? 28 : 14, ['#ff6b4a', '#ffe6b3', '#ff2e4c'], 250, 120);
         } else if (v.kind === 'thuong_thrust' || v.kind === 'thuong_barrage') {
-          shakeRef.current.amp = Math.max(shakeRef.current.amp, 5);
+          applyShake(4.5, 0);
           const bx = v.tx ?? v.x;
           const by = v.ty ?? v.y;
           ringsRef.current.push({ x: bx, y: by, maxRadius: 90, color: '#ffd147', life: 0, maxLife: 0.35 });
@@ -631,7 +648,7 @@ export const GameCanvas: React.FC<Props> = ({
           const by = v.y;
           const px = v.kind === 'phap_orb' ? (v.tx ?? v.x) : bx;
           const py = v.kind === 'phap_orb' ? (v.ty ?? v.y) : by;
-          shakeRef.current = { amp: v.kind === 'phap_meteor' ? 12 : 5, flashAlpha: v.kind === 'phap_meteor' ? 0.24 : 0.08, flashColor: '#e2a8ff' };
+          applyShake(v.kind === 'phap_meteor' ? 10 : 4.5, v.kind === 'phap_meteor' ? 0.2 : 0.06, '#e2a8ff');
           ringsRef.current.push({ x: px, y: py, maxRadius: v.radius || 120, color: '#c37dff', life: 0, maxLife: 0.5 });
           spawnBursts(px, py - 18, v.kind === 'phap_meteor' ? 32 : 16, ['#ff70c8', '#c37dff', '#ffe875'], 260, 100);
         } else if (v.kind === 'hoa_splash' || v.kind === 'hoa_dragon') {
@@ -649,11 +666,7 @@ export const GameCanvas: React.FC<Props> = ({
           spawnBursts(v.x, v.y - 20, 18, ['#63f2ff', '#a8f9ff', '#9effd8'], 200, -50);
         } else if (v.kind === 'thien_kiep') {
           const isMajor = (v.radius || 180) >= 240;
-          shakeRef.current = {
-            amp: isMajor ? 18 : 13,
-            flashAlpha: isMajor ? 0.38 : 0.26,
-            flashColor: isMajor ? '#d8a6ff' : '#fff0a8',
-          };
+          applyShake(isMajor ? 15 : 11, isMajor ? 0.3 : 0.2, isMajor ? '#d8a6ff' : '#fff0a8');
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isMajor ? 240 : 175, color: v.color || '#ffd56b', life: 0, maxLife: 0.95 });
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isMajor ? 160 : 120, color: '#ffffff', life: 0, maxLife: 0.65 });
           spawnBursts(v.x, v.y - 36, isMajor ? 42 : 26, ['#ffffff', '#ffe875', '#b876ff', '#8ce2ff'], 340, 160);
@@ -664,8 +677,14 @@ export const GameCanvas: React.FC<Props> = ({
 
   useEffect(() => {
     const now = performance.now();
+    const curSelf = stateRef.current.self;
+    const lp = localPosRef.current;
     if (incomingTexts.length > 0) {
-      for (const t of incomingTexts) textListRef.current.push({ ...t, startedAt: now });
+      for (const t of incomingTexts) {
+        if (t.worldId && curSelf && t.worldId !== curSelf.worldId) continue;
+        if (Math.hypot(t.x - lp.x, t.y - lp.y) > 1050) continue;
+        textListRef.current.push({ ...t, startedAt: now });
+      }
     }
   }, [incomingTexts]);
 
@@ -743,7 +762,7 @@ export const GameCanvas: React.FC<Props> = ({
         const [mSect, mPvp, mTrial, cRes, eRes, vRes] = await Promise.all([
           fetch('/assets/map/manifest.json').then((r) => r.json()),
           fetch('/assets/pvp/manifest.json').then((r) => r.json()),
-          fetch('/assets/trial/manifest.json').then((r) => r.json()).catch(() => null),
+          fetch('/assets/trial/manifest.json?v=2').then((r) => r.json()).catch(() => null),
           fetch('/assets/sprites/cultivator_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/entities_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/vfx_sheet.json').then((r) => r.json()),
@@ -1253,6 +1272,13 @@ export const GameCanvas: React.FC<Props> = ({
 
       renderables.sort((a, b) => a.y - b.y);
 
+      // Draw ground-layer boss/monster telegraph warning circles underneath entities & players!
+      const teleNow = performance.now();
+      for (const v of vfxListRef.current) {
+        if (v.kind !== 'boss_telegraph') continue;
+        renderUniqueSkillVfx(ctx, v, (teleNow - v.startedAt) / 1000);
+      }
+
       const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=4');
       const entImg = imgCache.get('/assets/sprites/entities_sheet.png');
       const bossImg = imgCache.get('/assets/sprites/boss_sheet.png?v=4');
@@ -1331,10 +1357,10 @@ export const GameCanvas: React.FC<Props> = ({
 
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = `rgba(196, 139, 255, ${pulse})`;
-            ctx.lineWidth = 4;
+            ctx.strokeStyle = ent.enraged ? `rgba(255, 68, 92, ${pulse})` : `rgba(196, 139, 255, ${pulse})`;
+            ctx.lineWidth = ent.enraged ? 6 : 4;
             ctx.beginPath();
-            ctx.ellipse(ent.x, ent.y + 8, 54, 22, 0, 0, Math.PI * 2);
+            ctx.ellipse(ent.x, ent.y + 8, ent.enraged ? 64 : 54, ent.enraged ? 26 : 22, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
 
@@ -1353,7 +1379,7 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.font = 'bold 15px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
             const labelY = ent.y - dh + 12;
-            const titleTxt = `👹 BOSS ĐỘ KIẾP · ${ent.name}`;
+            const titleTxt = ent.enraged ? `🔥 CUỒNG NỘ · ${ent.name}` : `👹 BOSS ĐỘ KIẾP · ${ent.name}`;
             const tw = ctx.measureText(titleTxt).width + 16;
             ctx.fillStyle = 'rgba(26, 8, 20, 0.92)';
             ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 18), Math.round(tw), 22);
@@ -1406,8 +1432,8 @@ export const GameCanvas: React.FC<Props> = ({
           const tw = ctx.measureText(ent.name).width + 10;
           ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 14), Math.round(tw), 17);
           ctx.fillStyle =
-            ent.kind === 'herb' ? '#58e396' : ent.kind === 'demon_beast' ? '#ff7d88' : ent.kind === 'dummy' ? '#ffbe55' : '#8ce2ff';
-          ctx.fillText(ent.name, Math.round(ent.x), Math.round(labelY - 1));
+            ent.kind === 'herb' ? '#58e396' : ent.kind === 'demon_beast' ? (ent.aggro ? '#ff425e' : '#ff7d88') : ent.kind === 'dummy' ? '#ffbe55' : '#8ce2ff';
+          ctx.fillText(ent.aggro && ent.kind === 'demon_beast' ? `⚔ ${ent.name}` : ent.name, Math.round(ent.x), Math.round(labelY - 1));
 
           if ((ent.kind === 'dummy' || ent.kind === 'demon_beast') && ent.hp < ent.maxHp) {
             const bw = 54;
@@ -1672,6 +1698,9 @@ export const GameCanvas: React.FC<Props> = ({
       const pNow = performance.now();
       vfxListRef.current = vfxListRef.current.filter((v) => {
         const elapsed = (pNow - v.startedAt) / 1000;
+        if (v.kind === 'boss_telegraph') {
+          return (pNow - v.startedAt) / 1000 < ((v.durationMs || 1350) / 1000);
+        }
         const alive = renderUniqueSkillVfx(ctx, v, elapsed, {
           yui: yuiVfxImg,
           thanhHuyen: thVfxImg,

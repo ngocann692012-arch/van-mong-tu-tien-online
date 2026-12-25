@@ -6,13 +6,13 @@
   "islands": [
     {
       "id": "trial-arena",
-      "file": "/assets/trial/trial-arena.webp",
-      "x": 1200,
-      "y": 620,
-      "w": 1440,
-      "h": 920,
-      "bobAmp": 5,
-      "bobSpeed": 0.9,
+      "file": "/assets/trial/trial-arena.webp?v=2",
+      "x": 0,
+      "y": 0,
+      "w": 3840,
+      "h": 2160,
+      "bobAmp": 0,
+      "bobSpeed": 0,
       "z": 1
     }
   ],

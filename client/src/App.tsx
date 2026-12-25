@@ -197,6 +197,10 @@ export function App() {
             if (msg.vfx && msg.vfx.length) {
               setVfxEvents(msg.vfx);
               for (const v of msg.vfx) {
+                if (v.worldId && v.worldId !== msg.self.worldId) continue;
+                const dSfx = Math.hypot((v.tx ?? v.x) - msg.self.x, (v.ty ?? v.y) - msg.self.y);
+                const dSfxOrig = Math.hypot(v.x - msg.self.x, v.y - msg.self.y);
+                if (Math.min(dSfx, dSfxOrig) > 780) continue;
                 if (v.kind === 'thien_kiep') {
                   sfx.thienKiep((v.radius || 0) >= 240);
                 } else if (v.casterSkinId === 'admin_yui' || v.kind === 'guitar_strum' || v.kind === 'guitar_encore') {

@@ -32,6 +32,7 @@ export type VfxKind =
   | 'ultraman_pillar'
   | 'mio_bass_wave'
   | 'mio_amp_drop'
+  | 'boss_telegraph'
   | 'thien_kiep';
 
 export interface WeaponSkillDef {
@@ -2023,9 +2024,9 @@ export const SECT_TO_PVP_PORTAL = { x: 1935, y: 2100, radius: 75 };
 export const PVP_TO_SECT_PORTAL = { x: 1920, y: 2095, radius: 75 };
 export const PVP_SPAWN = { x: 1920, y: 1945 };
 export const SECT_RETURN_SPAWN = { x: 1935, y: 1960 };
-export const TRIAL_SPAWN = { x: 1920, y: 1260 };
-export const TRIAL_BOSS_SPAWN = { x: 1920, y: 920 };
-export const TRIAL_EXIT_PORTAL = { x: 1920, y: 1365, radius: 72 };
+export const TRIAL_SPAWN = { x: 1910, y: 1345 };
+export const TRIAL_BOSS_SPAWN = { x: 1910, y: 950 };
+export const TRIAL_EXIT_PORTAL = { x: 1545, y: 1845, radius: 95 };
 
 export interface RealmBossDef {
   realmId: number;
@@ -2069,20 +2070,24 @@ export function getRealmBossDef(realmId: number): RealmBossDef {
 export const TRIAL_ZONES: ZoneDef[] = [
   {
     id: 'trial-arena',
-    name: 'THIÊN KIẾP ĐỘ PHÁ ĐÀI',
+    name: 'BÍ CẢNH BOSS · ĐÀI PHONG ẤN',
     subtitle: 'Bí Cảnh Độ Kiếp · Trảm Boss Đột Phá',
-    centerX: 1920,
-    centerY: 1055,
+    centerX: 1910,
+    centerY: 1010,
     qiMultiplier: 2.2,
-    description: 'Đánh bại Boss Thủ Hộ Cảnh Giới để đột phá lên cảnh giới tiếp theo! Đi về vòng sáng phía Nam để rút lui.',
-    color: '#c48bff',
+    description: 'Đánh bại Boss Thủ Hộ Cảnh Giới để đột phá! Né vòng đỏ để kích hoạt Phản Kích. Đi xuống vòng trận xanh phía Nam để rút lui.',
+    color: '#52c8ff',
     walkPolys: [
       [
-        [1365, 960], [1480, 815], [1720, 745], [2120, 745], [2360, 815], [2475, 960],
-        [2475, 1170], [2360, 1315], [2120, 1385], [1720, 1385], [1480, 1315], [1365, 1170],
+        [1910, 605], [2230, 630], [2510, 705], [2700, 825], [2775, 980], [2720, 1155], [2540, 1300], [2250, 1410],
+        [1910, 1455], [1570, 1410], [1280, 1300], [1100, 1155], [1045, 980], [1120, 825], [1310, 705], [1590, 630],
       ],
+      [[1755, 445], [2065, 445], [2065, 640], [1755, 640]],
+      [[1520, 385], [2300, 385], [2300, 505], [1520, 505]],
+      [[1765, 1420], [2055, 1420], [2055, 1755], [1765, 1755]],
+      [[1340, 1715], [2470, 1715], [2470, 1920], [1340, 1920]],
     ],
-    meditationSpot: { x: 1920, y: 1055, radius: 190 },
+    meditationSpot: { x: 1910, y: 1010, radius: 220 },
   },
 ];
 

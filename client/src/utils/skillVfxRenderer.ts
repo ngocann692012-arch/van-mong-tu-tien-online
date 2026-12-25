@@ -26,6 +26,7 @@ export interface ShockRing {
 }
 
 export function getVfxDuration(v: ActiveVfx): number {
+  if (v.kind === 'boss_telegraph') return (v.durationMs || 1350) / 1000;
   if (v.kind === 'thien_kiep') return 1.45;
   if (v.kind === 'dotpha') return 1.05;
   const sid = v.skillId || '';
@@ -1277,6 +1278,51 @@ export function renderUniqueSkillVfx(
   const dur = getVfxDuration(v);
   if (elapsedSec >= dur) return false;
   const prog = clamp01(elapsedSec / dur);
+
+  if (v.kind === 'boss_telegraph') {
+    const rad = v.radius || 115;
+    const ry = rad * 0.54;
+    const fillR = rad * prog;
+    const fillRy = ry * prog;
+    const urgent = prog > 0.72;
+    const pulse = 0.7 + 0.3 * Math.sin(prog * Math.PI * (urgent ? 18 : 8));
+    ctx.save();
+    // Base translucent red danger fill
+    ctx.fillStyle = urgent ? 'rgba(255, 36, 72, 0.24)' : 'rgba(255, 56, 86, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(v.x, v.y, rad, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Growing countdown inner circle
+    ctx.fillStyle = urgent ? 'rgba(255, 72, 92, 0.44)' : 'rgba(255, 92, 72, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(v.x, v.y, Math.max(4, fillR), Math.max(2, fillRy), 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Crisp outer warning rim
+    ctx.strokeStyle = urgent ? `rgba(255, 230, 120, ${pulse})` : `rgba(255, 68, 96, ${pulse})`;
+    ctx.lineWidth = urgent ? 4 : 3;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.ellipse(v.x, v.y, rad, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Inner crisp edge of countdown fill
+    ctx.strokeStyle = 'rgba(255, 190, 110, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(v.x, v.y, Math.max(4, fillR), Math.max(2, fillRy), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Center warning icon
+    ctx.font = 'bold 16px "Pixelify Sans", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = urgent ? '#ffe875' : '#ff6884';
+    ctx.strokeStyle = '#090c14';
+    ctx.lineWidth = 3;
+    const warnTxt = urgent ? '⚠ NÉ NGAY!' : '⚠ CẢNH BÁO';
+    ctx.strokeText(warnTxt, Math.round(v.x), Math.round(v.y + 4));
+    ctx.fillText(warnTxt, Math.round(v.x), Math.round(v.y + 4));
+    ctx.restore();
+    return true;
+  }
 
   // Special Skins & Signature Weapons exclusive animations across every skill & basic attack!
   const sidCheck = v.skillId || '';

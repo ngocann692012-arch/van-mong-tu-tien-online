@@ -155,6 +155,8 @@ export interface WorldEntityState {
   hitFlashUntil: number;
   bossRealmId?: number;
   ownerId?: string;
+  aggro?: boolean;
+  enraged?: boolean;
 }
 
 export interface ChatMessage {
@@ -189,6 +191,8 @@ export interface SectInfo {
 
 export interface FloatingTextEvent {
   id: string;
+  worldId?: WorldId;
+  ownerId?: string;
   x: number;
   y: number;
   text: string;
@@ -198,6 +202,8 @@ export interface FloatingTextEvent {
 
 export interface VfxEvent {
   id: string;
+  worldId?: WorldId;
+  ownerId?: string;
   kind: VfxKind;
   skillId?: string;
   casterSkinId?: SkinId;
@@ -208,6 +214,7 @@ export interface VfxEvent {
   color?: string;
   radius?: number;
   angle?: number;
+  durationMs?: number;
 }
 
 export interface InkStrokeEvent {

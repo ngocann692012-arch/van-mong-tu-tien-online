@@ -85,6 +85,27 @@ interface OnlinePlayer extends PlayerPrivateState {
   comboCount: number;
   moveSeq: number;
   lastBeastAttackAt?: number;
+  counterBuffUntil?: number;
+  killStreak?: number;
+  killStreakUntil?: number;
+}
+
+interface EntityAiState {
+  homeX: number;
+  homeY: number;
+  aggroTargetId?: string;
+  aggroUntil: number;
+  lastAttackAt: number;
+  nextTelegraphAt: number;
+  telegraph?: {
+    x: number;
+    y: number;
+    radius: number;
+    hitAt: number;
+    targetId: string;
+    isBoss: boolean;
+    color: string;
+  };
 }
 
 export class GameWorld {
@@ -93,6 +114,7 @@ export class GameWorld {
   inkStrokes: InkStrokeEvent[] = [];
   private pendingVfx: VfxEvent[] = [];
   private pendingTexts: FloatingTextEvent[] = [];
+  private entityAi = new Map<string, EntityAiState>();
   private tickInterval: NodeJS.Timeout | null = null;
 
   constructor() {
@@ -750,7 +772,27 @@ export class GameWorld {
     }
   }
 
+  private getEntityAi(ent: WorldEntityState, now: number): EntityAiState {
+    let ai = this.entityAi.get(ent.id);
+    if (!ai) {
+      ai = {
+        homeX: ent.x,
+        homeY: ent.y,
+        aggroUntil: 0,
+        lastAttackAt: 0,
+        nextTelegraphAt: now + 3800,
+      };
+      this.entityAi.set(ent.id, ai);
+    }
+    return ai;
+  }
+
   private clearPlayerTrialBoss(accountId: string) {
+    for (const e of this.entities) {
+      if (e.kind === 'trial_boss' && e.ownerId === accountId) {
+        this.entityAi.delete(e.id);
+      }
+    }
     this.entities = this.entities.filter((e) => !(e.kind === 'trial_boss' && e.ownerId === accountId));
   }
 
@@ -2434,8 +2476,18 @@ export class GameWorld {
       spendMp: (amt) => {
         p.mp = Math.max(0, p.mp - amt);
       },
-      pushVfx: (v) => this.pendingVfx.push(v),
-      pushText: (t) => this.pendingTexts.push(t),
+      pushVfx: (v) =>
+        this.pendingVfx.push({
+          ...v,
+          worldId: v.worldId ?? p.worldId,
+          ownerId: v.ownerId ?? (p.worldId === 'trial' ? p.id : undefined),
+        }),
+      pushText: (t) =>
+        this.pendingTexts.push({
+          ...t,
+          worldId: t.worldId ?? p.worldId,
+          ownerId: t.ownerId ?? (p.worldId === 'trial' ? p.id : undefined),
+        }),
       toast: (text, tone) => this.send(p.ws, { type: 'toast', text, tone }),
     };
 
@@ -2516,16 +2568,54 @@ export class GameWorld {
   }
 
   private damageEntity(p: OnlinePlayer, ent: WorldEntityState, amount: number, isCrit: boolean, now: number) {
-    ent.hp = Math.max(0, ent.hp - amount);
+    const hasCounter = (p.counterBuffUntil || 0) > now;
+    const finalAmt = hasCounter ? Math.round(amount * 1.35) : amount;
+    ent.hp = Math.max(0, ent.hp - finalAmt);
     ent.hitFlashUntil = now + 220;
     this.pendingTexts.push({
       id: crypto.randomUUID(),
+      worldId: ent.worldId,
+      ownerId: ent.ownerId,
       x: ent.x + (Math.random() * 24 - 12),
       y: ent.y - 34,
-      text: `-${amount.toLocaleString('en-US')}`,
-      color: isCrit ? '#ffbe55' : '#ff6b7a',
-      kind: isCrit ? 'crit' : 'dmg',
+      text: hasCounter ? `-${finalAmt.toLocaleString('en-US')} PHẢN KÍCH!` : `-${finalAmt.toLocaleString('en-US')}`,
+      color: hasCounter ? '#72ffe0' : isCrit ? '#ffbe55' : '#ff6b7a',
+      kind: isCrit || hasCounter ? 'crit' : 'dmg',
     });
+    if (ent.hp > 0 && (ent.kind === 'demon_beast' || ent.kind === 'trial_boss')) {
+      const ai = this.getEntityAi(ent, now);
+      ai.aggroTargetId = p.id;
+      ai.aggroUntil = now + 14000;
+      ent.aggro = true;
+      if (ent.kind === 'trial_boss' && !ent.enraged && ent.hp <= ent.maxHp * 0.5) {
+        ent.enraged = true;
+        this.pendingVfx.push({
+          id: crypto.randomUUID(),
+          worldId: 'trial',
+          ownerId: p.id,
+          kind: 'thien_kiep',
+          x: ent.x,
+          y: ent.y,
+          color: '#ff4260',
+          radius: 220,
+        });
+        this.pendingTexts.push({
+          id: crypto.randomUUID(),
+          worldId: 'trial',
+          ownerId: p.id,
+          x: ent.x,
+          y: ent.y - 72,
+          text: '🔥 BOSS CUỒNG NỘ (GIAI ĐOẠN 2)!',
+          color: '#ff5277',
+          kind: 'system',
+        });
+        this.send(p.ws, {
+          type: 'toast',
+          text: `🔥 [${ent.name}] tiến vào CUỒNG NỘ! Hãy né vòng cảnh báo đỏ để Phản Kích (+35% Công)!`,
+          tone: 'error',
+        });
+      }
+    }
 
     if (ent.hp === 0) {
       if (ent.kind === 'trial_boss') {
@@ -2725,84 +2815,241 @@ export class GameWorld {
         }
       }
 
-      if (p.worldId === 'trial') {
-        const trialBoss = this.entities.find((e) => e.worldId === 'trial' && e.kind === 'trial_boss' && e.ownerId === p.id && e.hp > 0);
-        if (trialBoss) {
-          const dx = p.x - trialBoss.x;
-          const dy = p.y - trialBoss.y;
-          const dist = Math.hypot(dx, dy) || 1;
-          if (dist > 92) {
-            const step = Math.min(54, dist - 88);
-            trialBoss.x = Math.max(480, Math.min(1520, trialBoss.x + (dx / dist) * step));
-            trialBoss.y = Math.max(320, Math.min(980, trialBoss.y + (dy / dist) * step));
-          }
-          if (!p.godMode && now - (p.lastBeastAttackAt || 0) >= 2100 && dist <= 420) {
-            p.lastBeastAttackAt = now;
-            const bossDef = getRealmBossDef(trialBoss.bossRealmId ?? p.realmId);
-            const tDef = computeTalentSummary(p.talents);
-            const isLightningStrike = dist > 165 || Math.random() < 0.35;
-            let rawDmg = Math.max(40, Math.round(bossDef.atk * (isLightningStrike ? 0.3 : 0.24) * (0.9 + Math.random() * 0.2)));
-            if (p.tribulationBuffUntil > now) rawDmg = Math.round(rawDmg * 0.65);
-            if (tDef.defPct > 0) rawDmg = Math.round(rawDmg * (1 - Math.min(0.35, tDef.defPct / 180)));
-            const finalDmg = Math.max(15, p.shieldUntil > now ? Math.round(rawDmg * 0.5) : rawDmg);
-            p.hp = Math.max(0, p.hp - finalDmg);
-            const bossRealm = REALMS[Math.min(REALMS.length - 1, trialBoss.bossRealmId ?? p.realmId)];
+      if (now - p.lastSavedAt >= 10000) {
+        p.lastSavedAt = now;
+        this.persistPlayer(p);
+      }
+    }
+
+    for (const ent of this.entities) {
+      if ((ent.kind !== 'demon_beast' && ent.kind !== 'trial_boss') || ent.respawnAt > now || ent.hp <= 0) continue;
+      const ai = this.getEntityAi(ent, now);
+      const isTrialBoss = ent.kind === 'trial_boss';
+      const isWorldBoss = !isTrialBoss && ent.maxHp >= 15000;
+
+      if (ai.telegraph && now >= ai.telegraph.hitAt) {
+        const tg = ai.telegraph;
+        ai.telegraph = undefined;
+        const tgt = this.players.get(tg.targetId);
+        this.pendingVfx.push({
+          id: crypto.randomUUID(),
+          worldId: ent.worldId,
+          ownerId: ent.ownerId,
+          kind: tg.isBoss ? 'loiphap' : 'dao_cleave',
+          x: tg.x,
+          y: tg.y,
+          color: tg.color,
+          radius: tg.radius,
+        });
+        if (tgt && tgt.worldId === ent.worldId) {
+          const dTgt = Math.hypot(tgt.x - tg.x, tgt.y - tg.y);
+          if (dTgt <= tg.radius + 14) {
+            if (!tgt.godMode) {
+              const tDef = computeTalentSummary(tgt.talents);
+              let raw = Math.max(55, Math.round(tgt.maxHp * (isTrialBoss ? (ent.enraged ? 0.24 : 0.2) : isWorldBoss ? 0.2 : 0.15)));
+              if (tgt.tribulationBuffUntil > now) raw = Math.round(raw * 0.65);
+              if (tDef.defPct > 0) raw = Math.round(raw * (1 - Math.min(0.35, tDef.defPct / 180)));
+              const finalDmg = Math.max(20, tgt.shieldUntil > now ? Math.round(raw * 0.45) : raw);
+              tgt.hp = Math.max(0, tgt.hp - finalDmg);
+              this.pendingTexts.push({
+                id: crypto.randomUUID(),
+                worldId: tgt.worldId,
+                ownerId: isTrialBoss ? tgt.id : undefined,
+                x: tgt.x,
+                y: tgt.y - 46,
+                text: `-${finalDmg} Trọng Kích!`,
+                color: '#ff385c',
+                kind: 'crit',
+              });
+              if (tgt.hp <= 0) {
+                if (isTrialBoss) {
+                  this.leaveBreakthroughTrial(tgt, now, 'defeat');
+                } else {
+                  tgt.hp = Math.max(120, Math.round(tgt.maxHp * 0.4));
+                  tgt.mp = Math.round(tgt.maxMp * 0.6);
+                  tgt.x = 1920;
+                  tgt.y = 1270;
+                  tgt.vx = 0;
+                  tgt.vy = 0;
+                  this.send(tgt.ws, { type: 'force_sync', x: tgt.x, y: tgt.y, worldId: tgt.worldId });
+                  this.send(tgt.ws, { type: 'toast', text: `Trúng trọng kích từ ${ent.name}! Đã truyền tống về Đại Điện dưỡng thương.`, tone: 'error' });
+                }
+              }
+            }
+          } else if (dTgt <= tg.radius + 270) {
+            tgt.counterBuffUntil = now + 4500;
+            const mpGain = Math.max(18, Math.round(tgt.maxMp * 0.22));
+            tgt.mp = Math.min(tgt.maxMp, tgt.mp + mpGain);
             this.pendingVfx.push({
               id: crypto.randomUUID(),
-              kind: isLightningStrike ? 'loiphap' : 'kiemkhi',
-              x: trialBoss.x,
-              y: trialBoss.y,
-              tx: p.x,
-              ty: p.y,
-              color: bossRealm?.badgeColor || '#b876ff',
-              radius: isLightningStrike ? 110 : 75,
+              worldId: tgt.worldId,
+              ownerId: isTrialBoss ? tgt.id : undefined,
+              kind: 'hothe',
+              x: tgt.x,
+              y: tgt.y,
+              color: '#72ffe0',
+              radius: 85,
             });
             this.pendingTexts.push({
               id: crypto.randomUUID(),
-              x: p.x,
-              y: p.y - 42,
-              text: `-${finalDmg} ${isLightningStrike ? 'Thiên Lôi' : bossDef.name}`,
-              color: '#ff5277',
-              kind: isLightningStrike ? 'crit' : 'dmg',
+              worldId: tgt.worldId,
+              ownerId: isTrialBoss ? tgt.id : undefined,
+              x: tgt.x,
+              y: tgt.y - 54,
+              text: '✨ NÉ HOÀN HẢO! +35% PHẢN KÍCH',
+              color: '#72ffe0',
+              kind: 'system',
             });
-            if (p.hp <= 0) {
-              this.leaveBreakthroughTrial(p, now, 'defeat');
-            }
-          }
-        }
-      } else if (!p.godMode && now - (p.lastBeastAttackAt || 0) >= 2800) {
-        const aggroBeast = this.entities.find(
-          (e) =>
-            e.worldId === p.worldId &&
-            e.kind === 'demon_beast' &&
-            e.respawnAt <= now &&
-            Math.hypot(e.x - p.x, e.y - p.y) <= 135
-        );
-        if (aggroBeast) {
-          p.lastBeastAttackAt = now;
-          const isBoss = aggroBeast.maxHp >= 15000;
-          const rawDmg = isBoss ? Math.max(120, Math.round(p.maxHp * 0.12)) : Math.max(55, Math.round(p.maxHp * 0.065));
-          const finalDmg = Math.max(15, p.shieldUntil > now ? Math.round(rawDmg * 0.45) : rawDmg);
-          p.hp = Math.max(0, p.hp - finalDmg);
-          this.pendingTexts.push({ id: crypto.randomUUID(), x: p.x, y: p.y - 40, text: `-${finalDmg} Yêu Khí`, color: '#ff7086', kind: 'dmg' });
-          if (p.hp <= 0) {
-            p.hp = Math.max(120, Math.round(p.maxHp * 0.35));
-            p.mp = Math.round(p.maxMp * 0.5);
-            if (p.worldId === 'sect') {
-              p.x = 1920;
-              p.y = 1270;
-              p.vx = 0;
-              p.vy = 0;
-              this.send(p.ws, { type: 'force_sync', x: p.x, y: p.y, worldId: p.worldId });
-              this.send(p.ws, { type: 'toast', text: 'Thương nặng do Yêu Thú! Đã truyền tống về Đại Điện dưỡng thương.', tone: 'error' });
-            }
           }
         }
       }
 
-      if (now - p.lastSavedAt >= 10000) {
-        p.lastSavedAt = now;
-        this.persistPlayer(p);
+      let tgt: OnlinePlayer | undefined;
+      if (isTrialBoss) {
+        const owner = ent.ownerId ? this.players.get(ent.ownerId) : undefined;
+        if (owner && owner.worldId === 'trial') tgt = owner;
+      } else {
+        if (ai.aggroTargetId && now < ai.aggroUntil) {
+          const cand = this.players.get(ai.aggroTargetId);
+          if (cand && cand.worldId === ent.worldId && Math.hypot(cand.x - ai.homeX, cand.y - ai.homeY) <= 440) {
+            tgt = cand;
+          }
+        }
+        if (!tgt) {
+          let bestD = 215 * 215;
+          for (const op of this.players.values()) {
+            if (op.worldId !== ent.worldId) continue;
+            const d2 = (op.x - ent.x) ** 2 + (op.y - ent.y) ** 2;
+            if (d2 < bestD && Math.hypot(op.x - ai.homeX, op.y - ai.homeY) <= 360) {
+              bestD = d2;
+              tgt = op;
+            }
+          }
+          if (tgt) {
+            ai.aggroTargetId = tgt.id;
+            ai.aggroUntil = now + 10000;
+          }
+        }
+      }
+
+      if (!tgt) {
+        ent.aggro = false;
+        ai.aggroTargetId = undefined;
+        const dh = Math.hypot(ai.homeX - ent.x, ai.homeY - ent.y);
+        if (dh > 12) {
+          const step = Math.min(52, dh);
+          ent.x += ((ai.homeX - ent.x) / dh) * step;
+          ent.y += ((ai.homeY - ent.y) / dh) * step;
+        }
+        if (ent.hp < ent.maxHp && dh < 30) {
+          ent.hp = Math.min(ent.maxHp, ent.hp + Math.max(10, Math.round(ent.maxHp * 0.08)));
+        }
+        continue;
+      }
+
+      ent.aggro = true;
+      const dx = tgt.x - ent.x;
+      const dy = tgt.y - ent.y;
+      const dist = Math.hypot(dx, dy) || 1;
+
+      if (dist > 88) {
+        const step = Math.min(isTrialBoss ? (ent.enraged ? 72 : 56) : isWorldBoss ? 62 : 54, dist - 84);
+        const nx = ent.x + (dx / dist) * step;
+        const ny = ent.y + (dy / dist) * step;
+        if (isTrialBoss) {
+          ent.x = Math.max(1110, Math.min(2710, nx));
+          ent.y = Math.max(645, Math.min(1415, ny));
+        } else if (Math.hypot(nx - ai.homeX, ny - ai.homeY) <= 360 && isPointWalkable(nx, ny, ent.worldId)) {
+          ent.x = nx;
+          ent.y = ny;
+        }
+      }
+
+      const tgCooldown = isTrialBoss ? (ent.enraged ? 4000 : 5200) : isWorldBoss ? 6200 : 7600;
+      if (!ai.telegraph && now >= ai.nextTelegraphAt && dist <= 400) {
+        const rad = isTrialBoss ? 130 : isWorldBoss ? 135 : 105;
+        const col = isTrialBoss ? (ent.enraged ? '#ff385c' : '#b876ff') : '#ff5268';
+        ai.telegraph = {
+          x: tgt.x,
+          y: tgt.y,
+          radius: rad,
+          hitAt: now + 1350,
+          targetId: tgt.id,
+          isBoss: isTrialBoss || isWorldBoss,
+          color: col,
+        };
+        ai.nextTelegraphAt = now + tgCooldown;
+        this.pendingVfx.push({
+          id: crypto.randomUUID(),
+          worldId: ent.worldId,
+          ownerId: ent.ownerId,
+          kind: 'boss_telegraph',
+          x: tgt.x,
+          y: tgt.y,
+          color: col,
+          radius: rad,
+          durationMs: 1350,
+        });
+      }
+
+      const atkCd = isTrialBoss ? (ent.enraged ? 1800 : 2200) : isWorldBoss ? 2200 : 2400;
+      const atkRange = isTrialBoss ? 430 : isWorldBoss ? 340 : 290;
+      if (!tgt.godMode && now - ai.lastAttackAt >= atkCd && dist <= atkRange) {
+        ai.lastAttackAt = now;
+        const tDef = computeTalentSummary(tgt.talents);
+        const isRanged = dist > 145;
+        let rawDmg: number;
+        if (isTrialBoss) {
+          const bossDef = getRealmBossDef(ent.bossRealmId ?? tgt.realmId);
+          const cap = Math.round(tgt.maxHp * (ent.enraged ? 0.16 : 0.13));
+          rawDmg = Math.min(cap, Math.max(40, Math.round(bossDef.atk * (isRanged ? 0.28 : 0.24) * (0.92 + Math.random() * 0.16))));
+        } else {
+          const pct = isWorldBoss ? (isRanged ? 0.095 : 0.115) : (isRanged ? 0.055 : 0.075);
+          rawDmg = Math.max(30, Math.round(tgt.maxHp * pct * (0.9 + Math.random() * 0.2)));
+        }
+        if (tgt.tribulationBuffUntil > now) rawDmg = Math.round(rawDmg * 0.65);
+        if (tDef.defPct > 0) rawDmg = Math.round(rawDmg * (1 - Math.min(0.35, tDef.defPct / 180)));
+        const finalDmg = Math.max(15, tgt.shieldUntil > now ? Math.round(rawDmg * 0.48) : rawDmg);
+        tgt.hp = Math.max(0, tgt.hp - finalDmg);
+        const bossRealm = isTrialBoss ? REALMS[Math.min(REALMS.length - 1, ent.bossRealmId ?? tgt.realmId)] : undefined;
+        this.pendingVfx.push({
+          id: crypto.randomUUID(),
+          worldId: ent.worldId,
+          ownerId: ent.ownerId,
+          kind: isRanged ? 'phap_orb' : 'kiemkhi',
+          x: ent.x,
+          y: ent.y,
+          tx: tgt.x,
+          ty: tgt.y,
+          color: bossRealm?.badgeColor || (isWorldBoss ? '#ff5277' : '#ff7d6b'),
+          radius: isRanged ? 65 : 55,
+        });
+        this.pendingTexts.push({
+          id: crypto.randomUUID(),
+          worldId: tgt.worldId,
+          ownerId: isTrialBoss ? tgt.id : undefined,
+          x: tgt.x,
+          y: tgt.y - 42,
+          text: `-${finalDmg} ${isTrialBoss ? ent.name : 'Yêu Khí'}`,
+          color: '#ff6b86',
+          kind: 'dmg',
+        });
+        if (tgt.hp <= 0) {
+          if (isTrialBoss) {
+            this.leaveBreakthroughTrial(tgt, now, 'defeat');
+          } else {
+            tgt.hp = Math.max(120, Math.round(tgt.maxHp * 0.4));
+            tgt.mp = Math.round(tgt.maxMp * 0.6);
+            if (tgt.worldId === 'sect') {
+              tgt.x = 1920;
+              tgt.y = 1270;
+              tgt.vx = 0;
+              tgt.vy = 0;
+              this.send(tgt.ws, { type: 'force_sync', x: tgt.x, y: tgt.y, worldId: tgt.worldId });
+              this.send(tgt.ws, { type: 'toast', text: `Thương nặng do ${ent.name}! Đã truyền tống về Đại Điện dưỡng thương.`, tone: 'error' });
+            }
+          }
+        }
       }
     }
 
@@ -2816,6 +3063,18 @@ export class GameWorld {
 
       for (const p of this.players.values()) {
         const isTrial = p.worldId === 'trial';
+        const pVfx = vfx.filter((v) => {
+          if (v.worldId && v.worldId !== p.worldId) return false;
+          if (isTrial && v.ownerId && v.ownerId !== p.id) return false;
+          const d1 = Math.hypot(v.x - p.x, v.y - p.y);
+          const d2 = v.tx !== undefined && v.ty !== undefined ? Math.hypot(v.tx - p.x, v.ty - p.y) : d1;
+          return Math.min(d1, d2) <= 1150;
+        });
+        const pTexts = floatingTexts.filter((t) => {
+          if (t.worldId && t.worldId !== p.worldId) return false;
+          if (isTrial && t.ownerId && t.ownerId !== p.id) return false;
+          return Math.hypot(t.x - p.x, t.y - p.y) <= 1100;
+        });
         this.send(p.ws, {
           type: 'tick',
           self: this.toPrivate(p),
@@ -2825,8 +3084,8 @@ export class GameWorld {
             : p.worldId === 'pvp'
               ? pvpEnts
               : sectEnts,
-          vfx: vfx.length ? vfx : undefined,
-          floatingTexts: floatingTexts.length ? floatingTexts : undefined,
+          vfx: pVfx.length ? pVfx : undefined,
+          floatingTexts: pTexts.length ? pTexts : undefined,
         });
       }
     } else {
