@@ -31,6 +31,7 @@ import {
   type ShockRing,
   renderUniqueSkillVfx,
 } from '../utils/skillVfxRenderer';
+import { drawConflictGlitchTitle } from './GlitchTitleBadge';
 import type {
   FacingDir,
   FloatingTextEvent,
@@ -476,6 +477,7 @@ export const GameCanvas: React.FC<Props> = ({
   const lastNearbyNpcIdRef = useRef<string | null>(null);
   const corridorRef = useRef({ wallHit: false, wallHitX: 0, triggered: false, darkness: 0 });
   const glitchBufRef = useRef<HTMLCanvasElement | null>(null);
+  const titleGlitchBufRef = useRef<HTMLCanvasElement | null>(null);
   const glitchFreezeUntilRef = useRef(0);
   const activeStrokeRef = useRef<{ x: number; y: number }[] | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
@@ -2369,7 +2371,8 @@ export const GameCanvas: React.FC<Props> = ({
             const wBase = WEAPON_MAP[p.weaponId || 'kiem']?.name || 'Kiếm';
             const wBadge = (p.weaponLevel || 0) > 0 ? `${wBase}+${p.weaponLevel}` : wBase;
             const tDef = TITLE_MAP[p.titleId || 'tan_tu'];
-            const tPrefix = tDef && tDef.id !== 'tan_tu' && p.role !== 'admin' ? `[${tDef.name}] ` : '';
+            const isGlitchTitle = Boolean(tDef?.glitch);
+            const tPrefix = tDef && tDef.id !== 'tan_tu' && !isGlitchTitle && p.role !== 'admin' ? `[${tDef.name}] ` : '';
             const plate = p.role === 'admin' ? `👑 [ADMIN] ${p.name}` : `${tPrefix}${p.name} [${wBadge} · ${realm.shortTag} ${realm.roman}]`;
             ctx.font = 'bold 14px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
@@ -2383,13 +2386,29 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.fillStyle = p.role === 'admin' ? '#ffd56b' : item.isSelf ? '#eef3ff' : '#96ffe0';
             ctx.fillText(plate, Math.round(p.x), Math.round(tagY - 2));
 
+            const hasPvpBar = curSelf.worldId === 'pvp' && !item.isSelf;
             // PvP HP bar above other players in PvP arena
-            if (curSelf.worldId === 'pvp' && !item.isSelf) {
+            if (hasPvpBar) {
               const bw = 54;
               ctx.fillStyle = '#090c16';
               ctx.fillRect(Math.round(p.x - bw / 2), Math.round(tagY - 25), bw, 6);
               ctx.fillStyle = '#ff5268';
               ctx.fillRect(Math.round(p.x - bw / 2 + 1), Math.round(tagY - 24), Math.round((bw - 2) * (p.hp / Math.max(1, p.maxHp))), 4);
+            }
+            // Conflicting framebuffer glitch title floating directly ABOVE the player's name
+            if (isGlitchTitle && tDef) {
+              if (!titleGlitchBufRef.current) {
+                titleGlitchBufRef.current = document.createElement('canvas');
+              }
+              drawConflictGlitchTitle(
+                ctx,
+                titleGlitchBufRef.current,
+                Math.round(p.x),
+                Math.round(tagY - (hasPvpBar ? 27 : 20)),
+                tDef.name,
+                now,
+                p.id
+              );
             }
           }
         }
@@ -2411,7 +2430,8 @@ export const GameCanvas: React.FC<Props> = ({
         const hoverY = p.flying ? -14 + Math.sin(tSec * 5) * 4 : 0;
         const tagY = visualY - 104 + 10 + hoverY;
         const extraPvpBar = curSelf.worldId === 'pvp' && !item.isSelf ? 10 : 0;
-        drawPixelChatBubble(ctx, p.x, tagY - 22 - extraPvpBar, b, bubbleNow);
+        const extraGlitchTitle = TITLE_MAP[p.titleId || '']?.glitch ? 24 : 0;
+        drawPixelChatBubble(ctx, p.x, tagY - 22 - extraPvpBar - extraGlitchTitle, b, bubbleNow);
       }
 
       // Shockwave Rings (ground impact)

@@ -31,6 +31,7 @@ import {
   isTitleUnlocked,
 } from '../../../shared/gameData';
 import { PixelIcon } from './PixelIcons';
+import { GlitchTitleBadge } from './GlitchTitleBadge';
 import {
   ACHIEVEMENTS,
   EQUIP_RARITIES,
@@ -650,7 +651,11 @@ export const GameModals: React.FC<Props> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>{self.name}</span>
                       <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451' }}>Lv.{self.level || 1}/{MAX_LEVEL}</span>
-                      <span className="px-tag" style={{ color: tDef.color, borderColor: tDef.color }}>{tDef.name}</span>
+                      {tDef.glitch ? (
+                        <GlitchTitleBadge text={tDef.name} seedKey={self.id} />
+                      ) : (
+                        <span className="px-tag" style={{ color: tDef.color, borderColor: tDef.color }}>{tDef.name}</span>
+                      )}
                       <span className="px-tag" style={{ color: realm.badgeColor, borderColor: realm.badgeColor }}>{realm.name}</span>
                     </div>
                     <div style={{ fontSize: 12, color: '#9aa8c7', marginTop: 3 }}>
@@ -756,7 +761,16 @@ export const GameModals: React.FC<Props> = ({
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 6 }}>
                     {TITLES.map((t) => {
                       const unlocked = isTitleUnlocked(t.id, {
-                        role: self.role, realmId: self.realmId, pillsCrafted: self.pillsCrafted, pvpKills: self.pvpKills, beastsKilled: self.beastsKilled,
+                        role: self.role,
+                        realmId: self.realmId,
+                        pillsCrafted: self.pillsCrafted,
+                        pvpKills: self.pvpKills,
+                        beastsKilled: self.beastsKilled,
+                        unknownDefeated: Boolean(
+                          self.titleId === 'paradox_eraser' ||
+                          (self.inventory?.['chia_khoa_ss2'] || 0) > 0 ||
+                          (self.claimedAchievements || []).includes('unknown_slayer')
+                        ),
                       });
                       const equipped = self.titleId === t.id;
                       return (
@@ -774,7 +788,11 @@ export const GameModals: React.FC<Props> = ({
                             onSend({ type: 'update_profile', titleId: t.id });
                           }}
                         >
-                          <span style={{ fontSize: 12, fontWeight: 700, color: equipped ? '#1a1204' : t.color }}>{t.name}</span>
+                          {t.glitch ? (
+                            <GlitchTitleBadge text={t.name} compact seedKey={`opt_${self.id}`} />
+                          ) : (
+                            <span style={{ fontSize: 12, fontWeight: 700, color: equipped ? '#1a1204' : t.color }}>{t.name}</span>
+                          )}
                           <span style={{ fontSize: 10, color: equipped ? '#3a2705' : '#9aa8c7' }}>
                             {equipped ? '✓ Đang đeo' : unlocked ? 'Bấm để đeo' : t.unlockDesc}
                           </span>
@@ -819,7 +837,11 @@ export const GameModals: React.FC<Props> = ({
                           {inspectedPlayer.role === 'admin' ? '👑 ' : ''}{inspectedPlayer.name}
                         </span>
                         <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451' }}>Lv.{inspectedPlayer.level || 1}</span>
-                        <span className="px-tag" style={{ color: pTitle.color, borderColor: pTitle.color }}>{pTitle.name}</span>
+                        {pTitle.glitch ? (
+                          <GlitchTitleBadge text={pTitle.name} seedKey={inspectedPlayer.id} />
+                        ) : (
+                          <span className="px-tag" style={{ color: pTitle.color, borderColor: pTitle.color }}>{pTitle.name}</span>
+                        )}
                         <span className="px-tag" style={{ color: pRealm.badgeColor, borderColor: pRealm.badgeColor }}>{pRealm.name}</span>
                       </div>
                       <div style={{ fontSize: 12, color: '#9aa8c7', marginTop: 3 }}>
@@ -2024,6 +2046,9 @@ export const GameModals: React.FC<Props> = ({
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <span style={{ fontWeight: 700, fontSize: 14, color: '#fff' }}>{row.name}</span>
                             {row.username && <span style={{ fontSize: 10, color: '#72ffe0' }}>@{row.username}</span>}
+                            {TITLE_MAP[row.titleId]?.glitch && (
+                              <GlitchTitleBadge text={TITLE_MAP[row.titleId].name} compact seedKey={row.id} />
+                            )}
                             <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451', fontSize: 10 }}>Lv.{row.level || 1}</span>
                             <span className="px-tag" style={{ color: rDef.badgeColor, borderColor: rDef.badgeColor }}>
                               {rDef.name}

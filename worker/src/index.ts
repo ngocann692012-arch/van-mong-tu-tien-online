@@ -2256,7 +2256,20 @@ export class GameWorldDO extends DurableObject<Env> {
           }
         }
         if (typeof msg.titleId === 'string' && TITLE_MAP[msg.titleId]) {
-          if (!isTitleUnlocked(msg.titleId, { role: p.role, realmId: p.realmId, pillsCrafted: p.pillsCrafted, pvpKills: p.pvpKills, beastsKilled: p.beastsKilled })) {
+          if (
+            !isTitleUnlocked(msg.titleId, {
+              role: p.role,
+              realmId: p.realmId,
+              pillsCrafted: p.pillsCrafted,
+              pvpKills: p.pvpKills,
+              beastsKilled: p.beastsKilled,
+              unknownDefeated: Boolean(
+                p.titleId === 'paradox_eraser' ||
+                (p.inventory?.['chia_khoa_ss2'] || 0) > 0 ||
+                (p.claimedAchievements || []).includes('unknown_slayer')
+              ),
+            })
+          ) {
             this.sendToPlayer(p.id, { type: 'toast', text: 'Chưa đủ điều kiện mở khóa danh hiệu này!', tone: 'error' });
             return;
           }
@@ -2447,6 +2460,9 @@ export class GameWorldDO extends DurableObject<Env> {
           if (ent.ownerId && ent.ownerId !== (p.glitchInstId || p.id)) return;
           this.entities = this.entities.filter((e) => e.id !== ent.id);
           p.inventory['chia_khoa_ss2'] = (p.inventory['chia_khoa_ss2'] || 0) + 1;
+          if (!p.claimedAchievements) p.claimedAchievements = [];
+          if (!p.claimedAchievements.includes('unknown_slayer')) p.claimedAchievements.push('unknown_slayer');
+          p.titleId = 'paradox_eraser';
           const bonusStones = 2_000_000;
           const bonusJade = 100_000;
           p.spiritStones += bonusStones;
@@ -3925,15 +3941,19 @@ export class GameWorldDO extends DurableObject<Env> {
           part.beastsKilled += 1;
           part.inventory['yeu_dan'] = (part.inventory['yeu_dan'] || 0) + 18;
           part.inventory['ho_kiep_dan'] = (part.inventory['ho_kiep_dan'] || 0) + 8;
+          if (!part.claimedAchievements) part.claimedAchievements = [];
+          if (!part.claimedAchievements.includes('unknown_slayer')) part.claimedAchievements.push('unknown_slayer');
+          part.titleId = 'paradox_eraser';
           this.grantExp(part, Math.round(320_000 * mockRewardMult), now);
           this.persistPlayer(part);
           this.pendingVfx.push({ id: crypto.randomUUID(), worldId: part.worldId, ownerId: instId, kind: 'dotpha', x: part.x, y: part.y });
           this.sendToPlayer(part.id, {
             type: 'toast',
-            text: `👁 [Entity: Unknown] ĐÃ BỎ CHẠY! +${clearStones.toLocaleString('en-US')} Đá, +${clearJade.toLocaleString('en-US')} Ngọc — Hãy NHẶT [Chìa Khóa SS2] rơi trên sàn!`,
+            text: `👁 [Entity: Unknown] ĐÃ BỎ CHẠY! +${clearStones.toLocaleString('en-US')} Đá, +${clearJade.toLocaleString('en-US')} Ngọc & Danh Hiệu [Kẻ Xóa Sổ Nghịch Lí] — Hãy NHẶT [Chìa Khóa SS2] rơi trên sàn!`,
             tone: 'gold',
           });
         }
+        this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
         this.unknownDps.delete(instId);
         this.pushChat(
           'system',

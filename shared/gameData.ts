@@ -1808,6 +1808,7 @@ export interface TitleDef {
   color: string;
   unlockDesc: string;
   adminOnly?: boolean;
+  glitch?: boolean;
 }
 
 export const TITLES: TitleDef[] = [
@@ -1822,6 +1823,7 @@ export const TITLES: TitleDef[] = [
   { id: 'duoc_su', name: 'Luyện Đan Đại Sư', color: '#58e396', unlockDesc: 'Luyện thành công >= 3 lò đan' },
   { id: 'chien_than', name: 'Huyết Chiến Thiên Kiêu', color: '#ff5268', unlockDesc: 'Hạ gục >= 2 đối thủ tại PvP' },
   { id: 'san_yeu', name: 'Trừ Yêu Hộ Đạo', color: '#ff9640', unlockDesc: 'Tiêu diệt >= 3 Yêu Thú' },
+  { id: 'paradox_eraser', name: 'Kẻ Xóa Sổ Nghịch Lí', color: '#ff3ea5', unlockDesc: 'Đánh bại [Entity: Unknown] tại Vùng Lỗi', glitch: true },
   { id: 'thien_dao', name: 'Thiên Đạo Chí Tôn', color: '#ffd56b', unlockDesc: 'Đặc quyền Đạo Tổ Admin', adminOnly: true },
 ];
 
@@ -1829,7 +1831,7 @@ export const TITLE_MAP: Record<string, TitleDef> = Object.fromEntries(TITLES.map
 
 export function isTitleUnlocked(
   titleId: string,
-  stats: { role: string; realmId: number; pillsCrafted: number; pvpKills: number; beastsKilled: number }
+  stats: { role: string; realmId: number; pillsCrafted: number; pvpKills: number; beastsKilled: number; unknownDefeated?: boolean }
 ): boolean {
   if (stats.role === 'admin') return true;
   switch (titleId) {
@@ -1855,6 +1857,8 @@ export function isTitleUnlocked(
       return stats.pvpKills >= 2;
     case 'san_yeu':
       return stats.beastsKilled >= 3;
+    case 'paradox_eraser':
+      return Boolean(stats.unknownDefeated);
     case 'thien_dao':
       return false;
     default:
