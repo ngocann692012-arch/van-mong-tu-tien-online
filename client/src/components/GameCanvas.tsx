@@ -796,9 +796,9 @@ export const GameCanvas: React.FC<Props> = ({
           ...(mGlitch ? [mGlitch.skyBackdrop, ...mGlitch.islands.map((i: { file: string }) => i.file)] : []),
           '/assets/sprites/cultivator_sheet.png?v=4',
           '/assets/sprites/entities_sheet.png',
-          '/assets/sprites/npc_remake_sheet.png?v=2',
+          '/assets/sprites/npc_remake_sheet.png?v=3',
           '/assets/sprites/boss_sheet.png?v=4',
-          '/assets/sprites/unknown_boss_sheet.png?v=2',
+          '/assets/sprites/unknown_boss_sheet.png?v=3',
           '/assets/sprites/unknown_vfx_sheet.png?v=2',
           '/assets/sprites/vfx_sheet.png',
           '/assets/sprites/yui_vfx_sheet.png?v=4',
@@ -1453,9 +1453,9 @@ export const GameCanvas: React.FC<Props> = ({
 
       const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=4');
       const entImg = imgCache.get('/assets/sprites/entities_sheet.png');
-      const npcRemakeImg = imgCache.get('/assets/sprites/npc_remake_sheet.png?v=2');
+      const npcRemakeImg = imgCache.get('/assets/sprites/npc_remake_sheet.png?v=3');
       const bossImg = imgCache.get('/assets/sprites/boss_sheet.png?v=4');
-      const unknownBossImg = imgCache.get('/assets/sprites/unknown_boss_sheet.png?v=2');
+      const unknownBossImg = imgCache.get('/assets/sprites/unknown_boss_sheet.png?v=3');
       const unknownVfxImg = imgCache.get('/assets/sprites/unknown_vfx_sheet.png?v=2');
       const vfxImg = imgCache.get('/assets/sprites/vfx_sheet.png');
       const yuiVfxImg = imgCache.get('/assets/sprites/yui_vfx_sheet.png?v=4');

@@ -233,9 +233,12 @@ def build_unknown_assets():
     move_frames = extract_unknown_strip(im, (548, 388, 1020, 480), expected_count=5, min_area=120, target_h=54)
     move_4 = [move_frames[0], move_frames[1], move_frames[2], move_frames[4]] if len(move_frames) >= 5 else move_frames[:4]
 
-    # Tấn công thường (Attack): 5 frames strictly inside y=528..612
-    atk_frames = extract_unknown_strip(im, (455, 528, 1485, 612), expected_count=5, min_area=120, target_h=54)
-    atk_4 = [atk_frames[0], atk_frames[1], atk_frames[2], atk_frames[4]] if len(atk_frames) >= 5 else atk_frames[:4]
+    # Tấn công thường (Attack): erase ONLY the Vietnamese label text to the far left (x<=555) so frame 0's head is 100% intact!
+    atk_im = im.copy()
+    ad = ImageDraw.Draw(atk_im)
+    ad.rectangle([420, 505, 555, 534], fill=(22, 14, 38))
+    atk_frames = extract_unknown_strip(atk_im, (455, 520, 1485, 614), expected_count=5, min_area=120, target_h=54)
+    atk_4 = [atk_frames[0], atk_frames[1], atk_frames[2], atk_frames[3]] if len(atk_frames) >= 4 else atk_frames[:4]
 
     # Kỹ năng Unstable Form: 6 frames strictly inside y=672..774
     unst_frames = extract_unknown_strip(im, (435, 672, 1495, 774), expected_count=6, min_area=120, target_h=54)
@@ -774,24 +777,33 @@ def build_npc_remakes():
             if 0 <= nx < gwa and 0 <= ny < gha and not bga[ny][nx] and is_alch_bg_pixel(nx, ny):
                 bga[ny][nx] = True
                 qa.append((nx, ny))
-    # Clear top-left pillar shadow corner behind Alchemist's left ear + bottom oval shadow
-    for y in range(int(gha * 0.30)):
-        for x in range(int(gwa * 0.31)):
+    # Surgically erase ALL background stone/shadow wisps around Alchemist's ears, left side & feet!
+    # Unconditionally clear the upper-left corner outside her left bear ear & hairpin (x < 30%, y < 38%)
+    for y in range(int(gha * 0.38)):
+        for x in range(int(gwa * 0.30)):
+            bga[y][x] = True
+    # Also clear thin gray-brown pillar outline between her two bear ears (top 16%)
+    for y in range(int(gha * 0.16)):
+        for x in range(int(gwa * 0.35), int(gwa * 0.65)):
             r, g, b = pxa[x, y]
             lum = 0.299 * r + 0.587 * g + 0.114 * b
-            if lum < 165 and b <= r + 10:
+            if lum < 195:
                 bga[y][x] = True
-    for y in range(int(gha * 0.91), gha):
+    # Completely remove oval ground shadow underneath Alchemist's shoes
+    for y in range(int(gha * 0.84), gha):
         for x in range(gwa):
             r, g, b = pxa[x, y]
             lum = 0.299 * r + 0.587 * g + 0.114 * b
-            if lum < 125 and abs(r - g) < 18 and abs(g - b) < 18:
+            # Shoes sit tightly centered (x in 42%..58%, y <= 92%); ground shadow is flat neutral gray/dark-olive
+            in_shoe_box = int(gwa * 0.42) <= x <= int(gwa * 0.58) and y <= int(gha * 0.91)
+            if not in_shoe_box and lum < 155 and max(r, g, b) - min(r, g, b) < 32:
+                bga[y][x] = True
+            if y > int(gha * 0.915):
                 bga[y][x] = True
 
     alch_frames, alch_port = finalize_from_bg(sa, bga, target_h=54, shadow_cut=0.92)
 
     # 3) Chưởng Quỹ Chợ Đen (merchant - Image 3: 1254x1254)
-    # Character occupies roughly x=420..820, y=425..1070
     merch_frames, merch_port = extract_clean_npc_sprite(
         REF_MERCHANT,
         crop_box=(395, 420, 845, 1075),
@@ -799,6 +811,8 @@ def build_npc_remakes():
             (0.50, 0.11),  # straw hat top
             (0.28, 0.20),  # hat brim left
             (0.72, 0.20),  # hat brim right
+            (0.44, 0.30),  # left hair
+            (0.56, 0.30),  # right hair
             (0.50, 0.36),  # face
             (0.50, 0.55),  # blue robe chest
             (0.34, 0.66),  # left blue sleeve
@@ -807,7 +821,7 @@ def build_npc_remakes():
             (0.43, 0.93),  # left boot
             (0.57, 0.93),  # right boot
         ],
-        outline_lum_max=66,
+        outline_lum_max=58,
         target_h=54,
     )
 
