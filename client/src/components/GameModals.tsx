@@ -2100,15 +2100,6 @@ export const GameModals: React.FC<Props> = ({
                       👹 Triệu Hồi Yêu Vương
                     </button>
                     <button
-                      className="px-btn px-btn-gold"
-                      onClick={() => {
-                        sfx.thienKiep(true);
-                        onSend({ type: 'admin_spawn_world_boss' });
-                      }}
-                    >
-                      🐉 Triệu Hồi Boss Thế Giới (Co-op)
-                    </button>
-                    <button
                       className="px-btn"
                       onClick={() => {
                         sfx.click();

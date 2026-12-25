@@ -691,47 +691,6 @@ export const HudOverlay: React.FC<Props> = ({
         </div>
       )}
 
-      {/* LIVE CO-OP WORLD BOSS BANNER (When World Boss is active in Sect) */}
-      {self.worldId === 'sect' && self.worldBoss && (
-        <div
-          className="px-box"
-          onClick={() => {
-            sfx.click();
-            onNavigateToZone('dien-vo-truong');
-          }}
-          title="Bấm để chạy ngay tới Diễn Võ Trường đánh Boss Thế Giới!"
-          style={{
-            position: 'absolute',
-            top: isMobile ? 116 : 74,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: isMobile ? 'min(265px, 68vw)' : 390,
-            padding: isMobile ? '4px 8px' : '6px 10px',
-            borderColor: '#ff9640',
-            background: 'rgba(34, 14, 16, 0.92)',
-            pointerEvents: 'auto',
-            cursor: 'pointer',
-            zIndex: 23,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: isMobile ? 10 : 12, fontWeight: 700, color: '#ffe27a' }}>
-            <span>🐉 BOSS THẾ GIỚI: {self.worldBoss.name}</span>
-            <span style={{ color: '#ff9640' }}>Đi Tới ➔</span>
-          </div>
-          <div className="px-bar-track" style={{ height: isMobile ? 8 : 10, marginTop: 3, borderColor: '#ff9640' }}>
-            <div
-              className="px-bar-fill px-bar-hp"
-              style={{ width: `${Math.max(0, Math.min(100, (self.worldBoss.hp / Math.max(1, self.worldBoss.maxHp)) * 100))}%` }}
-            />
-          </div>
-          {self.worldBoss.topDps.length > 0 && (
-            <div style={{ fontSize: 10, color: '#ffd9b0', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Top DPS: {self.worldBoss.topDps.slice(0, 3).map((d, idx) => `#${idx + 1} ${d.name} (${formatCompact(d.damage)})`).join(' · ')}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* TOP-RIGHT CURRENCIES, QUICK BUTTONS & PIXEL MINIMAP */}
       <div
         style={{

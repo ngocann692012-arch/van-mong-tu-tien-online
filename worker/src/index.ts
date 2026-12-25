@@ -1056,65 +1056,11 @@ export class GameWorldDO extends DurableObject<Env> {
   }
 
   private getWorldBossBanner(): WorldBossBannerState | null {
-    const wb = this.entities.find((e) => e.kind === 'world_boss' && e.hp > 0);
-    if (!wb) return null;
-    const topDps = Array.from(this.worldBossDps.values())
-      .sort((a, b) => b.damage - a.damage)
-      .slice(0, 5);
-    return {
-      id: wb.id,
-      name: wb.name,
-      hp: wb.hp,
-      maxHp: wb.maxHp,
-      x: wb.x,
-      y: wb.y,
-      topDps,
-    };
+    return null;
   }
 
-  private spawnWorldBoss(now: number, triggeredByAdmin = false) {
-    if (this.entities.some((e) => e.kind === 'world_boss' && e.hp > 0)) return false;
-    const def = WORLD_BOSS_ROSTER[this.worldBossRotation % WORLD_BOSS_ROSTER.length];
-    this.worldBossRotation += 1;
-    this.lastWorldBossSpawnAt = now;
-    this.worldBossDps.clear();
-    let maxLv = 20;
-    for (const op of this.players.values()) maxLv = Math.max(maxLv, op.level || 1);
-    const scale = 1 + Math.min(25, maxLv / 45);
-    const totalHp = Math.round(def.baseHp * scale);
-    this.entities.push({
-      id: `wb_${now}`,
-      worldId: 'sect',
-      kind: 'world_boss',
-      name: def.name,
-      zoneId: 'dien-vo-truong',
-      x: def.x,
-      y: def.y,
-      hp: totalHp,
-      maxHp: totalHp,
-      respawnAt: 0,
-      hitFlashUntil: 0,
-      bossRealmId: def.spriteRow,
-    });
-    this.pendingVfx.push({
-      id: crypto.randomUUID(),
-      worldId: 'sect',
-      kind: 'thien_kiep',
-      x: def.x,
-      y: def.y,
-      color: def.color,
-      radius: 280,
-    });
-    this.pushChat(
-      'system',
-      'sys',
-      'Cổ Thần Giáng Lâm',
-      'WORLD BOSS',
-      '#ff9640',
-      `🐉 ${triggeredByAdmin ? '[Admin Triệu Hồi] ' : ''}Boss Thế Giới [${def.name}] (HP: ${totalHp.toLocaleString('en-US')}) vừa giáng lâm tại Diễn Võ Trường! Toàn server hợp lực đánh nhận Tiên Ngọc & EXP khủng!`
-    );
-    this.broadcast({ type: 'toast', text: `🐉 BOSS THẾ GIỚI [${def.name}] đã xuất hiện tại Diễn Võ Trường!`, tone: 'gold' });
-    return true;
+  private spawnWorldBoss(_now: number, _triggeredByAdmin = false) {
+    return false;
   }
 
   private computeStats(p: OnlinePlayer, now: number) {
@@ -4115,9 +4061,10 @@ export class GameWorldDO extends DurableObject<Env> {
       }
     }
 
-    // Auto-spawn Co-op World Boss every 15 minutes when players are online
-    if (this.players.size > 0 && now - this.lastWorldBossSpawnAt >= 900_000) {
-      this.spawnWorldBoss(now, false);
+    // Co-op World Boss removed: purge any lingering world_boss entity immediately
+    if (this.entities.some((e) => e.kind === 'world_boss')) {
+      this.entities = this.entities.filter((e) => e.kind !== 'world_boss');
+      this.worldBossDps.clear();
     }
 
     // Active Monster & Boss AI: aggro, chase, telegraphed AoE slams, dodge-counter rewards, and balanced counter-attacks
