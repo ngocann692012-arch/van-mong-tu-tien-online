@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, TRIAL_ZONES, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
+import { GLITCH_ZONES, MARKET_POTION_IDS, PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, TRIAL_ZONES, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
+import { zalgoify } from '../../../shared/unknownEngine';
 import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState, WorldEntityState } from '../../../shared/protocol';
 import { PixelIcon } from './PixelIcons';
 import { VirtualJoystick } from './VirtualJoystick';
@@ -52,6 +53,9 @@ interface Props {
   onAdminQuickHealAll?: () => void;
   trialBoss?: WorldEntityState | null;
   onLeaveTrial?: () => void;
+  unknownBoss?: WorldEntityState | null;
+  onLeaveGlitch?: () => void;
+  onQuickHeal?: () => void;
   onOpenGuide?: () => void;
 }
 
@@ -83,6 +87,9 @@ export const HudOverlay: React.FC<Props> = ({
   onAdminQuickHealAll,
   trialBoss,
   onLeaveTrial,
+  unknownBoss,
+  onLeaveGlitch,
+  onQuickHeal,
   onOpenGuide,
 }) => {
   const [chatExpanded, setChatExpanded] = useState(false);
@@ -135,7 +142,16 @@ export const HudOverlay: React.FC<Props> = ({
   const realm = REALMS[Math.min(REALMS.length - 1, self.realmId)];
   const weaponDef = WEAPON_MAP[self.weaponId || 'kiem'] || WEAPON_MAP.kiem;
   const currentZone = getZoneAtPoint(self.x, self.y, self.worldId);
-  const minimapZones = self.worldId === 'pvp' ? PVP_ZONES : self.worldId === 'trial' ? TRIAL_ZONES : ZONES;
+  const minimapZones =
+    self.worldId === 'pvp'
+      ? PVP_ZONES
+      : self.worldId === 'trial'
+        ? TRIAL_ZONES
+        : self.worldId === 'glitch'
+          ? GLITCH_ZONES
+          : ZONES.filter((z) => !z.hidden);
+  const totalHealPotions = MARKET_POTION_IDS.reduce((sum, id) => sum + (self.inventory[id] || 0), 0);
+  const healCdLeftMs = Math.max(0, (self.cooldowns?.['quick_heal'] || 0) - nowTick);
   const activeQuest = QUESTS.find((q) => q.id === self.activeQuestId) || QUESTS[0];
   const questDone = self.questProgress >= activeQuest.targetCount;
 
@@ -483,7 +499,9 @@ export const HudOverlay: React.FC<Props> = ({
           {currentZone.name} · {currentZone.subtitle.split('·')[0].trim()}
         </div>
         <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {self.worldId === 'trial'
+          {self.worldId === 'glitch'
+            ? '⚠ VÙNG LỖI · Dùng nút Hồi Máu & né kỹ năng để hạ [Unknown]!'
+            : self.worldId === 'trial'
             ? (self.activeTowerFloor || 0) > 0
               ? `🗼 Tháp Trấn Ma · Tầng ${self.activeTowerFloor}! Hạ Boss để leo tầng kế!`
               : `⚔ Hạ Boss Độ Kiếp để đột phá lên ${REALMS[Math.min(REALMS.length - 1, self.realmId + 1)]?.name}!`
@@ -538,6 +556,93 @@ export const HudOverlay: React.FC<Props> = ({
                 HP: {trialBoss.hp.toLocaleString('en-US')} / {trialBoss.maxHp.toLocaleString('en-US')}
               </div>
             </>
+          )}
+        </div>
+      )}
+
+      {/* EASTER EGG UNKNOWN GLITCH BOSS BAR (HP: NaN / NaN) */}
+      {self.worldId === 'glitch' && (
+        <div
+          className="px-box"
+          style={{
+            position: 'absolute',
+            top: isMobile ? 48 : 66,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: isMobile ? 'min(285px, 68vw)' : 440,
+            padding: isMobile ? '5px 8px' : '8px 12px',
+            borderColor: '#e85cff',
+            background: 'rgba(12, 4, 24, 0.94)',
+            pointerEvents: 'auto',
+            zIndex: 24,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+            boxShadow: '0 0 22px rgba(200, 92, 255, 0.45)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#f5d0fe', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              👁️ {zalgoify(Math.floor(nowTick / 250) % 5 === 0 ? 'ERR_0x404' : 'Entity: Unknown', 1)}
+            </span>
+            <button
+              className="px-btn px-btn-crimson"
+              style={{ padding: '2px 7px', fontSize: isMobile ? 9 : 11, flexShrink: 0 }}
+              onClick={() => {
+                sfx.click();
+                onLeaveGlitch?.();
+              }}
+            >
+              ↩ Thoát
+            </button>
+          </div>
+          <div
+            className="px-bar-track"
+            style={{
+              height: isMobile ? 12 : 14,
+              borderColor: '#c084fc',
+              position: 'relative',
+              background: '#080312',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                width: `${40 + ((Math.floor(nowTick / 160) * 19) % 58)}%`,
+                height: '100%',
+                background: 'repeating-linear-gradient(90deg, #b876ff 0px, #b876ff 8px, #ff2e88 8px, #ff2e88 14px, #38e8ff 14px, #38e8ff 18px)',
+              }}
+            />
+            <span
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: isMobile ? 9 : 10,
+                fontWeight: 700,
+                color: '#fff',
+                textShadow: '0 1px 2px #000',
+              }}
+            >
+              HP: NaN / NaN {unknownBoss?.unknownPhase ? `· PHASE ${unknownBoss.unknownPhase}` : ''}
+            </span>
+          </div>
+          {unknownBoss?.kickCast && (
+            <div
+              style={{
+                fontSize: isMobile ? 9 : 11,
+                fontWeight: 700,
+                color: '#67ffcb',
+                background: '#05060b',
+                border: '1px solid #ff2e88',
+                padding: '2px 6px',
+                fontFamily: 'monospace',
+              }}
+            >
+              ⚠ TERMINAL: {unknownBoss.kickCast.commandText} — Dồn sát thương để ngắt!
+            </div>
           )}
         </div>
       )}
@@ -1461,6 +1566,49 @@ export const HudOverlay: React.FC<Props> = ({
                 </button>
               );
             })}
+
+            {/* Mobile-Friendly Quick-Heal Potion Button (Right next to Primary Attack!) */}
+            <button
+              className={`px-btn skill-arc-btn ${totalHealPotions > 0 ? 'px-btn-jade' : ''}`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onQuickHeal?.();
+              }}
+              title="Uống Thuốc Hồi Máu nhanh (Phím Q) — Mua thêm tại Chợ Đen!"
+              style={{
+                position: 'absolute',
+                right: atkSize + (isShortLandscape ? 8 : 12),
+                bottom: 2,
+                width: isShortLandscape ? 46 : isMobile ? 54 : 62,
+                height: isShortLandscape ? 46 : isMobile ? 54 : 62,
+                flexDirection: 'column',
+                padding: 3,
+                gap: 1,
+                borderColor:
+                  totalHealPotions <= 0
+                    ? '#475569'
+                    : hpPct <= 45
+                      ? '#ff4260'
+                      : '#52e8b8',
+                borderWidth: hpPct <= 45 && totalHealPotions > 0 ? 3 : 2,
+                boxShadow:
+                  hpPct <= 45 && totalHealPotions > 0 && healCdLeftMs === 0
+                    ? '0 0 14px rgba(255, 66, 96, 0.85)'
+                    : undefined,
+                pointerEvents: 'auto',
+              }}
+            >
+              <span style={{ fontSize: isShortLandscape ? 16 : isMobile ? 18 : 20, lineHeight: 1 }}>🧪</span>
+              <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 9 : 10, fontWeight: 700 }}>
+                {totalHealPotions > 0 ? `Hồi x${totalHealPotions}` : 'Hết Thuốc'}
+              </span>
+              {!isMobile && (
+                <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#d1fae5' }}>Q</span>
+              )}
+              {healCdLeftMs > 0 && (
+                <div className="skill-cd-overlay">{Math.ceil(healCdLeftMs / 1000)}s</div>
+              )}
+            </button>
 
             {/* Big Primary Spam Attack Button (Unique Weapon Basic Attack!) */}
             <button

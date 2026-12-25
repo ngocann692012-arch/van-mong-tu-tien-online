@@ -187,7 +187,7 @@ export interface PlayerPrivateState extends PlayerPublicState {
 export interface WorldEntityState {
   id: string;
   worldId: WorldId;
-  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure' | 'trial_boss' | 'tower_boss' | 'world_boss';
+  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure' | 'trial_boss' | 'tower_boss' | 'world_boss' | 'unknown_boss';
   name: string;
   zoneId: string;
   x: number;
@@ -201,6 +201,16 @@ export interface WorldEntityState {
   ownerId?: string;
   aggro?: boolean;
   enraged?: boolean;
+  unknownAnim?: 'idle' | 'move' | 'attack' | 'unstable';
+  unknownFacing?: 'left' | 'right';
+  unknownPhase?: 1 | 2 | 3;
+  kickCast?: {
+    targetId: string;
+    targetName: string;
+    commandText: string;
+    startedAt: number;
+    executeAt: number;
+  } | null;
 }
 
 export interface ChatMessage {
@@ -376,6 +386,11 @@ export type ClientMessage =
   | { type: 'partner_respond'; accept: boolean }
   | { type: 'partner_teleport' }
   | { type: 'partner_break' }
+  | { type: 'enter_glitch_world' }
+  | { type: 'leave_glitch_world' }
+  | { type: 'buy_shop_potion'; itemId: string; qty?: number }
+  | { type: 'quick_heal'; itemId?: string }
+  | { type: 'redeem_ss2_key' }
   | {
       type: 'admin_send_guide';
       targetAccountId: string;
@@ -431,4 +446,5 @@ export type ServerMessage =
   | { type: 'sects_update'; sects: SectInfo[] }
   | { type: 'market_update'; market: MarketListing[] }
   | { type: 'guide_push'; guide: GuidePayload }
+  | { type: 'glitch_kicked'; commandText: string; reason: string }
   | { type: 'toast'; text: string; tone?: 'info' | 'gold' | 'error' };

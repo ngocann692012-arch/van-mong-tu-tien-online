@@ -23,6 +23,10 @@ import {
   MAX_INK_TOTAL_LEN_PX,
 } from '../../../shared/combatLogic';
 import {
+  GLITCH_EXIT_PORTAL,
+  zalgoify,
+} from '../../../shared/unknownEngine';
+import {
   type ActiveVfx,
   type BurstParticle,
   type ShockRing,
@@ -395,6 +399,7 @@ interface Props {
   onInteractEntity: (entity: WorldEntityState) => void;
   onSelectPlayer: (player: PlayerPublicState) => void;
   onCommitInkStroke: (points: { x: number; y: number }[], color: string) => void;
+  onCorridorGlitchTrigger?: () => void;
 }
 
 interface Motes {
@@ -428,6 +433,7 @@ export const GameCanvas: React.FC<Props> = ({
   onInteractEntity,
   onSelectPlayer,
   onCommitInkStroke,
+  onCorridorGlitchTrigger,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -456,8 +462,9 @@ export const GameCanvas: React.FC<Props> = ({
     inkColor,
   };
 
-  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke });
-  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke };
+  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger });
+  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger };
+  const corridorRef = useRef({ loops: 0, wallHit: false, wallHitX: 0, triggered: false, darkness: 0 });
   const activeStrokeRef = useRef<{ x: number; y: number }[] | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const activeStrokeLenRef = useRef<number>(0);
@@ -759,10 +766,11 @@ export const GameCanvas: React.FC<Props> = ({
 
     (async () => {
       try {
-        const [mSect, mPvp, mTrial, cRes, eRes, vRes] = await Promise.all([
+        const [mSect, mPvp, mTrial, mGlitch, cRes, eRes, vRes] = await Promise.all([
           fetch('/assets/map/manifest.json').then((r) => r.json()),
           fetch('/assets/pvp/manifest.json').then((r) => r.json()),
           fetch('/assets/trial/manifest.json?v=2').then((r) => r.json()).catch(() => null),
+          fetch('/assets/glitch/manifest.json?v=2').then((r) => r.json()).catch(() => null),
           fetch('/assets/sprites/cultivator_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/entities_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/vfx_sheet.json').then((r) => r.json()),
@@ -771,6 +779,7 @@ export const GameCanvas: React.FC<Props> = ({
         manifests.set('sect', mSect);
         manifests.set('pvp', mPvp);
         if (mTrial) manifests.set('trial', mTrial);
+        if (mGlitch) manifests.set('glitch', mGlitch);
         cultMeta = cRes;
         entMeta = eRes;
         vfxMeta = vRes;
@@ -784,9 +793,13 @@ export const GameCanvas: React.FC<Props> = ({
           ...mPvp.islands.map((i: { file: string }) => i.file),
           ...(mPvp.occluders || []).map((o: { file: string }) => o.file),
           ...(mTrial ? [mTrial.skyBackdrop, ...mTrial.islands.map((i: { file: string }) => i.file)] : []),
+          ...(mGlitch ? [mGlitch.skyBackdrop, ...mGlitch.islands.map((i: { file: string }) => i.file)] : []),
           '/assets/sprites/cultivator_sheet.png?v=4',
           '/assets/sprites/entities_sheet.png',
+          '/assets/sprites/npc_remake_sheet.png?v=2',
           '/assets/sprites/boss_sheet.png?v=4',
+          '/assets/sprites/unknown_boss_sheet.png?v=2',
+          '/assets/sprites/unknown_vfx_sheet.png?v=2',
           '/assets/sprites/vfx_sheet.png',
           '/assets/sprites/yui_vfx_sheet.png?v=4',
           '/assets/sprites/thanhhuyen_vfx_sheet.png?v=4',
@@ -959,6 +972,55 @@ export const GameCanvas: React.FC<Props> = ({
         lp.y = ny;
       }
 
+      // Easter Egg Secret Top-Right Repeating Corridor State Machine (Sect map only)
+      const corr = corridorRef.current;
+      if (curSelf.worldId === 'sect') {
+        const inUpperRightCorridor = (lp.x >= 2935 && lp.y <= 325) || (lp.x >= 3510 && lp.y <= 440);
+        if (inUpperRightCorridor) {
+          const depthX = Math.max(0, Math.min(1, (lp.x - 2940) / 360));
+          const depthY = lp.x >= 3510 ? Math.max(0, Math.min(1, (445 - lp.y) / 145)) : 0;
+          const targetDark = Math.min(0.97, Math.max(depthX, depthY) * 0.97);
+          corr.darkness += (targetDark - corr.darkness) * Math.min(1, dt * 4.5);
+
+          // Looping corridor when walking rightward past x=3715 (3 loops -> blocking wall!)
+          if (lp.y <= 325 && lp.x >= 3715) {
+            if (corr.loops < 3) {
+              corr.loops += 1;
+              lp.x -= 240;
+              cameraRef.current.x -= 240;
+              shakeRef.current.amp = Math.max(shakeRef.current.amp, 5);
+            } else {
+              // Blocked by the glitch obsidian wall!
+              lp.x = Math.min(lp.x, 3726);
+              if (!corr.wallHit) {
+                corr.wallHit = true;
+                corr.wallHitX = lp.x;
+                shakeRef.current.amp = Math.max(shakeRef.current.amp, 9);
+              }
+            }
+          }
+          // After hitting the blocking wall, turning back and walking ~85px backward triggers FULL GLITCH!
+          if (corr.wallHit && !corr.triggered && lp.x <= corr.wallHitX - 85) {
+            corr.triggered = true;
+            clickTargetRef.current = null;
+            callbacksRef.current.onCorridorGlitchTrigger?.();
+          }
+        } else {
+          corr.darkness = Math.max(0, corr.darkness - dt * 2.5);
+          if (lp.y > 530 || lp.x < 2820) {
+            corr.loops = 0;
+            corr.wallHit = false;
+            corr.wallHitX = 0;
+            corr.triggered = false;
+          }
+        }
+      } else {
+        corr.darkness = 0;
+        corr.loops = 0;
+        corr.wallHit = false;
+        corr.triggered = false;
+      }
+
       const hiddenNow = typeof document !== 'undefined' && document.hidden;
       const isMovingNow = !hiddenNow && Math.hypot(vx, vy) > 2;
       const dirChanged =
@@ -1102,10 +1164,19 @@ export const GameCanvas: React.FC<Props> = ({
         const portal =
           curSelf.worldId === 'trial'
             ? TRIAL_EXIT_PORTAL
+            : curSelf.worldId === 'glitch'
+            ? GLITCH_EXIT_PORTAL
             : curSelf.worldId === 'pvp'
             ? PVP_TO_SECT_PORTAL
             : SECT_TO_PVP_PORTAL;
-        const pCol = curSelf.worldId === 'trial' ? '#c48bff' : curSelf.worldId === 'pvp' ? '#52e8b8' : '#ff5c7a';
+        const pCol =
+          curSelf.worldId === 'glitch'
+            ? '#e85cff'
+            : curSelf.worldId === 'trial'
+            ? '#c48bff'
+            : curSelf.worldId === 'pvp'
+            ? '#52e8b8'
+            : '#ff5c7a';
         ctx.save();
         ctx.translate(portal.x, portal.y);
         ctx.rotate(tSec * 1.4);
@@ -1126,7 +1197,9 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.font = 'bold 13px "Pixelify Sans", monospace';
         ctx.textAlign = 'center';
         const pLabel =
-          curSelf.worldId === 'trial'
+          curSelf.worldId === 'glitch'
+            ? '↩ THOÁT VÙNG LỖI'
+            : curSelf.worldId === 'trial'
             ? '↩ RÚT LUI VỀ ĐẠI ĐIỆN'
             : curSelf.worldId === 'pvp'
             ? '⛩ VỀ CỔNG SƠN MÔN'
@@ -1140,6 +1213,92 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.fillStyle = '#ffe896';
         ctx.fillText(pLabel, Math.round(portal.x), Math.round(portal.y - 32));
         ctx.restore();
+      }
+
+      if (curSelf.worldId === 'sect') {
+        // Hidden Secret Top-Right Path: invisible until player walks near (2885,255) or (3570,480)!
+        const dNearVong = Math.hypot(lp.x - 2895, lp.y - 258);
+        const dNearLinh = Math.hypot(lp.x - 3570, lp.y - 475);
+        const inCorrNow = (lp.x >= 2925 && lp.y <= 335) || (lp.x >= 3505 && lp.y <= 455);
+        const pathReveal = inCorrNow
+          ? 1
+          : Math.max(0, 1 - Math.min(dNearVong, dNearLinh) / 235);
+        if (pathReveal > 0.02) {
+          ctx.save();
+          // Fade surrounding sect map to pitch black as player goes deeper into the corridor!
+          if (corridorRef.current.darkness > 0.02) {
+            ctx.fillStyle = `rgba(3, 1, 8, ${corridorRef.current.darkness.toFixed(3)})`;
+            ctx.fillRect(viewX - halfViewW - 80, viewY - halfViewH - 80, halfViewW * 2 + 160, halfViewH * 2 + 160);
+          }
+          ctx.globalAlpha = Math.min(1, pathReveal);
+          // Vertical hidden steps up from Linh Thú Viên top-right edge (3525..3615, y=295..495)
+          for (let sy = 480; sy >= 295; sy -= 28) {
+            const flick = Math.sin(tSec * 5 + sy * 0.1) > 0.7 ? '#a855f7' : '#2d2346';
+            ctx.fillStyle = '#151026';
+            ctx.fillRect(3532, sy, 80, 22);
+            ctx.strokeStyle = flick;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(3532, sy, 80, 22);
+          }
+          // Main Repeating Eerie Stone Corridor (x=2875..3760, y=212..302)
+          ctx.fillStyle = '#110c20';
+          ctx.fillRect(2875, 212, 885, 92);
+          ctx.strokeStyle = 'rgba(184, 118, 255, 0.55)';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(2875, 212, 885, 92);
+          // Repeating corridor tiles & eerie wall pillars (identical pattern every 80px for seamless looping!)
+          for (let tx = 2880; tx < 3750; tx += 80) {
+            ctx.fillStyle = '#1b1332';
+            ctx.fillRect(tx + 6, 220, 68, 76);
+            ctx.strokeStyle = 'rgba(148, 86, 218, 0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(tx + 6, 220, 68, 76);
+            // Pillar caps along north edge
+            ctx.fillStyle = '#281a4a';
+            ctx.fillRect(tx + 28, 188, 24, 26);
+            ctx.fillStyle = corridorRef.current.loops >= 2 ? '#ff3d9a' : '#8b5cf6';
+            ctx.fillRect(tx + 36, 196, 8, 6);
+            // Glitch cracks intensifying per loop
+            if (corridorRef.current.loops >= 1 && (tx / 80) % 2 === 0) {
+              ctx.fillStyle = 'rgba(236, 72, 153, 0.35)';
+              ctx.fillRect(tx + 16, 246, 28, 3);
+            }
+          }
+          // Watching eerie eyes in the darkness once inside!
+          if (corridorRef.current.darkness > 0.35) {
+            for (let ei = 0; ei < 4; ei++) {
+              const ex = 3040 + ei * 180;
+              const ey = ei % 2 === 0 ? 148 : 348;
+              const blink = Math.sin(tSec * 2.2 + ei * 1.9) > -0.82;
+              if (blink) {
+                ctx.fillStyle = 'rgba(240, 224, 255, 0.78)';
+                ctx.fillRect(ex - 10, ey, 6, 4);
+                ctx.fillRect(ex + 4, ey, 6, 4);
+                ctx.fillStyle = '#ff2e88';
+                ctx.fillRect(ex - 8, ey + 1, 2, 2);
+                ctx.fillRect(ex + 6, ey + 1, 2, 2);
+              }
+            }
+          }
+          // Blocking Glitched Obsidian Wall after 3 loops!
+          if (corridorRef.current.loops >= 3) {
+            const wx = 3740;
+            ctx.fillStyle = '#07040e';
+            ctx.fillRect(wx, 165, 52, 175);
+            ctx.strokeStyle = '#ff2e88';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(wx, 165, 52, 175);
+            for (let gy = 175; gy < 330; gy += 16) {
+              ctx.fillStyle = Math.sin(tSec * 14 + gy) > 0 ? '#c87cff' : '#38e8ff';
+              ctx.fillRect(wx + 6 + Math.round(Math.sin(tSec * 19 + gy) * 5), gy, 32, 4);
+            }
+            ctx.font = 'bold 13px "Pixelify Sans", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ff70c8';
+            ctx.fillText(corridorRef.current.wallHit ? '← QUAY LẠI...' : '▓ BỨC TƯỜNG LỖI ▓', wx - 16, 155);
+          }
+          ctx.restore();
+        }
       }
 
       if (curSelf.worldId === 'sect') {
@@ -1294,7 +1453,10 @@ export const GameCanvas: React.FC<Props> = ({
 
       const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=4');
       const entImg = imgCache.get('/assets/sprites/entities_sheet.png');
+      const npcRemakeImg = imgCache.get('/assets/sprites/npc_remake_sheet.png?v=2');
       const bossImg = imgCache.get('/assets/sprites/boss_sheet.png?v=4');
+      const unknownBossImg = imgCache.get('/assets/sprites/unknown_boss_sheet.png?v=2');
+      const unknownVfxImg = imgCache.get('/assets/sprites/unknown_vfx_sheet.png?v=2');
       const vfxImg = imgCache.get('/assets/sprites/vfx_sheet.png');
       const yuiVfxImg = imgCache.get('/assets/sprites/yui_vfx_sheet.png?v=4');
       const thVfxImg = imgCache.get('/assets/sprites/thanhhuyen_vfx_sheet.png?v=4');
@@ -1421,6 +1583,151 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.fillRect(Math.round(ent.x - bw / 2), Math.round(labelY + 8), bw, 9);
             ctx.fillStyle = '#ff4260';
             ctx.fillRect(Math.round(ent.x - bw / 2 + 1), Math.round(labelY + 9), Math.round((bw - 2) * (ent.hp / Math.max(1, ent.maxHp))), 7);
+            continue;
+          }
+          if (ent.kind === 'unknown_boss') {
+            const uRow =
+              ent.unknownAnim === 'unstable'
+                ? 3
+                : ent.unknownAnim === 'attack'
+                  ? 2
+                  : ent.unknownAnim === 'move'
+                    ? 1
+                    : 0;
+            const uFrame = Math.floor(tSec * (uRow === 3 ? 8 : 6)) % 4;
+            const dw = 152;
+            const dh = 152;
+            const phase = ent.unknownPhase || 1;
+            const jitX = Math.sin(tSec * 29) > 0.78 ? Math.round(Math.cos(tSec * 53) * (3 + phase * 2)) : 0;
+            const jitY = Math.sin(tSec * 23) > 0.85 ? Math.round(Math.sin(tSec * 41) * 3) : 0;
+
+            // Eerie glitch void halo beneath Unknown
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = phase === 3 ? 'rgba(255, 46, 136, 0.85)' : 'rgba(196, 124, 255, 0.72)';
+            ctx.lineWidth = phase === 3 ? 6 : 4;
+            ctx.beginPath();
+            ctx.ellipse(ent.x, ent.y + 10, 62 + Math.sin(tSec * 8) * 5, 24, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(56, 232, 255, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([10, 8]);
+            ctx.beginPath();
+            ctx.ellipse(ent.x, ent.y + 10, 76, 30, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.fillStyle = 'rgba(6, 2, 14, 0.65)';
+            ctx.beginPath();
+            ctx.ellipse(ent.x, ent.y + 12, 46, 15, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (unknownBossImg && unknownBossImg.complete) {
+              ctx.save();
+              ctx.imageSmoothingEnabled = false;
+              ctx.translate(Math.round(ent.x + jitX), Math.round(ent.y - dh / 2 + 16 + jitY));
+              if (ent.unknownFacing === 'left') ctx.scale(-1, 1);
+              // Chromatic ghost afterimage
+              ctx.globalAlpha = 0.36;
+              ctx.filter = 'hue-rotate(90deg)';
+              ctx.drawImage(unknownBossImg, uFrame * 64, uRow * 64, 64, 64, -dw / 2 - 4, -dh / 2, dw, dh);
+              ctx.globalAlpha = 1;
+              ctx.filter = ent.hitFlashUntil > Date.now() ? 'brightness(2.5) contrast(1.4)' : 'none';
+              ctx.drawImage(unknownBossImg, uFrame * 64, uRow * 64, 64, 64, -dw / 2, -dh / 2, dw, dh);
+              ctx.restore();
+            }
+
+            // Jumping Zalgo Name Tag + HP: NaN / NaN bar!
+            const labelY = ent.y - dh + 10;
+            const gSeed = Math.floor(tSec * 9);
+            const rawTag = gSeed % 7 === 0 ? 'ERR_0x404' : gSeed % 5 === 0 ? 'UNKNOWN' : 'Entity: Unknown';
+            const glitchName = zalgoify(rawTag, 1);
+            ctx.font = 'bold 15px "Pixelify Sans", monospace';
+            ctx.textAlign = 'center';
+            const tw = Math.max(146, ctx.measureText(rawTag).width + 32);
+            ctx.fillStyle = 'rgba(10, 4, 20, 0.92)';
+            ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 18), Math.round(tw), 22);
+            ctx.strokeStyle = gSeed % 2 === 0 ? '#e85cff' : '#38e8ff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(Math.round(ent.x - tw / 2), Math.round(labelY - 18), Math.round(tw), 22);
+            ctx.fillStyle = '#f5d0fe';
+            ctx.fillText(glitchName, Math.round(ent.x), Math.round(labelY - 2));
+
+            // Glitching NaN Health Bar
+            const bw = 128;
+            ctx.fillStyle = '#07040e';
+            ctx.fillRect(Math.round(ent.x - bw / 2), Math.round(labelY + 7), bw, 13);
+            ctx.strokeStyle = '#a855f7';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(Math.round(ent.x - bw / 2), Math.round(labelY + 7), bw, 13);
+            // Static flicker bar segments instead of revealing exact HP
+            for (let sx = 0; sx < bw - 4; sx += 8) {
+              const on = ((sx + gSeed * 13) % 24) < (phase === 3 ? 12 : phase === 2 ? 16 : 20);
+              if (on) {
+                ctx.fillStyle = (sx + gSeed) % 3 === 0 ? '#ff2e88' : '#b876ff';
+                ctx.fillRect(Math.round(ent.x - bw / 2 + 2 + sx), Math.round(labelY + 9), 6, 9);
+              }
+            }
+            ctx.font = 'bold 10px "Silkscreen", monospace';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('HP: NaN / NaN', Math.round(ent.x), Math.round(labelY + 17));
+
+            // Signature Co-op `/kick` Black Terminal Box Floating Above Unknown's Head!
+            if (ent.kickCast) {
+              const kc = ent.kickCast;
+              const prog = Math.max(0, Math.min(1, (Date.now() - kc.startedAt) / Math.max(1, kc.executeAt - kc.startedAt)));
+              const charsShown = Math.max(1, Math.floor(kc.commandText.length * Math.min(1, prog * 1.15)));
+              const typed = `> ${kc.commandText.slice(0, charsShown)}${Math.floor(tSec * 10) % 2 === 0 ? '█' : ''}`;
+              const boxW = Math.max(190, ctx.measureText(kc.commandText).width + 70);
+              const boxH = 44;
+              const bx = Math.round(ent.x - boxW / 2);
+              const by = Math.round(labelY - 70);
+
+              ctx.fillStyle = '#04050a';
+              ctx.fillRect(bx, by, boxW, boxH);
+              ctx.strokeStyle = '#ff2e88';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(bx, by, boxW, boxH);
+              ctx.fillStyle = '#1b0a24';
+              ctx.fillRect(bx + 2, by + 2, boxW - 4, 12);
+              ctx.font = 'bold 9px monospace';
+              ctx.textAlign = 'left';
+              ctx.fillStyle = '#ff70c8';
+              ctx.fillText('TERMINAL // ROOT', bx + 6, by + 11);
+              ctx.font = 'bold 12px monospace';
+              ctx.fillStyle = '#67ffcb';
+              ctx.fillText(typed, bx + 8, by + 29);
+              // Execution countdown bar
+              ctx.fillStyle = '#2a1230';
+              ctx.fillRect(bx + 6, by + 35, boxW - 12, 5);
+              ctx.fillStyle = '#ff2e88';
+              ctx.fillRect(bx + 6, by + 35, Math.round((boxW - 12) * prog), 5);
+            }
+            continue;
+          }
+          // Remade Chibi Pixel NPCs (Trưởng Lão, Đan Sư Thanh Huyền, Chưởng Quỹ Chợ Đen)
+          if ((ent.kind === 'elder' || ent.kind === 'alchemist' || ent.kind === 'merchant') && npcRemakeImg && npcRemakeImg.complete) {
+            const npcRow = ent.kind === 'elder' ? 0 : ent.kind === 'alchemist' ? 1 : 2;
+            const nFrame = Math.floor(tSec * 4) % 4;
+            const dw = 82;
+            const dh = 82;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+            ctx.beginPath();
+            ctx.ellipse(ent.x, ent.y + 6, 22, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(npcRemakeImg, nFrame * 64, npcRow * 64, 64, 64, Math.round(ent.x - dw / 2), Math.round(ent.y - dh + 12), dw, dh);
+            ctx.font = 'bold 13px "Pixelify Sans", monospace';
+            ctx.textAlign = 'center';
+            const tag = `💬 ${ent.name}`;
+            const tw = ctx.measureText(tag).width + 14;
+            ctx.fillStyle = 'rgba(12, 16, 30, 0.9)';
+            ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(ent.y - dh - 8), Math.round(tw), 20);
+            ctx.strokeStyle = '#7dd3fc';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(Math.round(ent.x - tw / 2), Math.round(ent.y - dh - 8), Math.round(tw), 20);
+            ctx.fillStyle = '#bae6fd';
+            ctx.fillText(tag, Math.round(ent.x), Math.round(ent.y - dh + 6));
             continue;
           }
           if (!entImg || !entMeta) continue;
@@ -1727,6 +2034,52 @@ export const GameCanvas: React.FC<Props> = ({
         const elapsed = (pNow - v.startedAt) / 1000;
         if (v.kind === 'boss_telegraph') {
           return (pNow - v.startedAt) / 1000 < ((v.durationMs || 1350) / 1000);
+        }
+        // Custom Unknown Boss Glitch VFX using traced unknown_vfx_sheet.png
+        if (
+          v.kind === 'unknown_slash' ||
+          v.kind === 'unknown_beam' ||
+          v.kind === 'unknown_pillar' ||
+          v.kind === 'unknown_halo' ||
+          v.kind === 'unknown_vortex'
+        ) {
+          const dur = v.kind === 'unknown_vortex' || v.kind === 'unknown_pillar' ? 0.72 : 0.48;
+          if (elapsed >= dur) return false;
+          const p = elapsed / dur;
+          const frameIdx =
+            v.kind === 'unknown_pillar'
+              ? p < 0.35 ? 0 : p < 0.7 ? 2 : 1
+              : v.kind === 'unknown_halo'
+                ? 3
+                : v.kind === 'unknown_vortex'
+                  ? 5
+                  : 4;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - p * 0.85);
+          ctx.globalCompositeOperation = 'lighter';
+          if (v.kind === 'unknown_beam' && v.tx !== undefined && v.ty !== undefined) {
+            ctx.strokeStyle = v.color || '#d48aff';
+            ctx.lineWidth = Math.max(4, (1 - p) * 26);
+            ctx.beginPath();
+            ctx.moveTo(v.x, v.y - 32);
+            ctx.lineTo(v.tx, v.ty - 20);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(2, (1 - p) * 10);
+            ctx.beginPath();
+            ctx.moveTo(v.x, v.y - 32);
+            ctx.lineTo(v.tx, v.ty - 20);
+            ctx.stroke();
+          }
+          if (unknownVfxImg && unknownVfxImg.complete) {
+            const sz = Math.round((v.radius || 110) * (1.35 + p * 0.45));
+            const cx = v.tx !== undefined && (v.kind === 'unknown_beam' || v.kind === 'unknown_slash') ? v.tx : v.x;
+            const cy = v.ty !== undefined && (v.kind === 'unknown_beam' || v.kind === 'unknown_slash') ? v.ty : v.y;
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(unknownVfxImg, frameIdx * 64, 0, 64, 64, Math.round(cx - sz / 2), Math.round(cy - sz * 0.65), sz, sz);
+          }
+          ctx.restore();
+          return true;
         }
         const alive = renderUniqueSkillVfx(ctx, v, elapsed, {
           yui: yuiVfxImg,

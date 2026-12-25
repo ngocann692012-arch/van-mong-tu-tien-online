@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PVP_ZONES, WEAPON_MAP, ZONES } from '../../shared/gameData';
+import { MARKET_POTION_IDS, PVP_ZONES, WEAPON_MAP, ZONES } from '../../shared/gameData';
 import type {
   AdminPlayerSummary,
   ChatChannel,
@@ -22,6 +22,7 @@ import type {
 import { AuthGate } from './components/AuthGate';
 import { GameCanvas, type ChatBubbleEntry, type ForceSyncState, type RemoteMovePacket } from './components/GameCanvas';
 import { GameModals } from './components/GameModals';
+import { GlitchDialogueOverlay, NpcDialogueModal } from './components/GlitchAndNpcModal';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
 import { NewbieGuideOverlay } from './components/NewbieGuideOverlay';
 import { enterMobileFullscreenIfNeeded } from './utils/fullscreen';
@@ -57,6 +58,10 @@ export function App() {
   const [floatingTexts, setFloatingTexts] = useState<FloatingTextEvent[]>([]);
   const [toast, setToast] = useState<{ text: string; tone: string } | null>(null);
   const [activeModal, setActiveModal] = useState<ModalId>(null);
+  const [bagInitialTab, setBagInitialTab] = useState<'bag' | 'market'>('bag');
+  const [activeNpcDialogue, setActiveNpcDialogue] = useState<'npc_elder' | 'npc_alchemist' | 'npc_merchant' | null>(null);
+  const [glitchPhase, setGlitchPhase] = useState<'none' | 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash'>('none');
+  const [kickedCommandText, setKickedCommandText] = useState<string>('/kick @player');
   const [activeGuide, setActiveGuide] = useState<GuidePayload | null>(null);
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
   const [autoTarget, setAutoTarget] = useState<{ x: number; y: number } | null>(null);
@@ -267,6 +272,13 @@ export function App() {
               'gold'
             );
             break;
+          case 'glitch_kicked':
+            sfx.glitch(true);
+            setKickedCommandText(msg.commandText || '/kick @player');
+            setGlitchPhase('kicked_flash');
+            showToast(msg.reason, 'error');
+            window.setTimeout(() => setGlitchPhase('none'), 1600);
+            break;
           case 'toast':
             showToast(msg.text, msg.tone || 'info');
             break;
@@ -342,8 +354,12 @@ export function App() {
       } else if (e.key.toLowerCase() === 'c') {
         sfx.click();
         sendMsg({ type: 'toggle_auto' });
+      } else if (e.key.toLowerCase() === 'q') {
+        sfx.healPotion();
+        sendMsg({ type: 'quick_heal' });
       } else if (e.key === 'Escape') {
         setActiveModal(null);
+        setActiveNpcDialogue(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -369,13 +385,13 @@ export function App() {
     (ent: WorldEntityState) => {
       if (ent.kind === 'elder') {
         sfx.click();
-        setActiveModal('congphap');
+        setActiveNpcDialogue('npc_elder');
       } else if (ent.kind === 'alchemist') {
         sfx.click();
-        setActiveModal('luyendan');
+        setActiveNpcDialogue('npc_alchemist');
       } else if (ent.kind === 'merchant') {
         sfx.click();
-        setActiveModal('hanhtrang');
+        setActiveNpcDialogue('npc_merchant');
       } else if (ent.kind === 'pvp_stele') {
         sfx.click();
         sendMsg({ type: 'get_leaderboard' });
@@ -390,6 +406,20 @@ export function App() {
     },
     [sendMsg]
   );
+
+  const handleQuickHeal = useCallback(() => {
+    if (!self) return;
+    const total = MARKET_POTION_IDS.reduce((sum, id) => sum + (self.inventory[id] || 0), 0);
+    if (total <= 0) {
+      sfx.click();
+      showToast('Chưa có Thuốc Hồi Máu! Mua ngay ở Quầy Thuốc Chưởng Quỹ Chợ Đen.', 'error');
+      setBagInitialTab('market');
+      setActiveModal('hanhtrang');
+      return;
+    }
+    sfx.healPotion();
+    sendMsg({ type: 'quick_heal' });
+  }, [self, sendMsg, showToast]);
 
   const handleUseQuickPill = useCallback(() => {
     if (!self) return;
@@ -480,6 +510,12 @@ export function App() {
           sfx.inkBrush();
           sendMsg({ type: 'draw_ink', points, color, attack: true });
         }}
+        onCorridorGlitchTrigger={() => {
+          sfx.glitch(true);
+          setActiveModal(null);
+          setActiveNpcDialogue(null);
+          setGlitchPhase('corridor_dialogue');
+        }}
       />
 
       {brushDrawActive && self.weaponId === 'hoa' && (
@@ -528,6 +564,9 @@ export function App() {
         onAdminQuickHealAll={() => sendMsg({ type: 'admin_heal_all' })}
         trialBoss={entities.find((e) => (e.kind === 'trial_boss' || e.kind === 'tower_boss') && e.respawnAt <= Date.now()) || null}
         onLeaveTrial={() => sendMsg({ type: 'leave_breakthrough_trial' })}
+        unknownBoss={entities.find((e) => e.kind === 'unknown_boss' && e.respawnAt <= Date.now()) || null}
+        onLeaveGlitch={() => sendMsg({ type: 'leave_glitch_world' })}
+        onQuickHeal={handleQuickHeal}
         onOpenGuide={() => setActiveGuide({ mode: 'full', stepIndex: 0 })}
         onBasicAttack={triggerBasicAttack}
         onCastSkill={triggerCastSkill}
@@ -580,7 +619,42 @@ export function App() {
           setActiveModal('inspect');
         }}
         onNavigateToZone={handleNavigateToZone}
+        initialBagTab={bagInitialTab}
       />
+
+      {activeNpcDialogue && (
+        <NpcDialogueModal
+          npcId={activeNpcDialogue}
+          onClose={() => setActiveNpcDialogue(null)}
+          onOpenModal={(target) => {
+            if (target === 'market') {
+              setBagInitialTab('market');
+              setActiveModal('hanhtrang');
+            } else {
+              setActiveModal(target);
+            }
+          }}
+        />
+      )}
+
+      {glitchPhase !== 'none' && (
+        <GlitchDialogueOverlay
+          phase={glitchPhase}
+          kickedCommand={kickedCommandText}
+          onFinishCorridor={() => {
+            sfx.glitch(true);
+            setGlitchPhase('blackout');
+            window.setTimeout(() => {
+              sendMsg({ type: 'enter_glitch_world' });
+              setGlitchPhase('boss_intro');
+            }, 1050);
+          }}
+          onFinishBossIntro={() => {
+            sfx.glitch(false);
+            setGlitchPhase('none');
+          }}
+        />
+      )}
 
       <NewbieGuideOverlay
         guide={activeGuide}

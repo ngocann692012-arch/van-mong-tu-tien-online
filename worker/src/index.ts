@@ -4,6 +4,7 @@ import {
   DAILY_REWARDS,
   GONGFA_LIST,
   ITEMS,
+  MARKET_POTION_IDS,
   PETS,
   PVP_SPAWN,
   PVP_TO_SECT_PORTAL,
@@ -41,6 +42,17 @@ import {
   rollBreakthroughFailureTier,
   rollTalentSlots,
 } from '../../shared/gameData';
+import {
+  GLITCH_BOSS_SPAWN,
+  GLITCH_EXIT_PORTAL,
+  GLITCH_SPAWN,
+  type UnknownBrainState,
+  createUnknownBrain,
+  getUnknownMaxHpForPlayers,
+  onUnknownDamaged,
+  stepUnknownEngine,
+  zalgoify,
+} from '../../shared/unknownEngine';
 import {
   type CombatActor,
   type CombatCallbacks,
@@ -161,6 +173,9 @@ export class GameWorldDO extends DurableObject<Env> {
   pendingTexts: FloatingTextEvent[] = [];
   entityAi = new Map<string, EntityAiState>();
   worldBossDps = new Map<string, { name: string; username?: string; damage: number }>();
+  unknownBrain: UnknownBrainState | null = null;
+  unknownDps = new Map<string, { name: string; username?: string; damage: number }>();
+  unknownLastStepAt = 0;
   lastWorldBossSpawnAt = 0;
   worldBossRotation = 0;
   lastCombatAt = 0;
@@ -950,11 +965,12 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private async scheduleNextAlarm(nowMs: number, force = false): Promise<void> {
     if (this.ctx.getWebSockets().length === 0) return;
+    const hasGlitchFight = Array.from(this.players.values()).some((p) => p.worldId === 'glitch');
     const hasAggro = this.entities.some((e) => e.aggro && e.hp > 0);
     const inCombat = hasAggro || nowMs - this.lastCombatAt < 6500;
     const anyMoving = Array.from(this.players.values()).some((p) => Math.hypot(p.vx, p.vy) > 5);
     const isActive = anyMoving || nowMs - this.lastInputAt < 16000;
-    const delay = inCombat ? 900 : isActive ? 2500 : 12000;
+    const delay = hasGlitchFight ? 650 : inCombat ? 900 : isActive ? 2500 : 12000;
     const targetAt = nowMs + delay;
     if (force || this.nextAlarmAt === 0 || targetAt + 250 < this.nextAlarmAt) {
       this.nextAlarmAt = targetAt;
@@ -1188,8 +1204,8 @@ export class GameWorldDO extends DurableObject<Env> {
         level = ?, exp = ?, tower_floor = ?, stat_points_json = ?, equipment_json = ?, achievements_json = ?, perfect_dodges = ?, partner_id = ?,
         updated_at = ?
       WHERE account_id = ?`,
-      p.name, p.skinId, p.weaponId, p.worldId === 'trial' ? 'sect' : p.worldId, p.realmId, p.tuVi, p.hp, p.mp, p.spiritStones, p.immortalJade,
-      p.worldId === 'trial' ? 1920 : p.x, p.worldId === 'trial' ? 1270 : p.y, JSON.stringify(p.inventory), JSON.stringify(p.gongfa), JSON.stringify(p.ownedPets), p.petId,
+      p.name, p.skinId, p.weaponId, p.worldId === 'trial' || p.worldId === 'glitch' ? 'sect' : p.worldId, p.realmId, p.tuVi, p.hp, p.mp, p.spiritStones, p.immortalJade,
+      p.worldId === 'trial' || p.worldId === 'glitch' ? 1920 : p.x, p.worldId === 'trial' || p.worldId === 'glitch' ? 1270 : p.y, JSON.stringify(p.inventory), JSON.stringify(p.gongfa), JSON.stringify(p.ownedPets), p.petId,
       p.activeQuestId, p.questProgress, p.sectId, p.doublePillUntil, p.tuLinhBuffUntil, p.tribulationBuffUntil, p.pvpKills, p.combatPower, p.godMode ? 1 : 0,
       p.titleId, p.bio, p.lastCheckinDay, p.checkinStreak, p.beastsKilled, p.pillsCrafted, p.treasuresOpened, p.weaponLevel || 0,
       JSON.stringify(p.unlockedSkins || []),
@@ -1779,6 +1795,8 @@ export class GameWorldDO extends DurableObject<Env> {
             this.teleportToWorld(p, 'sect', now);
           } else if (p.worldId === 'trial' && Math.hypot(p.x - TRIAL_EXIT_PORTAL.x, p.y - TRIAL_EXIT_PORTAL.y) <= TRIAL_EXIT_PORTAL.radius) {
             this.leaveBreakthroughTrial(p, now, 'retreat');
+          } else if (p.worldId === 'glitch' && Math.hypot(p.x - GLITCH_EXIT_PORTAL.x, p.y - GLITCH_EXIT_PORTAL.y) <= GLITCH_EXIT_PORTAL.radius) {
+            this.leaveGlitchWorld(p, now, 'retreat');
           }
         }
         break;
@@ -1796,6 +1814,79 @@ export class GameWorldDO extends DurableObject<Env> {
       case 'enter_tower':
         this.enterTower(p, now);
         break;
+      case 'enter_glitch_world':
+        this.enterGlitchWorld(p, now);
+        break;
+      case 'leave_glitch_world':
+        if (p.worldId === 'glitch') {
+          this.leaveGlitchWorld(p, now, 'retreat');
+        }
+        break;
+      case 'buy_shop_potion': {
+        const pid = msg.itemId;
+        if (!(MARKET_POTION_IDS as readonly string[]).includes(pid)) return;
+        const pDef = ITEMS[pid];
+        if (!pDef || !pDef.shopPrice) return;
+        const qty = Math.max(1, Math.min(50, Math.floor(Number(msg.qty) || 1)));
+        const cost = p.role === 'admin' ? 0 : pDef.shopPrice * qty;
+        if (p.spiritStones < cost) {
+          this.sendToPlayer(p.id, { type: 'toast', text: `Cần ${cost.toLocaleString('en-US')} Linh Thạch để mua ${qty} ${pDef.name}!`, tone: 'error' });
+          return;
+        }
+        p.spiritStones -= cost;
+        p.inventory[pid] = (p.inventory[pid] || 0) + qty;
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, { type: 'toast', text: `🧪 Đã mua x${qty} ${pDef.name} (Hiện có: ${p.inventory[pid]})!`, tone: 'gold' });
+        break;
+      }
+      case 'quick_heal': {
+        const readyAt = p.cooldowns['quick_heal'] || 0;
+        if (readyAt > now && !p.godMode) {
+          const left = Math.ceil((readyAt - now) / 1000);
+          this.sendToPlayer(p.id, { type: 'toast', text: `Thuốc Hồi Máu đang hồi (${left}s)!`, tone: 'info' });
+          return;
+        }
+        const order: string[] = msg.itemId && (MARKET_POTION_IDS as readonly string[]).includes(msg.itemId)
+          ? [msg.itemId]
+          : ['bat_tu_than_thuy', 'thuoc_hoi_mau_lon', 'thuoc_hoi_mau_nho'];
+        const chosenId = order.find((id) => (p.inventory[id] || 0) > 0);
+        if (!chosenId) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Hết Thuốc Hồi Máu! Mua thêm ở Quầy Thuốc Chợ Đen.', tone: 'error' });
+          return;
+        }
+        const item = ITEMS[chosenId];
+        if (!item?.effect) return;
+        p.inventory[chosenId] = (p.inventory[chosenId] || 1) - 1;
+        if (p.inventory[chosenId] <= 0) delete p.inventory[chosenId];
+        const hpHeal = item.effect.hpPct ? Math.round((p.maxHp * item.effect.hpPct) / 100) : item.effect.hp || 0;
+        const mpHeal = item.effect.mpPct ? Math.round((p.maxMp * item.effect.mpPct) / 100) : item.effect.mp || 0;
+        p.hp = Math.min(p.maxHp, p.hp + hpHeal);
+        p.mp = Math.min(p.maxMp, p.mp + mpHeal);
+        if (item.effect.cleanse) p.stunnedUntil = 0;
+        if (item.effect.shieldSec) p.shieldUntil = Math.max(p.shieldUntil, now + item.effect.shieldSec * 1000);
+        if (!p.godMode) p.cooldowns['quick_heal'] = now + (item.healCdMs || 3500);
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, kind: 'danhoi', x: p.x, y: p.y, color: '#58e396', radius: 95 });
+        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, x: p.x, y: p.y - 46, text: `+${hpHeal.toLocaleString('en-US')} HP 🧪`, color: '#58e396', kind: 'heal' });
+        this.persistPlayer(p);
+        break;
+      }
+      case 'redeem_ss2_key': {
+        const owned = p.inventory['chia_khoa_ss2'] || 0;
+        if (owned <= 0) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Bạn chưa sở hữu Chìa Khóa SS2!', tone: 'error' });
+          return;
+        }
+        p.inventory['chia_khoa_ss2'] = owned - 1;
+        if (p.inventory['chia_khoa_ss2'] <= 0) delete p.inventory['chia_khoa_ss2'];
+        p.spiritStones += 1_000_000;
+        p.immortalJade += 1_000_000;
+        this.persistPlayer(p);
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, kind: 'dotpha', x: p.x, y: p.y });
+        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, x: p.x, y: p.y - 54, text: '🔑 +1,000,000 ĐÁ & +1,000,000 NGỌC!', color: '#f5c451', kind: 'system' });
+        this.sendToPlayer(p.id, { type: 'toast', text: '🔑 Đã đổi Chìa Khóa SS2 nhận 1,000,000 Linh Thạch & 1,000,000 Tiên Ngọc!', tone: 'gold' });
+        this.pushChat('system', 'sys', 'Thiên Đạo', 'SS2 KEY', '#e85cff', `🔑 ${p.name} đã kích hoạt [Chìa Khóa SS2], nhận 1,000,000 Linh Thạch & 1,000,000 Tiên Ngọc!`);
+        break;
+      }
       case 'allocate_stat': {
         const branch = msg.branch;
         if (!['vit', 'str', 'agi', 'spi'].includes(branch)) return;
@@ -3319,7 +3410,12 @@ export class GameWorldDO extends DurableObject<Env> {
       msg.type === 'cast_skill' ||
       msg.type === 'draw_ink' ||
       msg.type === 'interact' ||
-      msg.type === 'breakthrough'
+      msg.type === 'breakthrough' ||
+      msg.type === 'enter_glitch_world' ||
+      msg.type === 'leave_glitch_world' ||
+      msg.type === 'quick_heal' ||
+      msg.type === 'buy_shop_potion' ||
+      msg.type === 'redeem_ss2_key'
     ) {
       this.flushWorldTick();
     }
@@ -3376,6 +3472,7 @@ export class GameWorldDO extends DurableObject<Env> {
       .filter((e) => {
         if (e.worldId !== p.worldId || e.respawnAt > now) return false;
         if (p.worldId === 'trial') return (e.kind === 'trial_boss' || e.kind === 'tower_boss') && e.ownerId === p.id;
+        if (p.worldId === 'glitch') return e.kind === 'unknown_boss';
         return e.kind === 'dummy' || e.kind === 'demon_beast' || e.kind === 'world_boss';
       })
       .map((e) => ({ id: e.id, worldId: e.worldId, x: e.x, y: e.y }));
@@ -3467,6 +3564,8 @@ export class GameWorldDO extends DurableObject<Env> {
       if (e.worldId !== worldId || e.respawnAt > now) continue;
       if (worldId === 'trial') {
         if ((e.kind !== 'trial_boss' && e.kind !== 'tower_boss') || e.ownerId !== ownerId) continue;
+      } else if (worldId === 'glitch') {
+        if (e.kind !== 'unknown_boss') continue;
       } else if (e.kind !== 'dummy' && e.kind !== 'demon_beast' && e.kind !== 'world_boss') {
         continue;
       }
@@ -3537,6 +3636,27 @@ export class GameWorldDO extends DurableObject<Env> {
       prev.name = p.name;
       this.worldBossDps.set(p.id, prev);
     }
+    if (ent.kind === 'unknown_boss') {
+      const prev = this.unknownDps.get(p.id) || { name: p.name, username: p.username, damage: 0 };
+      prev.damage += finalAmt;
+      prev.name = p.name;
+      this.unknownDps.set(p.id, prev);
+      if (ent.hp > 0 && this.unknownBrain) {
+        const dmgRes = onUnknownDamaged(this.unknownBrain, ent, p, finalAmt, now);
+        this.applyUnknownActions(dmgRes.actions, now);
+        ent.unknownPhase = this.unknownBrain.phase;
+        ent.unknownAnim = this.unknownBrain.anim;
+        ent.kickCast = this.unknownBrain.kickCast
+          ? {
+              targetId: this.unknownBrain.kickCast.targetId,
+              targetName: this.unknownBrain.kickCast.targetName,
+              commandText: this.unknownBrain.kickCast.commandText,
+              startedAt: this.unknownBrain.kickCast.startedAt,
+              executeAt: this.unknownBrain.kickCast.executeAt,
+            }
+          : null;
+      }
+    }
     if (ent.hp > 0 && (ent.kind === 'demon_beast' || ent.kind === 'trial_boss' || ent.kind === 'tower_boss' || ent.kind === 'world_boss')) {
       const ai = this.getEntityAi(ent, now);
       ai.aggroTargetId = p.id;
@@ -3574,6 +3694,41 @@ export class GameWorldDO extends DurableObject<Env> {
       }
     }
     if (ent.hp === 0) {
+      if (ent.kind === 'unknown_boss') {
+        this.entities = this.entities.filter((e) => e.id !== ent.id);
+        this.unknownBrain = null;
+        const participants = Array.from(this.unknownDps.keys());
+        if (!participants.includes(p.id)) participants.push(p.id);
+        for (const aid of participants) {
+          const part = this.players.get(aid);
+          if (!part) continue;
+          part.inventory['chia_khoa_ss2'] = (part.inventory['chia_khoa_ss2'] || 0) + 1;
+          part.spiritStones += 150_000;
+          part.immortalJade += 3_500;
+          part.beastsKilled += 1;
+          part.inventory['yeu_dan'] = (part.inventory['yeu_dan'] || 0) + 10;
+          part.inventory['ho_kiep_dan'] = (part.inventory['ho_kiep_dan'] || 0) + 5;
+          this.grantExp(part, 120_000, now);
+          this.persistPlayer(part);
+          this.pendingVfx.push({ id: crypto.randomUUID(), worldId: part.worldId, kind: 'dotpha', x: part.x, y: part.y });
+          this.sendToPlayer(part.id, {
+            type: 'toast',
+            text: '🔑 ĐÃ HẠ GỤC [Entity: Unknown]! Nhận [Chìa Khóa SS2] + 150,000 Đá + 3,500 Ngọc + 120,000 EXP!',
+            tone: 'gold',
+          });
+        }
+        this.unknownDps.clear();
+        this.pushChat(
+          'system',
+          'sys',
+          zalgoify('Entity: Unknown', 1),
+          'EASTER EGG',
+          '#e85cff',
+          `🏆 ${p.name} cùng đồng đội vừa đánh bại Thực Thể Ẩn [Unknown] tại Vùng Lỗi và đoạt được [Chìa Khóa SS2] huyền thoại!`
+        );
+        this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
+        return;
+      }
       if (ent.kind === 'world_boss') {
         this.entityAi.delete(ent.id);
         this.entities = this.entities.filter((e) => e.id !== ent.id);
@@ -4115,7 +4270,208 @@ export class GameWorldDO extends DurableObject<Env> {
         }
       }
     }
+    // Dedicated Independent Engine for Easter Egg Boss [Entity: Unknown] in 'glitch' world
+    const glitchPlayers = Array.from(this.players.values()).filter((p) => p.worldId === 'glitch');
+    const unknownEnt = this.entities.find((e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.hp > 0);
+    if (unknownEnt && glitchPlayers.length > 0) {
+      if (!this.unknownBrain) this.unknownBrain = createUnknownBrain(now);
+      const dtSec = this.unknownLastStepAt > 0 ? Math.min(1.5, Math.max(0.25, (now - this.unknownLastStepAt) / 1000)) : 0.65;
+      this.unknownLastStepAt = now;
+      this.lastCombatAt = now;
+      const uActions = stepUnknownEngine(
+        this.unknownBrain,
+        unknownEnt,
+        glitchPlayers.map((gp) => ({
+          id: gp.id,
+          name: gp.name,
+          username: gp.username,
+          x: gp.x,
+          y: gp.y,
+          vx: gp.vx,
+          vy: gp.vy,
+          hp: gp.hp,
+          maxHp: gp.maxHp,
+          godMode: gp.godMode,
+          shieldUntil: gp.shieldUntil,
+          tribulationBuffUntil: gp.tribulationBuffUntil,
+        })),
+        now,
+        dtSec
+      );
+      unknownEnt.unknownAnim = this.unknownBrain.anim;
+      unknownEnt.unknownFacing = this.unknownBrain.facing;
+      unknownEnt.unknownPhase = this.unknownBrain.phase;
+      unknownEnt.kickCast = this.unknownBrain.kickCast
+        ? {
+            targetId: this.unknownBrain.kickCast.targetId,
+            targetName: this.unknownBrain.kickCast.targetName,
+            commandText: this.unknownBrain.kickCast.commandText,
+            startedAt: this.unknownBrain.kickCast.startedAt,
+            executeAt: this.unknownBrain.kickCast.executeAt,
+          }
+        : null;
+      this.applyUnknownActions(uActions, now);
+    } else if (unknownEnt && glitchPlayers.length === 0) {
+      // Reset Unknown when nobody is in mapglitch
+      this.entities = this.entities.filter((e) => e.id !== unknownEnt.id);
+      this.unknownBrain = null;
+      this.unknownDps.clear();
+    }
+
     this.flushWorldTick();
+  }
+
+  private enterGlitchWorld(p: OnlinePlayer, now: number) {
+    if (p.worldId === 'trial') this.clearPlayerTrialBoss(p.id);
+    p.activeTowerFloor = 0;
+    p.lastTeleportAt = now;
+    p.worldId = 'glitch';
+    p.x = GLITCH_SPAWN.x;
+    p.y = GLITCH_SPAWN.y;
+    p.vx = 0;
+    p.vy = 0;
+    p.facing = 'up';
+    p.flying = false;
+    p.meditating = false;
+    p.moveSeq += 1;
+    this.lastCombatAt = now;
+
+    const inGlitch = Array.from(this.players.values()).filter((pl) => pl.worldId === 'glitch');
+    const maxPower = inGlitch.reduce((m, pl) => Math.max(m, pl.combatPower || 12000), 12000);
+    const existing = this.entities.find((e) => e.worldId === 'glitch' && e.kind === 'unknown_boss' && e.hp > 0);
+    if (!existing) {
+      const maxHp = getUnknownMaxHpForPlayers(inGlitch.length, maxPower);
+      this.unknownBrain = createUnknownBrain(now);
+      this.unknownDps.clear();
+      this.unknownLastStepAt = now;
+      this.entities.push({
+        id: 'unknown_boss_main',
+        worldId: 'glitch',
+        kind: 'unknown_boss',
+        name: 'Entity: Unknown',
+        zoneId: 'glitch-arena',
+        x: GLITCH_BOSS_SPAWN.x,
+        y: GLITCH_BOSS_SPAWN.y,
+        hp: maxHp,
+        maxHp,
+        respawnAt: 0,
+        hitFlashUntil: 0,
+        aggro: true,
+        unknownAnim: 'idle',
+        unknownFacing: 'left',
+        unknownPhase: 1,
+        kickCast: null,
+      });
+    } else if (inGlitch.length >= 2) {
+      // Scale Unknown stronger when co-op players join!
+      const scaledHp = getUnknownMaxHpForPlayers(inGlitch.length, maxPower);
+      if (scaledHp > existing.maxHp) {
+        const ratio = existing.hp / Math.max(1, existing.maxHp);
+        existing.maxHp = scaledHp;
+        existing.hp = Math.max(100, Math.round(scaledHp * ratio));
+      }
+      this.sendToPlayer(p.id, {
+        type: 'toast',
+        text: '⚠ Đi chung 2+ người khiến [Entity: Unknown] mạnh hơn & mở khóa lệnh /kick!',
+        tone: 'error',
+      });
+    }
+    this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'glitch', x: p.x, y: p.y });
+  }
+
+  private leaveGlitchWorld(p: OnlinePlayer, now: number, reason: 'retreat' | 'defeat' | 'kicked') {
+    p.lastTeleportAt = now;
+    p.worldId = 'sect';
+    p.x = 1920;
+    p.y = 1270;
+    p.vx = 0;
+    p.vy = 0;
+    p.facing = 'down';
+    p.flying = false;
+    p.moveSeq += 1;
+    if (reason === 'defeat') {
+      p.hp = Math.max(120, Math.round(p.maxHp * 0.45));
+      p.mp = Math.round(p.maxMp * 0.6);
+      this.sendToPlayer(p.id, {
+        type: 'toast',
+        text: '💀 Bị [Entity: Unknown] hạ gục! Hãy mua thêm Thuốc Hồi Máu tại Chợ Đen rồi quay lại!',
+        tone: 'error',
+      });
+    } else if (reason === 'retreat') {
+      this.sendToPlayer(p.id, { type: 'toast', text: 'Đã thoát khỏi Vùng Lỗi trở về Vân Mộng Đại Điện.', tone: 'info' });
+    }
+    this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'sect', x: p.x, y: p.y });
+    this.broadcastMove(p);
+  }
+
+  private applyUnknownActions(actions: ReturnType<typeof stepUnknownEngine>, now: number) {
+    for (const act of actions) {
+      if (act.type === 'vfx') {
+        this.pendingVfx.push({
+          id: crypto.randomUUID(),
+          worldId: 'glitch',
+          kind: (act.vfxKind || 'unknown_slash') as any,
+          x: act.x || GLITCH_BOSS_SPAWN.x,
+          y: act.y || GLITCH_BOSS_SPAWN.y,
+          tx: act.tx,
+          ty: act.ty,
+          radius: act.radius || 110,
+          color: act.color || '#c87cff',
+          durationMs: act.durationMs,
+        });
+      } else if (act.type === 'text') {
+        this.pendingTexts.push({
+          id: crypto.randomUUID(),
+          worldId: 'glitch',
+          x: act.x || GLITCH_BOSS_SPAWN.x,
+          y: act.y || GLITCH_BOSS_SPAWN.y,
+          text: act.label || 'ERR',
+          color: act.color || '#e85cff',
+          kind: 'system',
+        });
+      } else if (act.type === 'chat_glitch') {
+        this.pushChat('system', 'sys', zalgoify('Unknown', 1), 'GLITCH', '#e85cff', act.label || 'wanna play smth?');
+      } else if (act.type === 'dodge_reward' && act.targetId) {
+        const tgt = this.players.get(act.targetId);
+        if (tgt && tgt.worldId === 'glitch') {
+          tgt.counterBuffUntil = now + 4500;
+          tgt.perfectDodges = (tgt.perfectDodges || 0) + 1;
+          tgt.mp = Math.min(tgt.maxMp, tgt.mp + Math.round(tgt.maxMp * 0.2));
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 54, text: '✨ NÉ LỖI! +35% PHẢN KÍCH', color: '#72ffe0', kind: 'system' });
+        }
+      } else if (act.type === 'damage_player' && act.targetId && act.damage) {
+        const tgt = this.players.get(act.targetId);
+        if (!tgt || tgt.worldId !== 'glitch' || tgt.godMode) continue;
+        let dmg = act.damage;
+        if (tgt.shieldUntil > now) dmg = Math.round(dmg * 0.45);
+        if (tgt.tribulationBuffUntil > now) dmg = Math.round(dmg * 0.72);
+        dmg = Math.max(25, dmg);
+        tgt.hp = Math.max(0, tgt.hp - dmg);
+        if (act.stunMs && act.stunMs > 0) tgt.stunnedUntil = Math.max(tgt.stunnedUntil || 0, now + act.stunMs);
+        this.pendingTexts.push({
+          id: crypto.randomUUID(),
+          worldId: 'glitch',
+          x: tgt.x,
+          y: tgt.y - 44,
+          text: act.label || `-${dmg} ERR`,
+          color: '#ff3888',
+          kind: 'crit',
+        });
+        if (tgt.hp <= 0) {
+          this.leaveGlitchWorld(tgt, now, 'defeat');
+        }
+      } else if (act.type === 'kick_player' && act.targetId) {
+        const tgt = this.players.get(act.targetId);
+        if (!tgt || tgt.worldId !== 'glitch') continue;
+        const cmd = `/kick @${tgt.username || tgt.name}`;
+        this.sendToPlayer(tgt.id, {
+          type: 'glitch_kicked',
+          commandText: cmd,
+          reason: act.label || `Bạn vừa bị [Entity: Unknown] dùng lệnh ${cmd} đá văng khỏi Map Glitch!`,
+        });
+        this.leaveGlitchWorld(tgt, now, 'kicked');
+      }
+    }
   }
 
   private flushWorldTick() {
@@ -4124,8 +4480,10 @@ export class GameWorldDO extends DurableObject<Env> {
       const floatingTexts = this.pendingTexts.splice(0);
       const sectPlayers = this.getPublicPlayers('sect');
       const pvpPlayers = this.getPublicPlayers('pvp');
+      const glitchPlayers = this.getPublicPlayers('glitch');
       const sectEnts = this.entities.filter((e) => e.worldId === 'sect');
       const pvpEnts = this.entities.filter((e) => e.worldId === 'pvp');
+      const glitchEnts = this.entities.filter((e) => e.worldId === 'glitch');
       for (const p of this.players.values()) {
         const isTrial = p.worldId === 'trial';
         const pVfx = vfx.filter((v) => {
@@ -4143,12 +4501,14 @@ export class GameWorldDO extends DurableObject<Env> {
         this.sendToPlayer(p.id, {
           type: 'tick',
           self: this.toPrivate(p),
-          players: isTrial ? [this.toPublic(p)] : p.worldId === 'pvp' ? pvpPlayers : sectPlayers,
+          players: isTrial ? [this.toPublic(p)] : p.worldId === 'pvp' ? pvpPlayers : p.worldId === 'glitch' ? glitchPlayers : sectPlayers,
           entities: isTrial
             ? this.entities.filter((e) => e.worldId === 'trial' && e.ownerId === p.id)
             : p.worldId === 'pvp'
               ? pvpEnts
-              : sectEnts,
+              : p.worldId === 'glitch'
+                ? glitchEnts
+                : sectEnts,
           vfx: pVfx.length ? pVfx : undefined,
           floatingTexts: pTexts.length ? pTexts : undefined,
         });

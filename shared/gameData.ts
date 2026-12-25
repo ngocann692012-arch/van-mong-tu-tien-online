@@ -32,6 +32,11 @@ export type VfxKind =
   | 'ultraman_pillar'
   | 'mio_bass_wave'
   | 'mio_amp_drop'
+  | 'unknown_slash'
+  | 'unknown_beam'
+  | 'unknown_pillar'
+  | 'unknown_halo'
+  | 'unknown_vortex'
   | 'boss_telegraph'
   | 'thien_kiep';
 
@@ -1341,6 +1346,7 @@ export interface ZoneDef {
   walkPolys: Poly[];
   blockedPolys?: Poly[];
   meditationSpot?: { x: number; y: number; radius: number };
+  hidden?: boolean;
 }
 
 export interface BridgeElevation {
@@ -1551,6 +1557,23 @@ export const ZONES: ZoneDef[] = [
       [[2540, 1680], [3550, 1680], [3605, 1870], [3295, 1965], [2660, 1935], [2540, 1875]],
     ],
   },
+  {
+    id: 'bi-dao-hu-vo',
+    name: '??? · VẾT NỨT HƯ VÔ',
+    subtitle: 'E̸R̵R̷O̸R̴_404',
+    centerX: 3480,
+    centerY: 255,
+    qiMultiplier: 1.0,
+    description: 'Lối đi ẩn ngoài góc trên bên phải bản đồ.',
+    color: '#c87cff',
+    hidden: true,
+    walkPolys: [
+      // Secret connector from Vọng Tiên Đình east edge -> deep top-right corridor
+      [[2865, 210], [3800, 210], [3800, 305], [2865, 305]],
+      // Secret connector from Linh Thú Viên top-right corner up into the corridor
+      [[3520, 230], [3625, 230], [3625, 505], [3520, 505]],
+    ],
+  },
 ];
 
 export interface SkillDef {
@@ -1614,10 +1637,17 @@ export interface ItemDef {
   rarity: 'phàm' | 'linh' | 'tiên' | 'thần';
   description: string;
   sellPrice: number;
+  shopPrice?: number;
+  isHealPotion?: boolean;
+  healCdMs?: number;
   effect?: {
     hp?: number;
+    hpPct?: number;
     mp?: number;
+    mpPct?: number;
     tuVi?: number;
+    shieldSec?: number;
+    cleanse?: boolean;
     buffDoublePillSec?: number;
     breakthroughBonus?: number;
   };
@@ -1726,7 +1756,53 @@ export const ITEMS: Record<string, ItemDef> = {
     description: 'Chí bảo tiên giới bắt buộc để Độ Kiếp Nguyên Anh II → Hóa Thần!',
     sellPrice: 3000,
   },
+  thuoc_hoi_mau_nho: {
+    id: 'thuoc_hoi_mau_nho',
+    name: 'Hồi Huyết Dược',
+    type: 'pill',
+    rarity: 'phàm',
+    description: 'Thuốc hồi máu bán tại Chợ Đen: hồi ngay 35% Khí Huyết tối đa (hồi chiêu 3.5s). Rất cần khi đánh Boss Ẩn!',
+    sellPrice: 60,
+    shopPrice: 180,
+    isHealPotion: true,
+    healCdMs: 3500,
+    effect: { hpPct: 35 },
+  },
+  thuoc_hoi_mau_lon: {
+    id: 'thuoc_hoi_mau_lon',
+    name: 'Thánh Huyết Tiên Dược',
+    type: 'pill',
+    rarity: 'linh',
+    description: 'Thuốc hồi máu cao cấp tại Chợ Đen: hồi ngay 65% Khí Huyết & 30% Linh Lực tối đa (hồi chiêu 4s).',
+    sellPrice: 220,
+    shopPrice: 650,
+    isHealPotion: true,
+    healCdMs: 4000,
+    effect: { hpPct: 65, mpPct: 30 },
+  },
+  bat_tu_than_thuy: {
+    id: 'bat_tu_than_thuy',
+    name: 'Bất Tử Thần Thủy',
+    type: 'pill',
+    rarity: 'tiên',
+    description: 'Thần dược tối thượng Chợ Đen: hồi 100% Khí Huyết & 50% Linh Lực, giải choáng và tạo Hộ Thuẫn 2.5s (hồi chiêu 5s)!',
+    sellPrice: 600,
+    shopPrice: 1800,
+    isHealPotion: true,
+    healCdMs: 5000,
+    effect: { hpPct: 100, mpPct: 50, shieldSec: 2.5, cleanse: true },
+  },
+  chia_khoa_ss2: {
+    id: 'chia_khoa_ss2',
+    name: 'Chìa Khóa SS2',
+    type: 'talisman',
+    rarity: 'thần',
+    description: 'Chiến lợi phẩm cấm kỵ từ thực thể [U̷n̸k̶n̴o̵w̸n̵]. Có thể đổi ngay lấy 1,000,000 Linh Thạch + 1,000,000 Tiên Ngọc, hoặc giữ lại chờ mở khóa bản cập nhật SS2!',
+    sellPrice: 0,
+  },
 };
+
+export const MARKET_POTION_IDS = ['thuoc_hoi_mau_nho', 'thuoc_hoi_mau_lon', 'bat_tu_than_thuy'] as const;
 
 export interface TitleDef {
   id: string;
@@ -2062,7 +2138,7 @@ function closestPointOnSegment(px: number, py: number, ax: number, ay: number, b
   return [ax + t * dx, ay + t * dy];
 }
 
-export type WorldId = 'sect' | 'pvp' | 'trial';
+export type WorldId = 'sect' | 'pvp' | 'trial' | 'glitch';
 
 export const SECT_TO_PVP_PORTAL = { x: 1935, y: 2100, radius: 75 };
 export const PVP_TO_SECT_PORTAL = { x: 1920, y: 2095, radius: 75 };
@@ -2209,8 +2285,33 @@ export const PVP_ZONES: ZoneDef[] = [
   },
 ];
 
+export const GLITCH_ZONES: ZoneDef[] = [
+  {
+    id: 'glitch-arena',
+    name: 'VÙNG LỖI · N̸U̷L̵L̸_S̸E̷C̵T̸O̷R̵',
+    subtitle: 'E̷n̸t̶i̴t̵y̸: U̷n̸k̶n̴o̵w̸n̵',
+    centerX: 1920,
+    centerY: 1050,
+    qiMultiplier: 2.5,
+    description: 'Không gian bị bẻ cong bởi thực thể vô danh. Bấm nút Hồi Máu liên tục và né kỹ năng để sống sót! Đi xuống cổng phía Nam để thoát.',
+    color: '#c87cff',
+    walkPolys: [
+      // Central floating glitched Taiji arena (measured directly from mapglitch.jpg)
+      [
+        [1920, 560], [2340, 600], [2680, 725], [2880, 910], [2905, 1110], [2750, 1320], [2440, 1490],
+        [1920, 1550], [1400, 1490], [1090, 1320], [935, 1110], [960, 910], [1160, 725], [1500, 600],
+      ],
+      // Upper rift altar steps
+      [[1710, 415], [2130, 415], [2130, 610], [1710, 610]],
+      // South ruined gate & courtyard exit
+      [[1750, 1490], [2090, 1490], [2090, 1980], [1750, 1980]],
+      [[1330, 1690], [2510, 1690], [2510, 1960], [1330, 1960]],
+    ],
+  },
+];
+
 export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect'): boolean {
-  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : ZONES;
+  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : ZONES;
   let inAnyZone = false;
   for (const zone of list) {
     for (const poly of zone.walkPolys) {
@@ -2232,7 +2333,7 @@ export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect')
 
 export function clampToNearestWalkable(x: number, y: number, worldId: WorldId = 'sect'): { x: number; y: number } {
   if (isPointWalkable(x, y, worldId)) return { x, y };
-  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : ZONES;
+  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : ZONES;
   let bestX = x;
   let bestY = y;
   let bestDist = Infinity;
@@ -2283,7 +2384,7 @@ export function getBridgeElevationAt(x: number, y: number, isFlying: boolean, wo
 }
 
 export function getZoneAtPoint(x: number, y: number, worldId: WorldId = 'sect'): ZoneDef {
-  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : ZONES;
+  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : ZONES;
   for (const zone of list) {
     for (const poly of zone.walkPolys) {
       if (pointInPoly(x, y, poly)) {

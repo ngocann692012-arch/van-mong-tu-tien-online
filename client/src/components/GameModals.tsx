@@ -4,6 +4,7 @@ import {
   DAILY_REWARDS,
   GONGFA_LIST,
   ITEMS,
+  MARKET_POTION_IDS,
   PETS,
   PVP_SPAWN,
   PVP_ZONES,
@@ -84,6 +85,7 @@ interface Props {
   onSend: (msg: ClientMessage) => void;
   onInspectPlayer: (id: string) => void;
   onNavigateToZone: (zoneId: string) => void;
+  initialBagTab?: 'bag' | 'market';
 }
 
 export const GameModals: React.FC<Props> = ({
@@ -113,8 +115,12 @@ export const GameModals: React.FC<Props> = ({
   onSend,
   onInspectPlayer,
   onNavigateToZone,
+  initialBagTab,
 }) => {
-  const [bagTab, setBagTab] = useState<'bag' | 'market'>('bag');
+  const [bagTab, setBagTab] = useState<'bag' | 'market'>(initialBagTab || 'bag');
+  useEffect(() => {
+    if (modal === 'hanhtrang' && initialBagTab) setBagTab(initialBagTab);
+  }, [modal, initialBagTab]);
   const [profileTab, setProfileTab] = useState<'overview' | 'stats' | 'forge' | 'tower' | 'achievements'>('overview');
   const [lbTab, setLbTab] = useState<'power' | 'level' | 'pvp' | 'beasts' | 'tower' | 'wealth' | 'sect'>('power');
   const [sectInput, setSectInput] = useState('');
@@ -1730,23 +1736,65 @@ export const GameModals: React.FC<Props> = ({
                   {Object.entries(self.inventory).map(([itemId, qty]) => {
                     const item = ITEMS[itemId];
                     if (!item) return null;
+                    const isSs2Key = itemId === 'chia_khoa_ss2';
                     return (
-                      <div key={itemId} className="px-box px-box-indigo" style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div
+                        key={itemId}
+                        className="px-box px-box-indigo"
+                        style={{
+                          padding: 10,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                          borderColor: isSs2Key ? '#e85cff' : undefined,
+                          background: isSs2Key ? 'rgba(32, 10, 48, 0.92)' : undefined,
+                        }}
+                      >
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}>
-                          <span style={{ color: item.rarity === 'tiên' ? '#f5c451' : item.rarity === 'linh' ? '#8ce2ff' : '#58e396' }}>{item.name}</span>
+                          <span style={{ color: isSs2Key ? '#f5d0fe' : item.rarity === 'tiên' ? '#f5c451' : item.rarity === 'linh' ? '#8ce2ff' : '#58e396' }}>
+                            {isSs2Key ? '🔑 ' : ''}{item.name}
+                          </span>
                           <span style={{ color: '#f5c451' }}>x{qty}</span>
                         </div>
                         <div style={{ fontSize: 12, color: '#9aa8c7', flex: 1 }}>{item.description}</div>
+                        {isSs2Key && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                            <button
+                              className="px-btn px-btn-gold"
+                              style={{ padding: '5px 8px', fontSize: 11 }}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    'Dùng 1 [Chìa Khóa SS2] để đổi lấy 1,000,000 Linh Thạch + 1,000,000 Tiên Ngọc ngay?\n(Chọn Hủy nếu bạn muốn giữ lại đợi bản cập nhật SS2!)'
+                                  )
+                                ) {
+                                  sfx.breakthrough();
+                                  onSend({ type: 'redeem_ss2_key' });
+                                }
+                              }}
+                            >
+                              💎 Đổi 1,000,000 Đá + 1,000,000 Ngọc
+                            </button>
+                            <div style={{ fontSize: 10, color: '#d8b4fe', textAlign: 'center' }}>
+                              🔒 Hoặc giữ trong túi chờ mở khóa SS2!
+                            </div>
+                          </div>
+                        )}
                         {item.effect && (
                           <button
                             className="px-btn px-btn-jade"
                             style={{ padding: '4px 8px', fontSize: 12 }}
                             onClick={() => {
-                              sfx.pickup();
-                              onSend({ type: 'use_item', itemId });
+                              if (item.isHealPotion) {
+                                sfx.healPotion();
+                                onSend({ type: 'quick_heal', itemId });
+                              } else {
+                                sfx.pickup();
+                                onSend({ type: 'use_item', itemId });
+                              }
                             }}
                           >
-                            Sử Dụng
+                            {item.isHealPotion ? '🧪 Uống Hồi Máu' : 'Sử Dụng'}
                           </button>
                         )}
                       </div>
@@ -1755,6 +1803,47 @@ export const GameModals: React.FC<Props> = ({
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {/* NPC Chưởng Quỹ Chợ Đen — Quầy Thuốc Hồi Máu (Essential for Easter Egg Boss!) */}
+                  <div className="px-box" style={{ padding: 10, borderColor: '#52e8b8', background: 'rgba(10, 28, 30, 0.85)' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#58e396', marginBottom: 6 }}>
+                      🧪 Quầy Thuốc Hồi Máu · Chưởng Quỹ Chợ Đen (Dùng nhanh bằng nút 🧪 góc phải / phím Q)
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
+                      {MARKET_POTION_IDS.map((pid) => {
+                        const pItem = ITEMS[pid];
+                        if (!pItem || !pItem.shopPrice) return null;
+                        const owned = self.inventory[pid] || 0;
+                        return (
+                          <div key={pid} className="px-box px-box-indigo" style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 13 }}>
+                              <span style={{ color: pItem.rarity === 'tiên' ? '#f5c451' : pItem.rarity === 'linh' ? '#8ce2ff' : '#58e396' }}>
+                                {pItem.name}
+                              </span>
+                              <span style={{ fontSize: 11, color: '#9aa8c7' }}>Có: {owned}</span>
+                            </div>
+                            <div style={{ fontSize: 11, color: '#cbd5e1', flex: 1 }}>{pItem.description}</div>
+                            <div style={{ fontSize: 11, color: '#ffe27a' }}>Giá: {pItem.shopPrice.toLocaleString('en-US')} Linh Thạch</div>
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              {[1, 5, 10].map((q) => (
+                                <button
+                                  key={q}
+                                  className="px-btn px-btn-jade"
+                                  style={{ flex: 1, padding: '3px 4px', fontSize: 11 }}
+                                  onClick={() => {
+                                    sfx.pickup();
+                                    onSend({ type: 'buy_shop_potion', itemId: pid, qty: q });
+                                  }}
+                                >
+                                  Mua x{q}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   {/* Quick Sell Form */}
                   <div className="px-box px-box-indigo" style={{ padding: 10, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <select
@@ -2851,7 +2940,7 @@ export const GameModals: React.FC<Props> = ({
                   alt="Map"
                   style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.55 }}
                 />
-                {(self.worldId === 'pvp' ? PVP_ZONES : ZONES).map((z) => {
+                {(self.worldId === 'pvp' ? PVP_ZONES : ZONES.filter((zz) => !zz.hidden)).map((z) => {
                   const pxLeft = `${(z.centerX / WORLD_WIDTH) * 100}%`;
                   const pxTop = `${(z.centerY / WORLD_HEIGHT) * 100}%`;
                   const hereCount = players.filter((p) => getZoneAtPoint(p.x, p.y, self.worldId).id === z.id).length;

@@ -396,6 +396,23 @@ class CultivationAudio {
     this.tone(98.0, 92.5, 0.15, 'sawtooth', 0.085, 0);
     this.tone(196.0, 185.0, 0.12, 'triangle', 0.06, 0.01);
   }
+
+  glitch(heavy = false) {
+    this.unlockAndStartBgm();
+    const steps = heavy ? 6 : 3;
+    for (let i = 0; i < steps; i++) {
+      const f = 90 + ((i * 317 + Math.floor(Math.random() * 600)) % 1200);
+      this.tone(f, f * (i % 2 === 0 ? 0.45 : 1.75), 0.07, i % 2 === 0 ? 'sawtooth' : 'square', heavy ? 0.1 : 0.065, i * 0.045);
+    }
+    this.noise(heavy ? 0.34 : 0.15, heavy ? 2200 : 3400, 1.1, heavy ? 0.11 : 0.065, 0.02);
+  }
+
+  healPotion() {
+    this.unlockAndStartBgm();
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      this.tone(f, f * 1.02, 0.14, 'sine', 0.08, idx * 0.045);
+    });
+  }
 }
 
 export const sfx = new CultivationAudio();

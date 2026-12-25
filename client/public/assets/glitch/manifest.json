@@ -1,0 +1,20 @@
+{
+  "worldWidth": 3840,
+  "worldHeight": 2160,
+  "skyBackdrop": "/assets/glitch/glitch-sky.webp",
+  "clouds": [],
+  "islands": [
+    {
+      "id": "glitch-arena",
+      "file": "/assets/glitch/glitch-arena.webp",
+      "x": 0,
+      "y": 0,
+      "w": 3840,
+      "h": 2160,
+      "bobAmp": 0,
+      "bobSpeed": 0,
+      "z": 1
+    }
+  ],
+  "occluders": []
+}
