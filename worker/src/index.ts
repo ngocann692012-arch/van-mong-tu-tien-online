@@ -64,11 +64,35 @@ import type {
   PlayerPublicState,
   RecoveryRequestSummary,
   SectInfo,
+  SectLeaderboardEntry,
   ServerMessage,
   UserRole,
   VfxEvent,
+  WorldBossBannerState,
   WorldEntityState,
 } from '../../shared/protocol';
+import {
+  ACHIEVEMENTS,
+  EQUIP_RARITIES,
+  EQUIP_SLOTS,
+  MAX_LEVEL,
+  PARTNER_BUFF_RADIUS,
+  PARTNER_EXP_BONUS_PCT,
+  PARTNER_QI_BONUS_PCT,
+  WORLD_BOSS_ROSTER,
+  type EquipSlotId,
+  type EquipmentMap,
+  type StatPoints,
+  applyExpGain,
+  computeAllocatedStatBonus,
+  computeEquipmentBonus,
+  computeLevelBonus,
+  expForLevel,
+  forgeEquipmentItem,
+  getForgeCost,
+  getFreeStatPoints,
+  getTowerFloorDef,
+} from '../../shared/expansion';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -136,6 +160,9 @@ export class GameWorldDO extends DurableObject<Env> {
   pendingVfx: VfxEvent[] = [];
   pendingTexts: FloatingTextEvent[] = [];
   entityAi = new Map<string, EntityAiState>();
+  worldBossDps = new Map<string, { name: string; username?: string; damage: number }>();
+  lastWorldBossSpawnAt = 0;
+  worldBossRotation = 0;
   lastCombatAt = 0;
   lastInputAt = 0;
 
@@ -290,6 +317,14 @@ export class GameWorldDO extends DurableObject<Env> {
       "ALTER TABLE characters ADD COLUMN pity_leg INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE characters ADD COLUMN chaos_stacks INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE characters ADD COLUMN admin_bonus_json TEXT NOT NULL DEFAULT '{}'",
+      "ALTER TABLE characters ADD COLUMN level INTEGER NOT NULL DEFAULT 1",
+      "ALTER TABLE characters ADD COLUMN exp REAL NOT NULL DEFAULT 0",
+      "ALTER TABLE characters ADD COLUMN tower_floor INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE characters ADD COLUMN stat_points_json TEXT NOT NULL DEFAULT '{}'",
+      "ALTER TABLE characters ADD COLUMN equipment_json TEXT NOT NULL DEFAULT '{}'",
+      "ALTER TABLE characters ADD COLUMN achievements_json TEXT NOT NULL DEFAULT '[]'",
+      "ALTER TABLE characters ADD COLUMN perfect_dodges INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE characters ADD COLUMN partner_id TEXT DEFAULT NULL",
     ];
     for (const m of migrations) {
       try {
@@ -696,7 +731,7 @@ export class GameWorldDO extends DurableObject<Env> {
   private loadPlayerIntoMemory(accountId: string): { seconds: number; tuViGained: number } | undefined {
     const sql = this.ctx.storage.sql;
     const rows = sql.exec<any>('SELECT * FROM characters WHERE account_id = ?', accountId).toArray();
-    const accs = sql.exec<{ last_seen_at: number; role: string; banned: number; muted: number }>('SELECT last_seen_at, role, banned, muted FROM accounts WHERE id = ?', accountId).toArray();
+    const accs = sql.exec<{ username: string; last_seen_at: number; role: string; banned: number; muted: number }>('SELECT username, last_seen_at, role, banned, muted FROM accounts WHERE id = ?', accountId).toArray();
     if (rows.length === 0 || accs.length === 0 || accs[0].banned) return undefined;
 
     const row = rows[0];
@@ -745,8 +780,45 @@ export class GameWorldDO extends DurableObject<Env> {
       adminBonus = {};
     }
 
+    let statPoints: StatPoints = { vit: 0, str: 0, agi: 0, spi: 0 };
+    try {
+      const ps = JSON.parse(row.stat_points_json || '{}');
+      if (ps && typeof ps === 'object') {
+        statPoints = {
+          vit: Math.max(0, Number(ps.vit) || 0),
+          str: Math.max(0, Number(ps.str) || 0),
+          agi: Math.max(0, Number(ps.agi) || 0),
+          spi: Math.max(0, Number(ps.spi) || 0),
+        };
+      }
+    } catch {
+      // default
+    }
+
+    let equipment: EquipmentMap = {};
+    try {
+      const pe = JSON.parse(row.equipment_json || '{}');
+      if (pe && typeof pe === 'object') equipment = pe;
+    } catch {
+      equipment = {};
+    }
+
+    let claimedAchievements: string[] = [];
+    try {
+      const pa = JSON.parse(row.achievements_json || '[]');
+      if (Array.isArray(pa)) claimedAchievements = pa.filter((x): x is string => typeof x === 'string');
+    } catch {
+      claimedAchievements = [];
+    }
+
+    const level = Math.max(1, Math.min(MAX_LEVEL, Math.floor(row.level || 1)));
+    const exp = Math.max(0, Math.floor(row.exp || 0));
+    const partnerId: string | null = row.partner_id || null;
+    const partnerName = partnerId ? this.getPlayerDisplayName(partnerId) : null;
+
     const player: OnlinePlayer = {
       id: accountId,
+      username: acc.username,
       name: row.name,
       role,
       skinId: resolveAllowedSkin(row.skin_id, role, unlockedSkins),
@@ -757,6 +829,19 @@ export class GameWorldDO extends DurableObject<Env> {
       chaosStacks: row.chaos_stacks || 0,
       talentSpeedPct: 0,
       adminBonus,
+      level,
+      exp,
+      maxExp: expForLevel(level),
+      towerFloor: Math.max(0, Math.floor(row.tower_floor || 0)),
+      statPoints,
+      statPointsFree: getFreeStatPoints(level, statPoints),
+      equipment,
+      claimedAchievements,
+      perfectDodges: Math.max(0, Math.floor(row.perfect_dodges || 0)),
+      partnerId,
+      partnerName,
+      partnerRequestFrom: null,
+      activeTowerFloor: 0,
       stunnedUntil: 0,
       deviationKind: 'none',
       deviationUntil: 0,
@@ -877,6 +962,121 @@ export class GameWorldDO extends DurableObject<Env> {
     return rows.length ? rows[0].name : null;
   }
 
+  private getPlayerDisplayName(accountId: string): string | null {
+    const live = this.players.get(accountId);
+    if (live) return live.name;
+    const rows = this.ctx.storage.sql.exec<{ name: string }>('SELECT name FROM characters WHERE account_id = ?', accountId).toArray();
+    return rows.length ? rows[0].name : null;
+  }
+
+  private isNearPartner(p: OnlinePlayer): boolean {
+    if (!p.partnerId) return false;
+    const partner = this.players.get(p.partnerId);
+    if (!partner || partner.worldId !== p.worldId) return false;
+    return Math.hypot(partner.x - p.x, partner.y - p.y) <= PARTNER_BUFF_RADIUS;
+  }
+
+  private grantExp(p: OnlinePlayer, baseExp: number, now: number) {
+    if (baseExp <= 0 || p.level >= MAX_LEVEL) return;
+    const partnerMult = this.isNearPartner(p) ? 1 + PARTNER_EXP_BONUS_PCT / 100 : 1;
+    const gain = Math.max(1, Math.round(baseExp * partnerMult));
+    const res = applyExpGain(p.level, p.exp, gain);
+    p.level = res.level;
+    p.exp = res.exp;
+    p.maxExp = expForLevel(p.level);
+    p.statPointsFree = getFreeStatPoints(p.level, p.statPoints);
+    if (res.levelsGained > 0) {
+      this.computeStats(p, now);
+      if (p.level % 10 === 0) {
+        p.hp = p.maxHp;
+        p.mp = p.maxMp;
+      }
+      this.pendingVfx.push({
+        id: crypto.randomUUID(),
+        worldId: p.worldId,
+        ownerId: p.worldId === 'trial' ? p.id : undefined,
+        kind: 'dotpha',
+        x: p.x,
+        y: p.y,
+      });
+      this.pendingTexts.push({
+        id: crypto.randomUUID(),
+        worldId: p.worldId,
+        ownerId: p.worldId === 'trial' ? p.id : undefined,
+        x: p.x,
+        y: p.y - 58,
+        text: `⭐ LÊN CẤP Lv.${p.level}! (+${res.levelsGained * 3} Tiềm Năng)`,
+        color: '#ffe27a',
+        kind: 'system',
+      });
+      if ([50, 100, 250, 500, 900, 1500, 2000, 2400].includes(p.level)) {
+        this.pushChat('system', 'sys', 'Thiên Đạo', 'CẤP ĐỘ', '#f5c451', `🌟 ${p.name} (@${p.username}) vừa đột phá mốc Cấp Độ Lv.${p.level}!`);
+      }
+    }
+  }
+
+  private getWorldBossBanner(): WorldBossBannerState | null {
+    const wb = this.entities.find((e) => e.kind === 'world_boss' && e.hp > 0);
+    if (!wb) return null;
+    const topDps = Array.from(this.worldBossDps.values())
+      .sort((a, b) => b.damage - a.damage)
+      .slice(0, 5);
+    return {
+      id: wb.id,
+      name: wb.name,
+      hp: wb.hp,
+      maxHp: wb.maxHp,
+      x: wb.x,
+      y: wb.y,
+      topDps,
+    };
+  }
+
+  private spawnWorldBoss(now: number, triggeredByAdmin = false) {
+    if (this.entities.some((e) => e.kind === 'world_boss' && e.hp > 0)) return false;
+    const def = WORLD_BOSS_ROSTER[this.worldBossRotation % WORLD_BOSS_ROSTER.length];
+    this.worldBossRotation += 1;
+    this.lastWorldBossSpawnAt = now;
+    this.worldBossDps.clear();
+    let maxLv = 20;
+    for (const op of this.players.values()) maxLv = Math.max(maxLv, op.level || 1);
+    const scale = 1 + Math.min(25, maxLv / 45);
+    const totalHp = Math.round(def.baseHp * scale);
+    this.entities.push({
+      id: `wb_${now}`,
+      worldId: 'sect',
+      kind: 'world_boss',
+      name: def.name,
+      zoneId: 'dien-vo-truong',
+      x: def.x,
+      y: def.y,
+      hp: totalHp,
+      maxHp: totalHp,
+      respawnAt: 0,
+      hitFlashUntil: 0,
+      bossRealmId: def.spriteRow,
+    });
+    this.pendingVfx.push({
+      id: crypto.randomUUID(),
+      worldId: 'sect',
+      kind: 'thien_kiep',
+      x: def.x,
+      y: def.y,
+      color: def.color,
+      radius: 280,
+    });
+    this.pushChat(
+      'system',
+      'sys',
+      'Cổ Thần Giáng Lâm',
+      'WORLD BOSS',
+      '#ff9640',
+      `🐉 ${triggeredByAdmin ? '[Admin Triệu Hồi] ' : ''}Boss Thế Giới [${def.name}] (HP: ${totalHp.toLocaleString('en-US')}) vừa giáng lâm tại Diễn Võ Trường! Toàn server hợp lực đánh nhận Tiên Ngọc & EXP khủng!`
+    );
+    this.broadcast({ type: 'toast', text: `🐉 BOSS THẾ GIỚI [${def.name}] đã xuất hiện tại Diễn Võ Trường!`, tone: 'gold' });
+    return true;
+  }
+
   private computeStats(p: OnlinePlayer, now: number) {
     const realm = REALMS[Math.min(REALMS.length - 1, Math.max(0, p.realmId))];
     let qiBonusPct = 0;
@@ -900,11 +1100,14 @@ export class GameWorldDO extends DurableObject<Env> {
       hpRatio: p.hp / Math.max(1, p.maxHp || realm.maxHp),
       chaosStacks: p.chaosStacks || 0,
     });
+    const lvBonus = computeLevelBonus(p.level);
+    const statBonus = computeAllocatedStatBonus(p.statPoints);
+    const eqBonus = computeEquipmentBonus(p.equipment);
     const ab = p.adminBonus || {};
-    qiBonusPct += tSum.qiPct + (ab.qiPct || 0);
+    qiBonusPct += tSum.qiPct + statBonus.qiPct + eqBonus.qiPct + (ab.qiPct || 0);
     hpBonusPct += tSum.hpPct;
     atkBonusPct += tSum.atkPct + tSum.weaponDmgPct;
-    p.talentSpeedPct = tSum.speedPct;
+    p.talentSpeedPct = tSum.speedPct + statBonus.speedPct;
 
     const zone = getZoneAtPoint(p.x, p.y, p.worldId);
     let mult = zone.qiMultiplier;
@@ -918,11 +1121,14 @@ export class GameWorldDO extends DurableObject<Env> {
     if (p.doublePillUntil > now) mult = Number((mult * 2.0).toFixed(2));
     if (p.tuLinhBuffUntil > now) mult = Number((mult * 1.3).toFixed(2));
     if (p.shieldUntil > now) mult = Number((mult * 1.25).toFixed(2));
+    if (this.isNearPartner(p)) mult = Number((mult * (1 + PARTNER_QI_BONUS_PCT / 100)).toFixed(2));
     if (p.role === 'admin') mult = Number((mult * 1.5).toFixed(2));
 
-    p.maxHp = Math.max(100, Math.round(realm.maxHp * (1 + hpBonusPct / 100)) + (ab.hp || 0));
-    p.maxMp = Math.max(50, realm.maxMp + (ab.mp || 0));
+    p.maxHp = Math.max(100, Math.round((realm.maxHp + lvBonus.hp + statBonus.hp + eqBonus.hp) * (1 + hpBonusPct / 100)) + (ab.hp || 0));
+    p.maxMp = Math.max(50, realm.maxMp + lvBonus.mp + statBonus.mp + eqBonus.mp + (ab.mp || 0));
     p.maxTuVi = realm.maxTuVi;
+    p.maxExp = expForLevel(p.level);
+    p.statPointsFree = getFreeStatPoints(p.level, p.statPoints);
     p.hp = Math.min(p.hp, p.maxHp);
     p.mp = Math.min(p.mp, p.maxMp);
 
@@ -930,17 +1136,18 @@ export class GameWorldDO extends DurableObject<Env> {
     const tauHoaAtkMult = activeDeviation === 'tau_hoa' ? 1.35 : 1;
     const injuredQiMult = activeDeviation === 'injured' ? 0.8 : 1;
 
-    const effectiveAtk = Math.max(1, Math.round(realm.baseAtk * (1 + atkBonusPct / 100) * tauHoaAtkMult) + (ab.atk || 0));
+    const effectiveAtk = Math.max(1, Math.round((realm.baseAtk + lvBonus.atk + statBonus.atk + eqBonus.atk) * (1 + atkBonusPct / 100) * tauHoaAtkMult) + (ab.atk || 0));
     const wDef = getWeaponDef(p.weaponId);
     p.atk = effectiveAtk;
-    p.critChance = Number(Math.min(0.99, Math.max(0.01, wDef.basicAttack.critChance + p.realmId * 0.006 + (p.weaponLevel || 0) * 0.01 + (tSum.critChancePct + (ab.critPct || 0)) / 100)).toFixed(3));
+    p.critChance = Number(Math.min(0.99, Math.max(0.01, wDef.basicAttack.critChance + p.realmId * 0.005 + (p.weaponLevel || 0) * 0.01 + (tSum.critChancePct + statBonus.critPct + eqBonus.critPct + (ab.critPct || 0)) / 100)).toFixed(3));
     p.qiPerSec = Math.max(1, Math.round(realm.qiPerSec * Math.max(0.5, 1 + qiBonusPct / 100) * injuredQiMult));
     p.qiMultiplier = Number(mult.toFixed(1));
     p.combatPower = Math.round(
-      p.maxHp * 1.8 * (1 + tSum.defPct / 200) +
+      p.maxHp * 1.8 * (1 + (tSum.defPct + statBonus.defPct) / 200) +
         p.maxMp * 1.4 +
         effectiveAtk * 32 +
         (p.realmId + 1) * 450 +
+        p.level * 120 +
         (p.weaponLevel || 0) * 380 +
         (p.petId ? 1200 : 0) +
         (p.chaosStacks || 0) * 1800
@@ -948,21 +1155,7 @@ export class GameWorldDO extends DurableObject<Env> {
   }
 
   private getEffectiveAtk(p: OnlinePlayer): number {
-    const realm = REALMS[Math.min(REALMS.length - 1, Math.max(0, p.realmId))];
-    let atkBonusPct = (p.weaponLevel || 0) * 8;
-    for (const gf of GONGFA_LIST) atkBonusPct += (p.gongfa[gf.id] || 0) * gf.atkPctPerLevel;
-    if (p.petId) {
-      const pet = PETS.find((x) => x.id === p.petId);
-      if (pet) atkBonusPct += pet.atkBonusPct;
-    }
-    const tSum = computeTalentSummary(p.talents, {
-      weaponId: p.weaponId,
-      hpRatio: p.hp / Math.max(1, p.maxHp || realm.maxHp),
-      chaosStacks: p.chaosStacks || 0,
-    });
-    atkBonusPct += tSum.atkPct + tSum.weaponDmgPct;
-    const activeDev = (p.deviationUntil || 0) > Date.now() ? p.deviationKind : 'none';
-    return Math.max(1, Math.round(realm.baseAtk * (1 + atkBonusPct / 100) * (activeDev === 'tau_hoa' ? 1.35 : 1)) + (p.adminBonus?.atk || 0));
+    return p.atk || REALMS[Math.min(REALMS.length - 1, Math.max(0, p.realmId))].baseAtk;
   }
 
   private persistPlayer(p: OnlinePlayer) {
@@ -975,7 +1168,9 @@ export class GameWorldDO extends DurableObject<Env> {
         double_pill_until = ?, tu_linh_buff_until = ?, tribulation_buff_until = ?, pvp_kills = ?, combat_power = ?, god_mode = ?,
         title_id = ?, bio = ?, last_checkin_day = ?, checkin_streak = ?,
         beasts_killed = ?, pills_crafted = ?, treasures_opened = ?, weapon_level = ?, unlocked_skins_json = ?,
-        talents_json = ?, pity_epic = ?, pity_leg = ?, chaos_stacks = ?, admin_bonus_json = ?, updated_at = ?
+        talents_json = ?, pity_epic = ?, pity_leg = ?, chaos_stacks = ?, admin_bonus_json = ?,
+        level = ?, exp = ?, tower_floor = ?, stat_points_json = ?, equipment_json = ?, achievements_json = ?, perfect_dodges = ?, partner_id = ?,
+        updated_at = ?
       WHERE account_id = ?`,
       p.name, p.skinId, p.weaponId, p.worldId === 'trial' ? 'sect' : p.worldId, p.realmId, p.tuVi, p.hp, p.mp, p.spiritStones, p.immortalJade,
       p.worldId === 'trial' ? 1920 : p.x, p.worldId === 'trial' ? 1270 : p.y, JSON.stringify(p.inventory), JSON.stringify(p.gongfa), JSON.stringify(p.ownedPets), p.petId,
@@ -987,13 +1182,23 @@ export class GameWorldDO extends DurableObject<Env> {
       p.pityLeg || 0,
       p.chaosStacks || 0,
       JSON.stringify(p.adminBonus || {}),
+      p.level || 1,
+      p.exp || 0,
+      p.towerFloor || 0,
+      JSON.stringify(p.statPoints || { vit: 0, str: 0, agi: 0, spi: 0 }),
+      JSON.stringify(p.equipment || {}),
+      JSON.stringify(p.claimedAchievements || []),
+      p.perfectDodges || 0,
+      p.partnerId || null,
       Date.now(), p.id
     );
   }
 
   private toPublic(p: OnlinePlayer): PlayerPublicState {
     return {
-      id: p.id, name: p.name, role: p.role, skinId: p.skinId, weaponId: p.weaponId, worldId: p.worldId, realmId: p.realmId,
+      id: p.id, username: p.username, name: p.name, role: p.role, skinId: p.skinId, weaponId: p.weaponId, worldId: p.worldId, realmId: p.realmId,
+      level: p.level || 1, exp: Math.round(p.exp || 0), maxExp: p.maxExp || expForLevel(p.level || 1),
+      towerFloor: p.towerFloor || 0, partnerName: p.partnerName || null,
       titleId: p.titleId, bio: p.bio,
       x: p.x, y: p.y, vx: p.vx, vy: p.vy, facing: p.facing, anim: p.anim, flying: p.flying,
       meditating: p.meditating, autoCultivate: p.autoCultivate, godMode: p.godMode, shieldUntil: p.shieldUntil,
@@ -1020,6 +1225,15 @@ export class GameWorldDO extends DurableObject<Env> {
       chaosStacks: p.chaosStacks || 0,
       talentSpeedPct: p.talentSpeedPct || 0,
       adminBonus: p.adminBonus || {},
+      statPoints: p.statPoints || { vit: 0, str: 0, agi: 0, spi: 0 },
+      statPointsFree: getFreeStatPoints(p.level || 1, p.statPoints),
+      equipment: p.equipment || {},
+      claimedAchievements: p.claimedAchievements || [],
+      perfectDodges: p.perfectDodges || 0,
+      partnerId: p.partnerId || null,
+      partnerRequestFrom: p.partnerRequestFrom || null,
+      activeTowerFloor: p.activeTowerFloor || 0,
+      worldBoss: p.worldId === 'sect' ? this.getWorldBossBanner() : null,
       inventory: p.inventory, ownedPets: p.ownedPets, activeQuestId: p.activeQuestId,
       questProgress: p.questProgress, lastCheckinDay: p.lastCheckinDay, checkinStreak: p.checkinStreak, muted: p.muted,
       cooldowns: p.cooldowns,
@@ -1053,22 +1267,68 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private getLeaderboard(): LeaderboardEntry[] {
     const rows = this.ctx.storage.sql.exec<any>(`
-      SELECT c.account_id as id, c.name, c.skin_id as skinId, c.weapon_id as weaponId, c.realm_id as realmId,
-             c.title_id as titleId, c.combat_power as combatPower, c.pvp_kills as pvpKills, s.name as sectName
+      SELECT c.account_id as id, a.username, c.name, c.skin_id as skinId, c.weapon_id as weaponId, c.realm_id as realmId,
+             c.level, c.title_id as titleId, c.combat_power as combatPower, c.pvp_kills as pvpKills,
+             c.beasts_killed as beastsKilled, c.spirit_stones as spiritStones, c.immortal_jade as immortalJade,
+             c.tower_floor as towerFloor, s.name as sectName
       FROM characters c
       JOIN accounts a ON a.id = c.account_id
       LEFT JOIN sects s ON s.id = c.sect_id
       WHERE a.role != 'admin' AND a.banned = 0
-      ORDER BY c.pvp_kills DESC, c.realm_id DESC, c.combat_power DESC
-      LIMIT 30
+      ORDER BY c.combat_power DESC, c.level DESC, c.realm_id DESC
+      LIMIT 60
     `).toArray();
-    return rows.map((r) => ({ ...r, titleId: r.titleId || 'tan_tu', weaponId: WEAPONS.some((w) => w.id === r.weaponId) ? r.weaponId : 'kiem', online: this.players.has(r.id) }));
+    return rows.map((r) => {
+      const live = this.players.get(r.id);
+      const stones = live ? live.spiritStones : (r.spiritStones || 0);
+      const jade = live ? live.immortalJade : (r.immortalJade || 0);
+      return {
+        id: r.id,
+        username: r.username,
+        name: live ? live.name : r.name,
+        skinId: live ? live.skinId : r.skinId,
+        weaponId: WEAPONS.some((w) => w.id === (live ? live.weaponId : r.weaponId)) ? (live ? live.weaponId : r.weaponId) : 'kiem',
+        realmId: live ? live.realmId : (r.realmId || 0),
+        level: live ? (live.level || 1) : (r.level || 1),
+        titleId: live ? live.titleId : (r.titleId || 'tan_tu'),
+        combatPower: live ? live.combatPower : (r.combatPower || 0),
+        pvpKills: live ? live.pvpKills : (r.pvpKills || 0),
+        beastsKilled: live ? live.beastsKilled : (r.beastsKilled || 0),
+        wealth: stones + jade * 100,
+        towerFloor: live ? (live.towerFloor || 0) : (r.towerFloor || 0),
+        sectName: live ? live.sectName : (r.sectName || null),
+        online: Boolean(live),
+      };
+    });
+  }
+
+  private getSectLeaderboard(): SectLeaderboardEntry[] {
+    const rows = this.ctx.storage.sql.exec<any>(`
+      SELECT s.id, s.name, s.leader_name as leaderName,
+             COUNT(c.account_id) as memberCount,
+             COALESCE(SUM(c.combat_power), 0) as totalCombatPower,
+             COALESCE(AVG(c.level), 1) as avgLevel
+      FROM sects s
+      LEFT JOIN characters c ON c.sect_id = s.id
+      LEFT JOIN accounts a ON a.id = c.account_id AND a.banned = 0 AND a.role != 'admin'
+      GROUP BY s.id
+      ORDER BY totalCombatPower DESC
+      LIMIT 25
+    `).toArray();
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      leaderName: r.leaderName,
+      memberCount: Number(r.memberCount) || 0,
+      totalCombatPower: Math.round(Number(r.totalCombatPower) || 0),
+      avgLevel: Math.round(Number(r.avgLevel) || 1),
+    }));
   }
 
   private getAdminAccountSummaries(): AdminPlayerSummary[] {
     const rows = this.ctx.storage.sql.exec<any>(`
       SELECT a.id, a.username, c.name, a.role, a.banned, a.perma_banned as permaBanned, a.ban_reason as banReason, a.last_ip as lastIp, a.muted,
-             c.realm_id as realmId, c.weapon_id as weaponId, c.weapon_level as weaponLevel, c.skin_id as skinId, c.unlocked_skins_json as unlockedSkinsJson,
+             c.realm_id as realmId, c.level, c.exp, c.tower_floor as towerFloor, c.weapon_id as weaponId, c.weapon_level as weaponLevel, c.skin_id as skinId, c.unlocked_skins_json as unlockedSkinsJson,
              c.spirit_stones as spiritStones, c.immortal_jade as immortalJade, c.tu_vi as tuVi,
              c.combat_power as combatPower, c.pvp_kills as pvpKills, c.world_id as worldId, c.x, c.y,
              c.talents_json as talentsJson, c.chaos_stacks as chaosStacks, c.admin_bonus_json as adminBonusJson
@@ -1111,6 +1371,9 @@ export class GameWorldDO extends DurableObject<Env> {
         name: live ? live.name : r.name,
         role: r.role === 'admin' ? 'admin' : 'player',
         realmId: live ? live.realmId : r.realmId,
+        level: live ? (live.level || 1) : (r.level || 1),
+        exp: live ? (live.exp || 0) : (r.exp || 0),
+        towerFloor: live ? (live.towerFloor || 0) : (r.towerFloor || 0),
         weaponId: resolveAllowedWeapon(live ? live.weaponId : r.weaponId, r.role, unlockedSkins),
         weaponLevel: live ? live.weaponLevel || 0 : r.weaponLevel || 0,
         skinId: resolveAllowedSkin(live ? live.skinId : r.skinId, r.role, unlockedSkins),
@@ -1253,11 +1516,63 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private clearPlayerTrialBoss(accountId: string) {
     for (const e of this.entities) {
-      if (e.kind === 'trial_boss' && e.ownerId === accountId) {
+      if ((e.kind === 'trial_boss' || e.kind === 'tower_boss') && e.ownerId === accountId) {
         this.entityAi.delete(e.id);
       }
     }
-    this.entities = this.entities.filter((e) => !(e.kind === 'trial_boss' && e.ownerId === accountId));
+    this.entities = this.entities.filter((e) => !((e.kind === 'trial_boss' || e.kind === 'tower_boss') && e.ownerId === accountId));
+  }
+
+  private enterTower(p: OnlinePlayer, now = Date.now()) {
+    const nextFloor = Math.min(200, (p.towerFloor || 0) + 1);
+    const fDef = getTowerFloorDef(nextFloor);
+    this.clearPlayerTrialBoss(p.id);
+    this.entities.push({
+      id: `tower_boss_${p.id}_${now}`,
+      worldId: 'trial',
+      kind: 'tower_boss',
+      name: fDef.bossName,
+      zoneId: 'trial-arena',
+      x: TRIAL_BOSS_SPAWN.x,
+      y: TRIAL_BOSS_SPAWN.y,
+      hp: fDef.hp,
+      maxHp: fDef.hp,
+      respawnAt: 0,
+      hitFlashUntil: 0,
+      bossRealmId: fDef.spriteRow,
+      towerFloor: nextFloor,
+      ownerId: p.id,
+    });
+    p.activeTowerFloor = nextFloor;
+    p.lastTeleportAt = now;
+    p.worldId = 'trial';
+    p.x = TRIAL_SPAWN.x;
+    p.y = TRIAL_SPAWN.y;
+    p.vx = 0;
+    p.vy = 0;
+    p.facing = 'up';
+    p.flying = false;
+    p.meditating = false;
+    p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.75));
+    p.mp = Math.max(p.mp, Math.round(p.maxMp * 0.8));
+    p.moveSeq += 1;
+    this.lastCombatAt = now;
+    this.pendingVfx.push({
+      id: crypto.randomUUID(),
+      worldId: 'trial',
+      ownerId: p.id,
+      kind: 'thien_kiep',
+      x: TRIAL_BOSS_SPAWN.x,
+      y: TRIAL_BOSS_SPAWN.y,
+      color: fDef.isMilestone ? '#f5c451' : '#52e8b8',
+      radius: 220,
+    });
+    this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'trial', x: p.x, y: p.y });
+    this.sendToPlayer(p.id, {
+      type: 'toast',
+      text: `🗼 Vào Tháp Trấn Ma — Tầng ${nextFloor}: [${fDef.bossName}]! Hạ Boss để nhận +${fDef.rewardExp.toLocaleString('en-US')} EXP!`,
+      tone: 'gold',
+    });
   }
 
   private enterBreakthroughTrial(p: OnlinePlayer, now = Date.now()) {
@@ -1268,6 +1583,15 @@ export class GameWorldDO extends DurableObject<Env> {
       return;
     }
     const nextRealm = REALMS[p.realmId + 1];
+    if (nextRealm.minLevel && (p.level || 1) < nextRealm.minLevel && p.role !== 'admin') {
+      this.sendToPlayer(p.id, {
+        type: 'toast',
+        text: `Cần đạt Cấp Độ Lv.${nextRealm.minLevel} (hiện tại Lv.${p.level || 1}) để đột phá lên ${nextRealm.name}! Hãy đánh quái, leo Tháp Trấn Ma hoặc làm Nhiệm Vụ!`,
+        tone: 'error',
+      });
+      return;
+    }
+    p.activeTowerFloor = 0;
     const reqItemId = realm.breakthroughItemId;
     const reqQty = realm.breakthroughItemQty || 1;
     if (reqItemId && p.role !== 'admin') {
@@ -1334,6 +1658,8 @@ export class GameWorldDO extends DurableObject<Env> {
   }
 
   private leaveBreakthroughTrial(p: OnlinePlayer, now = Date.now(), reason: 'retreat' | 'defeat' | 'victory' = 'retreat') {
+    const wasTower = (p.activeTowerFloor || 0) > 0;
+    p.activeTowerFloor = 0;
     this.clearPlayerTrialBoss(p.id);
     p.lastTeleportAt = now;
     p.worldId = 'sect';
@@ -1348,16 +1674,18 @@ export class GameWorldDO extends DurableObject<Env> {
     if (reason === 'defeat') {
       p.hp = Math.max(120, Math.round(p.maxHp * 0.45));
       p.mp = Math.round(p.maxMp * 0.6);
-      if (p.role !== 'admin') {
+      if (p.role !== 'admin' && !wasTower) {
         p.tuVi = Math.round(p.tuVi * 0.88);
       }
       this.sendToPlayer(p.id, {
         type: 'toast',
-        text: 'Bị Boss Độ Kiếp đánh bại! Tổn hao 12% Tu Vi (giữ nguyên đan dược), đã truyền tống về Đại Điện dưỡng thương.',
+        text: wasTower
+          ? 'Thất bại tại Tháp Trấn Ma! Đã truyền tống về Đại Điện dưỡng thương (giữ nguyên tầng đã vượt).'
+          : 'Bị Boss Độ Kiếp đánh bại! Tổn hao 12% Tu Vi (giữ nguyên đan dược), đã truyền tống về Đại Điện dưỡng thương.',
         tone: 'error',
       });
     } else if (reason === 'retreat') {
-      this.sendToPlayer(p.id, { type: 'toast', text: 'Đã rút lui khỏi Bí Cảnh Độ Kiếp, quay về Đại Điện an toàn.', tone: 'info' });
+      this.sendToPlayer(p.id, { type: 'toast', text: wasTower ? 'Đã rời Tháp Trấn Ma, quay về Đại Điện an toàn.' : 'Đã rút lui khỏi Bí Cảnh Độ Kiếp, quay về Đại Điện an toàn.', tone: 'info' });
     }
     this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
     this.broadcastMove(p);
@@ -1444,16 +1772,205 @@ export class GameWorldDO extends DurableObject<Env> {
         this.enterBreakthroughTrial(p, now);
         break;
       case 'leave_breakthrough_trial':
+      case 'leave_tower':
         if (p.worldId === 'trial') {
           this.leaveBreakthroughTrial(p, now, 'retreat');
         }
         break;
+      case 'enter_tower':
+        this.enterTower(p, now);
+        break;
+      case 'allocate_stat': {
+        const branch = msg.branch;
+        if (!['vit', 'str', 'agi', 'spi'].includes(branch)) return;
+        const amt = Math.max(1, Math.min(2400, Math.floor(Number(msg.amount) || 1)));
+        const free = getFreeStatPoints(p.level || 1, p.statPoints);
+        if (free <= 0) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Bạn chưa có Điểm Tiềm Năng trống! Hãy lên Level để nhận thêm.', tone: 'error' });
+          return;
+        }
+        const add = Math.min(free, amt);
+        if (!p.statPoints) p.statPoints = { vit: 0, str: 0, agi: 0, spi: 0 };
+        p.statPoints[branch] = (p.statPoints[branch] || 0) + add;
+        this.computeStats(p, now);
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, { type: 'toast', text: `Đã cộng +${add} Điểm Tiềm Năng!`, tone: 'gold' });
+        break;
+      }
+      case 'reset_stats': {
+        const cost = p.role === 'admin' || (p.level || 1) < 30 ? 0 : 500;
+        if (p.spiritStones < cost) {
+          this.sendToPlayer(p.id, { type: 'toast', text: `Cần ${cost} Linh Thạch để tẩy Điểm Tiềm Năng!`, tone: 'error' });
+          return;
+        }
+        p.spiritStones -= cost;
+        p.statPoints = { vit: 0, str: 0, agi: 0, spi: 0 };
+        this.computeStats(p, now);
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, { type: 'toast', text: 'Đã tẩy toàn bộ Điểm Tiềm Năng! Bạn có thể cộng lại tự do.', tone: 'gold' });
+        break;
+      }
+      case 'forge_equipment': {
+        const slot = msg.slot as EquipSlotId;
+        if (!EQUIP_SLOTS.some((s) => s.id === slot)) return;
+        const cur = p.equipment?.[slot];
+        const nextTier = Math.min(20, (cur?.tier || 0) + 1);
+        const cost = getForgeCost(cur?.tier || 0);
+        if (p.role !== 'admin') {
+          if (p.spiritStones < cost.spiritStones || (p.inventory['yeu_dan'] || 0) < cost.yeuDan) {
+            this.sendToPlayer(p.id, {
+              type: 'toast',
+              text: `Cần ${cost.spiritStones.toLocaleString('en-US')} Linh Thạch & ${cost.yeuDan} Yêu Đan để rèn Bậc +${nextTier}!`,
+              tone: 'error',
+            });
+            return;
+          }
+          p.spiritStones -= cost.spiritStones;
+          p.inventory['yeu_dan'] = (p.inventory['yeu_dan'] || 0) - cost.yeuDan;
+          if (p.inventory['yeu_dan'] <= 0) delete p.inventory['yeu_dan'];
+        }
+        const tDrop = computeTalentSummary(p.talents);
+        const forged = forgeEquipmentItem(slot, nextTier, tDrop.rareDropPct);
+        if (!p.equipment) p.equipment = {};
+        p.equipment[slot] = forged;
+        this.computeStats(p, now);
+        this.persistPlayer(p);
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, kind: 'dotpha', x: p.x, y: p.y });
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: `⚒ Rèn thành công [${EQUIP_RARITIES[forged.rarity].label}] ${forged.name}!`,
+          tone: 'gold',
+        });
+        break;
+      }
+      case 'claim_achievement': {
+        const ach = ACHIEVEMENTS.find((a) => a.id === msg.achievementId);
+        if (!ach) return;
+        if (!p.claimedAchievements) p.claimedAchievements = [];
+        if (p.claimedAchievements.includes(ach.id)) return;
+        const ok = ach.check({
+          level: p.level || 1,
+          realmId: p.realmId,
+          beastsKilled: p.beastsKilled || 0,
+          pvpKills: p.pvpKills || 0,
+          towerFloor: p.towerFloor || 0,
+          perfectDodges: p.perfectDodges || 0,
+          equipCount: Object.keys(p.equipment || {}).length,
+        });
+        if (!ok) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Bạn chưa hoàn thành điều kiện thành tựu này!', tone: 'error' });
+          return;
+        }
+        p.claimedAchievements.push(ach.id);
+        p.spiritStones += ach.rewardStones;
+        p.immortalJade += ach.rewardJade;
+        if (ach.rewardItemId) {
+          p.inventory[ach.rewardItemId] = (p.inventory[ach.rewardItemId] || 0) + (ach.rewardItemQty || 1);
+        }
+        this.persistPlayer(p);
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, kind: 'dotpha', x: p.x, y: p.y });
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: `🏅 Đã nhận Thành Tựu [${ach.name}]: +${ach.rewardStones.toLocaleString('en-US')} Đá, +${ach.rewardJade} Tiên Ngọc!`,
+          tone: 'gold',
+        });
+        break;
+      }
+      case 'partner_invite': {
+        if (msg.targetAccountId === p.id) return;
+        if (p.partnerId) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Bạn đã có Đạo Lữ rồi! Hãy giải ước trước nếu muốn kết duyên mới.', tone: 'error' });
+          return;
+        }
+        const target = this.players.get(msg.targetAccountId);
+        if (!target) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Đạo hữu này hiện không online!', tone: 'error' });
+          return;
+        }
+        if (target.partnerId) {
+          this.sendToPlayer(p.id, { type: 'toast', text: `${target.name} đã có Đạo Lữ rồi!`, tone: 'error' });
+          return;
+        }
+        target.partnerRequestFrom = { id: p.id, name: p.name, username: p.username };
+        this.sendToPlayer(target.id, { type: 'toast', text: `💍 ${p.name} (@${p.username}) gửi lời mời Kết Đạo Lữ! Vào Hồ Sơ để chấp nhận.`, tone: 'gold' });
+        this.sendToPlayer(p.id, { type: 'toast', text: `Đã gửi lời mời Kết Đạo Lữ tới ${target.name}!`, tone: 'info' });
+        break;
+      }
+      case 'partner_respond': {
+        const req = p.partnerRequestFrom;
+        p.partnerRequestFrom = null;
+        if (!req) return;
+        const sender = this.players.get(req.id);
+        if (!msg.accept) {
+          if (sender) this.sendToPlayer(sender.id, { type: 'toast', text: `${p.name} đã từ chối lời mời Kết Đạo Lữ.`, tone: 'info' });
+          return;
+        }
+        if (!sender || sender.partnerId || p.partnerId) return;
+        p.partnerId = sender.id;
+        p.partnerName = sender.name;
+        sender.partnerId = p.id;
+        sender.partnerName = p.name;
+        this.persistPlayer(p);
+        this.persistPlayer(sender);
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: p.worldId, kind: 'dotpha', x: p.x, y: p.y });
+        this.pushChat('system', 'sys', 'Nguyệt Lão', 'ĐẠO LỮ', '#ff78c8', `💍 Chúc mừng ${p.name} & ${sender.name} đã kết thành Đạo Lữ (đứng gần nhau +20% EXP & Tụ Khí)!`);
+        break;
+      }
+      case 'partner_teleport': {
+        if (!p.partnerId) return;
+        const partner = this.players.get(p.partnerId);
+        if (!partner) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Đạo Lữ của bạn hiện đang offline!', tone: 'error' });
+          return;
+        }
+        if (partner.worldId === 'trial') {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Đạo Lữ đang trong Bí Cảnh Boss riêng, không thể truyền tống vào!', tone: 'error' });
+          return;
+        }
+        if (p.worldId === 'trial') this.clearPlayerTrialBoss(p.id);
+        p.worldId = partner.worldId;
+        p.x = partner.x + 42;
+        p.y = partner.y;
+        p.vx = 0;
+        p.vy = 0;
+        p.lastTeleportAt = now;
+        p.moveSeq += 1;
+        this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
+        this.broadcastMove(p);
+        this.sendToPlayer(p.id, { type: 'toast', text: `💍 Đã truyền tống tới bên cạnh Đạo Lữ ${partner.name}!`, tone: 'gold' });
+        break;
+      }
+      case 'partner_break': {
+        if (!p.partnerId) return;
+        const oldId = p.partnerId;
+        p.partnerId = null;
+        p.partnerName = null;
+        this.persistPlayer(p);
+        const partner = this.players.get(oldId);
+        if (partner) {
+          partner.partnerId = null;
+          partner.partnerName = null;
+          this.persistPlayer(partner);
+          this.sendToPlayer(partner.id, { type: 'toast', text: `${p.name} đã giải ước Đạo Lữ.`, tone: 'info' });
+        } else {
+          sql.exec('UPDATE characters SET partner_id = NULL WHERE account_id = ?', oldId);
+        }
+        this.sendToPlayer(p.id, { type: 'toast', text: 'Đã giải ước Đạo Lữ.', tone: 'info' });
+        break;
+      }
+      case 'admin_spawn_world_boss': {
+        if (p.role !== 'admin') return;
+        if (!this.spawnWorldBoss(now, true)) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Boss Thế Giới đang xuất hiện tại Diễn Võ Trường rồi!', tone: 'info' });
+        }
+        break;
+      }
 
       case 'teleport_world':
         this.teleportToWorld(p, msg.target, now);
         break;
       case 'get_leaderboard':
-        ws.send(JSON.stringify({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() }));
+        ws.send(JSON.stringify({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() }));
         break;
       case 'change_skin': {
         const found = SKINS.find((s) => s.id === msg.skinId);
@@ -2326,6 +2843,15 @@ export class GameWorldDO extends DurableObject<Env> {
           if (typeof msg.tuVi === 'number' && Number.isFinite(msg.tuVi)) {
             targetLive.tuVi = Math.max(0, Math.min(targetLive.maxTuVi, Math.round(msg.tuVi)));
           }
+          if (typeof msg.level === 'number' && Number.isFinite(msg.level)) {
+            targetLive.level = Math.max(1, Math.min(MAX_LEVEL, Math.floor(msg.level)));
+            targetLive.exp = 0;
+            targetLive.maxExp = expForLevel(targetLive.level);
+            targetLive.statPointsFree = getFreeStatPoints(targetLive.level, targetLive.statPoints);
+          }
+          if (typeof msg.towerFloor === 'number' && Number.isFinite(msg.towerFloor)) {
+            targetLive.towerFloor = Math.max(0, Math.min(200, Math.floor(msg.towerFloor)));
+          }
           if (typeof msg.weaponLevel === 'number' && Number.isFinite(msg.weaponLevel)) {
             targetLive.weaponLevel = Math.max(0, Math.min(15, Math.round(msg.weaponLevel)));
           }
@@ -2349,7 +2875,7 @@ export class GameWorldDO extends DurableObject<Env> {
         } else {
           const rows = sql
             .exec<any>(
-              'SELECT name, spirit_stones, immortal_jade, tu_vi, weapon_level, pvp_kills, chaos_stacks, talents_json, admin_bonus_json FROM characters WHERE account_id = ?',
+              'SELECT name, spirit_stones, immortal_jade, tu_vi, level, tower_floor, weapon_level, pvp_kills, chaos_stacks, talents_json, admin_bonus_json FROM characters WHERE account_id = ?',
               msg.targetAccountId
             )
             .toArray();
@@ -2358,14 +2884,16 @@ export class GameWorldDO extends DurableObject<Env> {
             const nStones = typeof msg.spiritStones === 'number' && Number.isFinite(msg.spiritStones) ? Math.max(0, Math.round(msg.spiritStones)) : cur.spirit_stones;
             const nJade = typeof msg.immortalJade === 'number' && Number.isFinite(msg.immortalJade) ? Math.max(0, Math.round(msg.immortalJade)) : cur.immortal_jade;
             const nTuVi = typeof msg.tuVi === 'number' && Number.isFinite(msg.tuVi) ? Math.max(0, Math.round(msg.tuVi)) : cur.tu_vi;
+            const nLv = typeof msg.level === 'number' && Number.isFinite(msg.level) ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(msg.level))) : (cur.level || 1);
+            const nTower = typeof msg.towerFloor === 'number' && Number.isFinite(msg.towerFloor) ? Math.max(0, Math.min(200, Math.floor(msg.towerFloor))) : (cur.tower_floor || 0);
             const nWepLv = typeof msg.weaponLevel === 'number' && Number.isFinite(msg.weaponLevel) ? Math.max(0, Math.min(15, Math.round(msg.weaponLevel))) : cur.weapon_level || 0;
             const nKills = typeof msg.pvpKills === 'number' && Number.isFinite(msg.pvpKills) ? Math.max(0, Math.round(msg.pvpKills)) : cur.pvp_kills || 0;
             const nChaos = typeof msg.chaosStacks === 'number' && Number.isFinite(msg.chaosStacks) ? Math.max(0, Math.min(99, Math.round(msg.chaosStacks))) : cur.chaos_stacks || 0;
             const nTalentsJson = cleanTalents && cleanTalents.length > 0 ? JSON.stringify(cleanTalents) : cur.talents_json || '[]';
             const nBonusJson = cleanBonus ? JSON.stringify(cleanBonus) : cur.admin_bonus_json || '{}';
             sql.exec(
-              'UPDATE characters SET spirit_stones = ?, immortal_jade = ?, tu_vi = ?, weapon_level = ?, pvp_kills = ?, chaos_stacks = ?, talents_json = ?, admin_bonus_json = ? WHERE account_id = ?',
-              nStones, nJade, nTuVi, nWepLv, nKills, nChaos, nTalentsJson, nBonusJson, msg.targetAccountId
+              'UPDATE characters SET spirit_stones = ?, immortal_jade = ?, tu_vi = ?, level = ?, tower_floor = ?, weapon_level = ?, pvp_kills = ?, chaos_stacks = ?, talents_json = ?, admin_bonus_json = ? WHERE account_id = ?',
+              nStones, nJade, nTuVi, nLv, nTower, nWepLv, nKills, nChaos, nTalentsJson, nBonusJson, msg.targetAccountId
             );
             this.sendToPlayer(p.id, { type: 'toast', text: `Đã cập nhật chỉ số (offline) cho ${cur.name}!`, tone: 'gold' });
           }
@@ -2552,6 +3080,15 @@ export class GameWorldDO extends DurableObject<Env> {
           if (typeof msg.tuVi === 'number' && Number.isFinite(msg.tuVi)) {
             targetLive.tuVi = Math.max(0, Math.min(targetLive.maxTuVi, Math.round(msg.tuVi)));
           }
+          if (typeof msg.level === 'number' && Number.isFinite(msg.level)) {
+            targetLive.level = Math.max(1, Math.min(MAX_LEVEL, Math.floor(msg.level)));
+            targetLive.exp = 0;
+            targetLive.maxExp = expForLevel(targetLive.level);
+            targetLive.statPointsFree = getFreeStatPoints(targetLive.level, targetLive.statPoints);
+          }
+          if (typeof msg.towerFloor === 'number' && Number.isFinite(msg.towerFloor)) {
+            targetLive.towerFloor = Math.max(0, Math.min(200, Math.floor(msg.towerFloor)));
+          }
           if (typeof msg.weaponLevel === 'number' && Number.isFinite(msg.weaponLevel)) {
             targetLive.weaponLevel = Math.max(0, Math.min(15, Math.round(msg.weaponLevel)));
           }
@@ -2575,7 +3112,7 @@ export class GameWorldDO extends DurableObject<Env> {
         } else {
           const rows = sql
             .exec<any>(
-              'SELECT name, spirit_stones, immortal_jade, tu_vi, weapon_level, pvp_kills, chaos_stacks, talents_json, admin_bonus_json FROM characters WHERE account_id = ?',
+              'SELECT name, spirit_stones, immortal_jade, tu_vi, level, tower_floor, weapon_level, pvp_kills, chaos_stacks, talents_json, admin_bonus_json FROM characters WHERE account_id = ?',
               msg.targetAccountId
             )
             .toArray();
@@ -2584,14 +3121,16 @@ export class GameWorldDO extends DurableObject<Env> {
             const nStones = typeof msg.spiritStones === 'number' && Number.isFinite(msg.spiritStones) ? Math.max(0, Math.round(msg.spiritStones)) : cur.spirit_stones;
             const nJade = typeof msg.immortalJade === 'number' && Number.isFinite(msg.immortalJade) ? Math.max(0, Math.round(msg.immortalJade)) : cur.immortal_jade;
             const nTuVi = typeof msg.tuVi === 'number' && Number.isFinite(msg.tuVi) ? Math.max(0, Math.round(msg.tuVi)) : cur.tu_vi;
+            const nLv = typeof msg.level === 'number' && Number.isFinite(msg.level) ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(msg.level))) : (cur.level || 1);
+            const nTower = typeof msg.towerFloor === 'number' && Number.isFinite(msg.towerFloor) ? Math.max(0, Math.min(200, Math.floor(msg.towerFloor))) : (cur.tower_floor || 0);
             const nWepLv = typeof msg.weaponLevel === 'number' && Number.isFinite(msg.weaponLevel) ? Math.max(0, Math.min(15, Math.round(msg.weaponLevel))) : cur.weapon_level || 0;
             const nKills = typeof msg.pvpKills === 'number' && Number.isFinite(msg.pvpKills) ? Math.max(0, Math.round(msg.pvpKills)) : cur.pvp_kills || 0;
             const nChaos = typeof msg.chaosStacks === 'number' && Number.isFinite(msg.chaosStacks) ? Math.max(0, Math.min(99, Math.round(msg.chaosStacks))) : cur.chaos_stacks || 0;
             const nTalentsJson = cleanTalents && cleanTalents.length > 0 ? JSON.stringify(cleanTalents) : cur.talents_json || '[]';
             const nBonusJson = cleanBonus ? JSON.stringify(cleanBonus) : cur.admin_bonus_json || '{}';
             sql.exec(
-              'UPDATE characters SET spirit_stones = ?, immortal_jade = ?, tu_vi = ?, weapon_level = ?, pvp_kills = ?, chaos_stacks = ?, talents_json = ?, admin_bonus_json = ? WHERE account_id = ?',
-              nStones, nJade, nTuVi, nWepLv, nKills, nChaos, nTalentsJson, nBonusJson, msg.targetAccountId
+              'UPDATE characters SET spirit_stones = ?, immortal_jade = ?, tu_vi = ?, level = ?, tower_floor = ?, weapon_level = ?, pvp_kills = ?, chaos_stacks = ?, talents_json = ?, admin_bonus_json = ? WHERE account_id = ?',
+              nStones, nJade, nTuVi, nLv, nTower, nWepLv, nKills, nChaos, nTalentsJson, nBonusJson, msg.targetAccountId
             );
             this.sendToPlayer(p.id, { type: 'toast', text: `Đã cập nhật chỉ số (offline) cho ${cur.name}!`, tone: 'gold' });
           }
@@ -2820,8 +3359,8 @@ export class GameWorldDO extends DurableObject<Env> {
     const entities: CombatTarget[] = this.entities
       .filter((e) => {
         if (e.worldId !== p.worldId || e.respawnAt > now) return false;
-        if (p.worldId === 'trial') return e.kind === 'trial_boss' && e.ownerId === p.id;
-        return e.kind === 'dummy' || e.kind === 'demon_beast';
+        if (p.worldId === 'trial') return (e.kind === 'trial_boss' || e.kind === 'tower_boss') && e.ownerId === p.id;
+        return e.kind === 'dummy' || e.kind === 'demon_beast' || e.kind === 'world_boss';
       })
       .map((e) => ({ id: e.id, worldId: e.worldId, x: e.x, y: e.y }));
 
@@ -2911,8 +3450,8 @@ export class GameWorldDO extends DurableObject<Env> {
     for (const e of this.entities) {
       if (e.worldId !== worldId || e.respawnAt > now) continue;
       if (worldId === 'trial') {
-        if (e.kind !== 'trial_boss' || e.ownerId !== ownerId) continue;
-      } else if (e.kind !== 'dummy' && e.kind !== 'demon_beast') {
+        if ((e.kind !== 'trial_boss' && e.kind !== 'tower_boss') || e.ownerId !== ownerId) continue;
+      } else if (e.kind !== 'dummy' && e.kind !== 'demon_beast' && e.kind !== 'world_boss') {
         continue;
       }
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
@@ -2950,6 +3489,7 @@ export class GameWorldDO extends DurableObject<Env> {
       attacker.spiritStones += 250;
       const pvpTuVi = Math.max(180, Math.round(attacker.maxTuVi * 0.04));
       attacker.tuVi = Math.min(attacker.maxTuVi, attacker.tuVi + pvpTuVi);
+      this.grantExp(attacker, Math.max(120, Math.round(expForLevel(attacker.level || 1) * 0.18)), now);
       this.persistPlayer(attacker);
       this.persistPlayer(victim);
       this.sendToPlayer(victim.id, { type: 'toast', text: `Bạn đã bị ${attacker.name} đánh bại tại Đấu Trường PvP!`, tone: 'error' });
@@ -2975,17 +3515,23 @@ export class GameWorldDO extends DurableObject<Env> {
       color: hasCounter ? '#72ffe0' : isCrit ? '#ffbe55' : '#ff6b7a',
       kind: isCrit || hasCounter ? 'crit' : 'dmg',
     });
-    if (ent.hp > 0 && (ent.kind === 'demon_beast' || ent.kind === 'trial_boss')) {
+    if (ent.kind === 'world_boss') {
+      const prev = this.worldBossDps.get(p.id) || { name: p.name, username: p.username, damage: 0 };
+      prev.damage += finalAmt;
+      prev.name = p.name;
+      this.worldBossDps.set(p.id, prev);
+    }
+    if (ent.hp > 0 && (ent.kind === 'demon_beast' || ent.kind === 'trial_boss' || ent.kind === 'tower_boss' || ent.kind === 'world_boss')) {
       const ai = this.getEntityAi(ent, now);
       ai.aggroTargetId = p.id;
       ai.aggroUntil = now + 14000;
       ent.aggro = true;
-      if (ent.kind === 'trial_boss' && !ent.enraged && ent.hp <= ent.maxHp * 0.5) {
+      if ((ent.kind === 'trial_boss' || ent.kind === 'tower_boss' || ent.kind === 'world_boss') && !ent.enraged && ent.hp <= ent.maxHp * 0.5) {
         ent.enraged = true;
         this.pendingVfx.push({
           id: crypto.randomUUID(),
-          worldId: 'trial',
-          ownerId: p.id,
+          worldId: ent.worldId,
+          ownerId: ent.ownerId,
           kind: 'thien_kiep',
           x: ent.x,
           y: ent.y,
@@ -2994,22 +3540,83 @@ export class GameWorldDO extends DurableObject<Env> {
         });
         this.pendingTexts.push({
           id: crypto.randomUUID(),
-          worldId: 'trial',
-          ownerId: p.id,
+          worldId: ent.worldId,
+          ownerId: ent.ownerId,
           x: ent.x,
           y: ent.y - 72,
           text: '🔥 BOSS CUỒNG NỘ (GIAI ĐOẠN 2)!',
           color: '#ff5277',
           kind: 'system',
         });
-        this.sendToPlayer(p.id, {
-          type: 'toast',
-          text: `🔥 [${ent.name}] tiến vào CUỒNG NỘ! Hãy né vòng cảnh báo đỏ để kích hoạt Phản Kích (+35% Công)!`,
-          tone: 'error',
-        });
+        if (ent.kind !== 'world_boss') {
+          this.sendToPlayer(p.id, {
+            type: 'toast',
+            text: `🔥 [${ent.name}] tiến vào CUỒNG NỘ! Hãy né vòng cảnh báo đỏ để Phản Kích (+35% Công)!`,
+            tone: 'error',
+          });
+        }
       }
     }
     if (ent.hp === 0) {
+      if (ent.kind === 'world_boss') {
+        this.entityAi.delete(ent.id);
+        this.entities = this.entities.filter((e) => e.id !== ent.id);
+        const wbDef = WORLD_BOSS_ROSTER.find((w) => w.name === ent.name) || WORLD_BOSS_ROSTER[0];
+        const ranked = Array.from(this.worldBossDps.entries()).sort((a, b) => b[1].damage - a[1].damage);
+        ranked.forEach(([accId], idx) => {
+          const mult = idx === 0 ? 1.5 : idx <= 2 ? 1.25 : 1.0;
+          const part = this.players.get(accId);
+          if (part) {
+            const st = Math.round(wbDef.rewardStones * mult);
+            const jd = Math.round(wbDef.rewardJade * mult);
+            const ex = Math.round(wbDef.rewardExp * mult);
+            part.spiritStones += st;
+            part.immortalJade += jd;
+            part.beastsKilled += 1;
+            part.inventory['yeu_dan'] = (part.inventory['yeu_dan'] || 0) + (idx === 0 ? 4 : 2);
+            part.inventory['ho_kiep_dan'] = (part.inventory['ho_kiep_dan'] || 0) + (idx <= 2 ? 2 : 1);
+            this.grantExp(part, ex, now);
+            this.persistPlayer(part);
+            this.sendToPlayer(part.id, {
+              type: 'toast',
+              text: `🐉 Hạng #${idx + 1} Boss Thế Giới! +${st.toLocaleString('en-US')} Đá, +${jd} Ngọc, +${ex.toLocaleString('en-US')} EXP & Hộ Kiếp Đan!`,
+              tone: 'gold',
+            });
+          }
+        });
+        const topNames = ranked.slice(0, 3).map(([, v], i) => `#${i + 1} ${v.name}`).join(' · ');
+        this.pushChat('system', 'sys', 'Cổ Thần Gục Ngã', 'WORLD BOSS', '#f5c451', `🏆 Boss Thế Giới [${ent.name}] đã bị tiêu diệt! Top DPS: ${topNames || p.name}!`);
+        this.worldBossDps.clear();
+        this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
+        return;
+      }
+      if (ent.kind === 'tower_boss') {
+        const fl = ent.towerFloor || (p.activeTowerFloor || 1);
+        const fDef = getTowerFloorDef(fl);
+        p.towerFloor = Math.max(p.towerFloor || 0, fl);
+        p.spiritStones += fDef.rewardStones;
+        p.immortalJade += fDef.rewardJade;
+        p.beastsKilled += 1;
+        p.inventory['yeu_dan'] = (p.inventory['yeu_dan'] || 0) + (fDef.isMilestone ? 3 : 1);
+        if (fDef.isMilestone) {
+          p.inventory['ho_kiep_dan'] = (p.inventory['ho_kiep_dan'] || 0) + 1;
+        }
+        this.grantExp(p, fDef.rewardExp, now);
+        p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.3));
+        p.mp = Math.min(p.maxMp, p.mp + Math.round(p.maxMp * 0.4));
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: `🗼 Vượt Tầng ${fl} Tháp Trấn Ma! +${fDef.rewardExp.toLocaleString('en-US')} EXP, +${fDef.rewardStones.toLocaleString('en-US')} Đá, +${fDef.rewardJade} Ngọc! Đang triệu hồi Tầng ${fl + 1}...`,
+          tone: 'gold',
+        });
+        if (fDef.isMilestone) {
+          this.pushChat('system', 'sys', 'Tháp Trấn Ma', 'LEO THÁP', '#52e8b8', `🗼 ${p.name} vừa chinh phục mốc Tầng ${fl} Tháp Trấn Ma!`);
+        }
+        this.enterTower(p, now);
+        this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
+        return;
+      }
       if (ent.kind === 'trial_boss') {
         this.clearPlayerTrialBoss(p.id);
         const realm = REALMS[p.realmId];
@@ -3035,6 +3642,7 @@ export class GameWorldDO extends DurableObject<Env> {
           }
           p.spiritStones += 400 + p.realmId * 180;
           p.beastsKilled += 1;
+          this.grantExp(p, Math.max(240, Math.round(expForLevel(p.level || 1) * 0.45)), now);
           this.computeStats(p, now);
           p.hp = p.maxHp;
           p.mp = p.maxMp;
@@ -3129,6 +3737,16 @@ export class GameWorldDO extends DurableObject<Env> {
       );
       p.spiritStones += stones;
       p.tuVi = Math.min(p.maxTuVi, p.tuVi + tuVi);
+      const killExp = Math.round(
+        (ent.kind === 'dummy'
+          ? Math.max(25, Math.round(expForLevel(p.level || 1) * 0.035))
+          : isAncientBoss
+          ? Math.max(360, Math.round(expForLevel(p.level || 1) * 0.38))
+          : isBoss
+          ? Math.max(180, Math.round(expForLevel(p.level || 1) * 0.22))
+          : Math.max(70, Math.round(expForLevel(p.level || 1) * 0.11))) * streakMult
+      );
+      this.grantExp(p, killExp, now);
       if (ent.kind === 'demon_beast') {
         const tDrop = computeTalentSummary(p.talents);
         const dropBoost = 1 + tDrop.rareDropPct / 100;
@@ -3215,6 +3833,7 @@ export class GameWorldDO extends DurableObject<Env> {
           p.tuVi = Math.min(p.maxTuVi, p.tuVi + gained);
           if (p.worldId === 'sect' && getZoneAtPoint(p.x, p.y, 'sect').id === 'dai-dien') this.advanceQuest(p, 'meditate', 1);
           if (Math.floor(now / 1000) % 2 === 0) {
+            this.grantExp(p, Math.max(4, Math.round(expForLevel(p.level || 1) * 0.0025)), now);
             this.pendingTexts.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, x: p.x, y: p.y - 44, text: `+${gained} Linh Khí`, color: '#58e396', kind: 'qi' });
           }
         }
@@ -3233,12 +3852,17 @@ export class GameWorldDO extends DurableObject<Env> {
       }
     }
 
+    // Auto-spawn Co-op World Boss every 15 minutes when players are online
+    if (this.players.size > 0 && now - this.lastWorldBossSpawnAt >= 900_000) {
+      this.spawnWorldBoss(now, false);
+    }
+
     // Active Monster & Boss AI: aggro, chase, telegraphed AoE slams, dodge-counter rewards, and balanced counter-attacks
     for (const ent of this.entities) {
-      if ((ent.kind !== 'demon_beast' && ent.kind !== 'trial_boss') || ent.respawnAt > now || ent.hp <= 0) continue;
+      if ((ent.kind !== 'demon_beast' && ent.kind !== 'trial_boss' && ent.kind !== 'tower_boss' && ent.kind !== 'world_boss') || ent.respawnAt > now || ent.hp <= 0) continue;
       const ai = this.getEntityAi(ent, now);
-      const isTrialBoss = ent.kind === 'trial_boss';
-      const isWorldBoss = !isTrialBoss && ent.maxHp >= 15000;
+      const isTrialBoss = ent.kind === 'trial_boss' || ent.kind === 'tower_boss';
+      const isWorldBoss = ent.kind === 'world_boss' || (!isTrialBoss && ent.maxHp >= 15000);
 
       // 1. Resolve active red warning telegraph detonation
       if (ai.telegraph && now >= ai.telegraph.hitAt) {
@@ -3293,6 +3917,7 @@ export class GameWorldDO extends DurableObject<Env> {
           } else if (dTgt <= tg.radius + 270) {
             // Perfect dodge reward!
             tgt.counterBuffUntil = now + 4500;
+            tgt.perfectDodges = (tgt.perfectDodges || 0) + 1;
             const mpGain = Math.max(18, Math.round(tgt.maxMp * 0.22));
             tgt.mp = Math.min(tgt.maxMp, tgt.mp + mpGain);
             this.pendingVfx.push({

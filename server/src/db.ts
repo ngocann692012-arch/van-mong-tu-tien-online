@@ -152,6 +152,14 @@ for (const sql of [
   `ALTER TABLE characters ADD COLUMN pity_leg INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN chaos_stacks INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE characters ADD COLUMN admin_bonus_json TEXT NOT NULL DEFAULT '{}';`,
+  `ALTER TABLE characters ADD COLUMN level INTEGER NOT NULL DEFAULT 1;`,
+  `ALTER TABLE characters ADD COLUMN exp REAL NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN tower_floor INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN stat_points_json TEXT NOT NULL DEFAULT '{}';`,
+  `ALTER TABLE characters ADD COLUMN equipment_json TEXT NOT NULL DEFAULT '{}';`,
+  `ALTER TABLE characters ADD COLUMN achievements_json TEXT NOT NULL DEFAULT '[]';`,
+  `ALTER TABLE characters ADD COLUMN perfect_dodges INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE characters ADD COLUMN partner_id TEXT DEFAULT NULL;`,
 ]) {
   try {
     db.exec(sql);

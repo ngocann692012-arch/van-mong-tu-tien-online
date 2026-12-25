@@ -881,7 +881,15 @@ export const GameCanvas: React.FC<Props> = ({
         clickTargetRef.current = null;
         remoteSmoothRef.current.clear();
       }
-      if (Math.hypot(curSelf.x - lp.x, curSelf.y - lp.y) > 420 && !clickTargetRef.current) {
+      // Only gently reconcile from server tick when player is completely idle AND server has acked our latest moveSeq!
+      // Prevents unexplained teleport-back rubberbanding while flying/running between heartbeats.
+      if (
+        !lastSentMoving &&
+        !clickTargetRef.current &&
+        now - lastNetSync > 1600 &&
+        (curSelf.moveSeq || 0) >= moveSeqRef.current &&
+        Math.hypot(curSelf.x - lp.x, curSelf.y - lp.y) > 650
+      ) {
         lp.x = curSelf.x;
         lp.y = curSelf.y;
       }
@@ -916,7 +924,7 @@ export const GameCanvas: React.FC<Props> = ({
         }
       }
 
-      const isStunned = (curSelf.stunnedUntil || 0) > now;
+      const isStunned = (curSelf.stunnedUntil || 0) > Date.now();
       if (isStunned) {
         dx = 0;
         dy = 0;
@@ -1348,25 +1356,32 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.fillText(ent.name, cx, Math.round(cy - 34));
             continue;
           }
-          if (ent.kind === 'trial_boss') {
-            const bRow = Math.max(0, Math.min(23, ent.bossRealmId ?? 0));
+          if (ent.kind === 'trial_boss' || ent.kind === 'tower_boss' || ent.kind === 'world_boss') {
+            const bRow = Math.max(0, Math.min(23, (ent.bossRealmId ?? 0) % 24));
             const bFrame = Math.floor(tSec * 5) % 4;
-            const dw = 154;
-            const dh = 154;
+            const dw = ent.kind === 'world_boss' ? 196 : 154;
+            const dh = ent.kind === 'world_boss' ? 196 : 154;
             const pulse = 0.65 + 0.3 * Math.sin(tSec * 5);
 
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = ent.enraged ? `rgba(255, 68, 92, ${pulse})` : `rgba(196, 139, 255, ${pulse})`;
-            ctx.lineWidth = ent.enraged ? 6 : 4;
+            ctx.strokeStyle =
+              ent.kind === 'world_boss'
+                ? `rgba(255, 190, 72, ${pulse})`
+                : ent.enraged
+                  ? `rgba(255, 68, 92, ${pulse})`
+                  : ent.kind === 'tower_boss'
+                    ? `rgba(82, 232, 184, ${pulse})`
+                    : `rgba(196, 139, 255, ${pulse})`;
+            ctx.lineWidth = ent.kind === 'world_boss' ? 7 : ent.enraged ? 6 : 4;
             ctx.beginPath();
-            ctx.ellipse(ent.x, ent.y + 8, ent.enraged ? 64 : 54, ent.enraged ? 26 : 22, 0, 0, Math.PI * 2);
+            ctx.ellipse(ent.x, ent.y + 8, ent.kind === 'world_boss' ? 78 : ent.enraged ? 64 : 54, ent.kind === 'world_boss' ? 30 : ent.enraged ? 26 : 22, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
 
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
             ctx.beginPath();
-            ctx.ellipse(ent.x, ent.y + 10, 44, 15, 0, 0, Math.PI * 2);
+            ctx.ellipse(ent.x, ent.y + 10, ent.kind === 'world_boss' ? 58 : 44, 15, 0, 0, Math.PI * 2);
             ctx.fill();
 
             if (bossImg && bossImg.complete) {
@@ -1379,7 +1394,14 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.font = 'bold 15px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
             const labelY = ent.y - dh + 12;
-            const titleTxt = ent.enraged ? `🔥 CUỒNG NỘ · ${ent.name}` : `👹 BOSS ĐỘ KIẾP · ${ent.name}`;
+            const titleTxt =
+              ent.kind === 'world_boss'
+                ? `🐉 BOSS THẾ GIỚI · ${ent.name}`
+                : ent.kind === 'tower_boss'
+                  ? `🗼 THÁP TRẤN MA · ${ent.name}`
+                  : ent.enraged
+                    ? `🔥 CUỒNG NỘ · ${ent.name}`
+                    : `👹 BOSS ĐỘ KIẾP · ${ent.name}`;
             const tw = ctx.measureText(titleTxt).width + 16;
             ctx.fillStyle = 'rgba(26, 8, 20, 0.92)';
             ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 18), Math.round(tw), 22);

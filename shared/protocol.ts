@@ -1,4 +1,5 @@
 import type { BreakthroughChoice, SkillSlotId, SkinId, TalentId, VfxKind, WeaponId, WorldId } from './gameData.js';
+import type { EquipSlotId, EquipmentMap, StatBranch, StatPoints } from './expansion.js';
 
 export type ChatChannel = 'world' | 'sect' | 'party' | 'system';
 export type FacingDir = 'down' | 'up' | 'left' | 'right';
@@ -6,6 +7,7 @@ export type UserRole = 'player' | 'admin';
 
 export interface PlayerPublicState {
   id: string;
+  username?: string;
   name: string;
   role: UserRole;
   skinId: SkinId;
@@ -13,6 +15,11 @@ export interface PlayerPublicState {
   weaponLevel: number;
   worldId: WorldId;
   realmId: number;
+  level: number;
+  exp: number;
+  maxExp: number;
+  towerFloor: number;
+  partnerName?: string | null;
   titleId: string;
   bio: string;
   x: number;
@@ -48,15 +55,39 @@ export interface PlayerPublicState {
 
 export interface LeaderboardEntry {
   id: string;
+  username?: string;
   name: string;
   skinId: SkinId;
   weaponId: WeaponId;
   realmId: number;
+  level: number;
   titleId: string;
   combatPower: number;
   pvpKills: number;
+  beastsKilled: number;
+  wealth: number;
+  towerFloor: number;
   sectName: string | null;
   online: boolean;
+}
+
+export interface SectLeaderboardEntry {
+  id: string;
+  name: string;
+  leaderName: string;
+  memberCount: number;
+  totalCombatPower: number;
+  avgLevel: number;
+}
+
+export interface WorldBossBannerState {
+  id: string;
+  name: string;
+  hp: number;
+  maxHp: number;
+  x: number;
+  y: number;
+  topDps: { name: string; username?: string; damage: number }[];
 }
 
 export interface AdminBonusStats {
@@ -73,6 +104,9 @@ export interface AdminPlayerSummary {
   name: string;
   role: UserRole;
   realmId: number;
+  level?: number;
+  exp?: number;
+  towerFloor?: number;
   weaponId: WeaponId;
   weaponLevel?: number;
   skinId: SkinId;
@@ -139,12 +173,21 @@ export interface PlayerPrivateState extends PlayerPublicState {
   checkinStreak: number;
   muted: boolean;
   cooldowns: Record<string, number>; // skillId -> timestamp ready
+  statPoints?: StatPoints;
+  statPointsFree?: number;
+  equipment?: EquipmentMap;
+  claimedAchievements?: string[];
+  perfectDodges?: number;
+  partnerId?: string | null;
+  partnerRequestFrom?: { id: string; name: string; username?: string } | null;
+  activeTowerFloor?: number;
+  worldBoss?: WorldBossBannerState | null;
 }
 
 export interface WorldEntityState {
   id: string;
   worldId: WorldId;
-  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure' | 'trial_boss';
+  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure' | 'trial_boss' | 'tower_boss' | 'world_boss';
   name: string;
   zoneId: string;
   x: number;
@@ -154,6 +197,7 @@ export interface WorldEntityState {
   respawnAt: number;
   hitFlashUntil: number;
   bossRealmId?: number;
+  towerFloor?: number;
   ownerId?: string;
   aggro?: boolean;
   enraged?: boolean;
@@ -311,6 +355,9 @@ export type ClientMessage =
       spiritStones?: number;
       immortalJade?: number;
       tuVi?: number;
+      level?: number;
+      exp?: number;
+      towerFloor?: number;
       weaponLevel?: number;
       pvpKills?: number;
       chaosStacks?: number;
@@ -318,6 +365,17 @@ export type ClientMessage =
       talents?: TalentId[];
       healFull?: boolean;
     }
+  | { type: 'admin_spawn_world_boss' }
+  | { type: 'allocate_stat'; branch: StatBranch; amount: number }
+  | { type: 'reset_stats' }
+  | { type: 'enter_tower' }
+  | { type: 'leave_tower' }
+  | { type: 'forge_equipment'; slot: EquipSlotId }
+  | { type: 'claim_achievement'; achievementId: string }
+  | { type: 'partner_invite'; targetAccountId: string }
+  | { type: 'partner_respond'; accept: boolean }
+  | { type: 'partner_teleport' }
+  | { type: 'partner_break' }
   | {
       type: 'admin_send_guide';
       targetAccountId: string;
@@ -367,7 +425,7 @@ export type ServerMessage =
   | { type: 'force_sync'; worldId: WorldId; x: number; y: number }
   | { type: 'kicked'; reason: string }
   | { type: 'ink_stroke'; stroke: InkStrokeEvent }
-  | { type: 'leaderboard_update'; leaderboard: LeaderboardEntry[] }
+  | { type: 'leaderboard_update'; leaderboard: LeaderboardEntry[]; sectLeaderboard?: SectLeaderboardEntry[] }
   | { type: 'admin_accounts'; accounts: AdminPlayerSummary[]; recoveryRequests?: RecoveryRequestSummary[] }
   | { type: 'chat_msg'; message: ChatMessage }
   | { type: 'sects_update'; sects: SectInfo[] }

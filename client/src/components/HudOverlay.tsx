@@ -295,6 +295,11 @@ export const HudOverlay: React.FC<Props> = ({
               {self.name}
             </span>
             {!isCompactPortrait && (
+              <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451', fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                Lv.{self.level || 1}
+              </span>
+            )}
+            {!isCompactPortrait && (
               <span className="px-tag" style={{ color: realm.badgeColor, borderColor: realm.badgeColor, fontSize: 10, whiteSpace: 'nowrap', flexShrink: 0 }}>
                 {weaponDef.name} · {realm.shortTag} {realm.roman}
               </span>
@@ -356,6 +361,22 @@ export const HudOverlay: React.FC<Props> = ({
             >
               Đột Phá
             </button>
+          </div>
+          {/* EXP Bar (Level 1 -> 2400) */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 3 }}>
+            <span style={{ width: 18, fontSize: 9, color: '#ffe27a', fontWeight: 700 }}>LV</span>
+            <div className="px-bar-track" style={{ flex: 1, height: isMobile ? 6 : 8, borderColor: '#6d5724' }}>
+              <div
+                className="px-bar-fill"
+                style={{
+                  width: `${Math.min(100, Math.round(((self.exp || 0) / Math.max(1, self.maxExp || 120)) * 100))}%`,
+                  background: 'linear-gradient(180deg, #ffe88a 0%, #d4942a 100%)',
+                }}
+              />
+            </div>
+            <span style={{ fontSize: 9, color: '#ffe27a', whiteSpace: 'nowrap' }}>
+              Lv.{self.level || 1}{(self.statPointsFree || 0) > 0 ? ` (+${self.statPointsFree})` : ''}
+            </span>
           </div>
           {devLeft > 0 && self.deviationKind && self.deviationKind !== 'none' && (
             <div
@@ -463,7 +484,9 @@ export const HudOverlay: React.FC<Props> = ({
         </div>
         <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {self.worldId === 'trial'
-            ? `⚔ Hạ Boss Độ Kiếp để đột phá lên ${REALMS[Math.min(REALMS.length - 1, self.realmId + 1)]?.name}!`
+            ? (self.activeTowerFloor || 0) > 0
+              ? `🗼 Tháp Trấn Ma · Tầng ${self.activeTowerFloor}! Hạ Boss để leo tầng kế!`
+              : `⚔ Hạ Boss Độ Kiếp để đột phá lên ${REALMS[Math.min(REALMS.length - 1, self.realmId + 1)]?.name}!`
             : `NV: ${activeQuest.title} (${self.questProgress}/${activeQuest.targetCount}) ${questDone ? '✓ Nhận!' : ''}`}
         </div>
       </div>
@@ -490,7 +513,7 @@ export const HudOverlay: React.FC<Props> = ({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#ffe27a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              👹 {trialBoss ? trialBoss.name : 'Đang triệu hồi Boss...'}
+              {(self.activeTowerFloor || 0) > 0 ? '🗼' : '👹'} {trialBoss ? trialBoss.name : 'Đang triệu hồi Boss...'}
             </span>
             <button
               className="px-btn px-btn-crimson"
@@ -515,6 +538,47 @@ export const HudOverlay: React.FC<Props> = ({
                 HP: {trialBoss.hp.toLocaleString('en-US')} / {trialBoss.maxHp.toLocaleString('en-US')}
               </div>
             </>
+          )}
+        </div>
+      )}
+
+      {/* LIVE CO-OP WORLD BOSS BANNER (When World Boss is active in Sect) */}
+      {self.worldId === 'sect' && self.worldBoss && (
+        <div
+          className="px-box"
+          onClick={() => {
+            sfx.click();
+            onNavigateToZone('dien-vo-truong');
+          }}
+          title="Bấm để chạy ngay tới Diễn Võ Trường đánh Boss Thế Giới!"
+          style={{
+            position: 'absolute',
+            top: isMobile ? 116 : 74,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: isMobile ? 'min(265px, 68vw)' : 390,
+            padding: isMobile ? '4px 8px' : '6px 10px',
+            borderColor: '#ff9640',
+            background: 'rgba(34, 14, 16, 0.92)',
+            pointerEvents: 'auto',
+            cursor: 'pointer',
+            zIndex: 23,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: isMobile ? 10 : 12, fontWeight: 700, color: '#ffe27a' }}>
+            <span>🐉 BOSS THẾ GIỚI: {self.worldBoss.name}</span>
+            <span style={{ color: '#ff9640' }}>Đi Tới ➔</span>
+          </div>
+          <div className="px-bar-track" style={{ height: isMobile ? 8 : 10, marginTop: 3, borderColor: '#ff9640' }}>
+            <div
+              className="px-bar-fill px-bar-hp"
+              style={{ width: `${Math.max(0, Math.min(100, (self.worldBoss.hp / Math.max(1, self.worldBoss.maxHp)) * 100))}%` }}
+            />
+          </div>
+          {self.worldBoss.topDps.length > 0 && (
+            <div style={{ fontSize: 10, color: '#ffd9b0', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Top DPS: {self.worldBoss.topDps.slice(0, 3).map((d, idx) => `#${idx + 1} ${d.name} (${formatCompact(d.damage)})`).join(' · ')}
+            </div>
           )}
         </div>
       )}

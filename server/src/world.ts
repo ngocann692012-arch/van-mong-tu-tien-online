@@ -71,6 +71,7 @@ import type {
   VfxEvent,
   WorldEntityState,
 } from '../../shared/protocol.js';
+import { expForLevel } from '../../shared/expansion.js';
 import { db, hashPassword } from './db.js';
 
 interface OnlinePlayer extends PlayerPrivateState {
@@ -362,6 +363,10 @@ export class GameWorld {
       weaponId: resolveAllowedWeapon(row.weapon_id, role, unlockedSkins),
       worldId,
       realmId: row.realm_id,
+      level: Math.max(1, Math.floor(row.level || 1)),
+      exp: Math.max(0, Math.floor(row.exp || 0)),
+      maxExp: expForLevel(Math.max(1, Math.floor(row.level || 1))),
+      towerFloor: Math.max(0, Math.floor(row.tower_floor || 0)),
       x: row.x,
       y: row.y,
       vx: 0,
@@ -506,12 +511,18 @@ export class GameWorld {
   private toPublic(p: OnlinePlayer): PlayerPublicState {
     return {
       id: p.id,
+      username: p.username,
       name: p.name,
       role: p.role,
       skinId: p.skinId,
       weaponId: p.weaponId,
       worldId: p.worldId,
       realmId: p.realmId,
+      level: p.level || 1,
+      exp: Math.round(p.exp || 0),
+      maxExp: p.maxExp || expForLevel(p.level || 1),
+      towerFloor: p.towerFloor || 0,
+      partnerName: p.partnerName || null,
       titleId: p.titleId,
       bio: p.bio,
       x: p.x,
@@ -610,25 +621,32 @@ export class GameWorld {
   private getLeaderboard(): LeaderboardEntry[] {
     const rows = db
       .prepare(`
-        SELECT c.account_id as id, c.name, c.skin_id as skinId, c.weapon_id as weaponId, c.realm_id as realmId,
-               c.title_id as titleId, c.combat_power as combatPower, c.pvp_kills as pvpKills, s.name as sectName
+        SELECT c.account_id as id, a.username, c.name, c.skin_id as skinId, c.weapon_id as weaponId, c.realm_id as realmId,
+               c.level, c.title_id as titleId, c.combat_power as combatPower, c.pvp_kills as pvpKills,
+               c.beasts_killed as beastsKilled, c.spirit_stones as spiritStones, c.immortal_jade as immortalJade,
+               c.tower_floor as towerFloor, s.name as sectName
         FROM characters c
         JOIN accounts a ON a.id = c.account_id
         LEFT JOIN sects s ON s.id = c.sect_id
         WHERE a.role != 'admin' AND a.banned = 0
-        ORDER BY c.pvp_kills DESC, c.realm_id DESC, c.combat_power DESC
-        LIMIT 30
+        ORDER BY c.combat_power DESC, c.level DESC, c.realm_id DESC
+        LIMIT 60
       `)
       .all() as any[];
     return rows.map((r) => ({
       id: r.id,
+      username: r.username,
       name: r.name,
       skinId: r.skinId,
       weaponId: WEAPONS.some((w) => w.id === r.weaponId) ? r.weaponId : 'kiem',
       realmId: r.realmId,
+      level: r.level || 1,
       titleId: r.titleId || 'tan_tu',
       combatPower: r.combatPower || 0,
       pvpKills: r.pvpKills || 0,
+      beastsKilled: r.beastsKilled || 0,
+      wealth: (r.spiritStones || 0) + (r.immortalJade || 0) * 100,
+      towerFloor: r.towerFloor || 0,
       sectName: r.sectName || null,
       online: this.players.has(r.id),
     }));

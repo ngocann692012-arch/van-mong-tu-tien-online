@@ -14,6 +14,7 @@ import type {
   PlayerPublicState,
   RecoveryRequestSummary,
   SectInfo,
+  SectLeaderboardEntry,
   ServerMessage,
   VfxEvent,
   WorldEntityState,
@@ -46,6 +47,7 @@ export function App() {
   const [sects, setSects] = useState<SectInfo[]>([]);
   const [market, setMarket] = useState<MarketListing[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [sectLeaderboard, setSectLeaderboard] = useState<SectLeaderboardEntry[]>([]);
   const [adminAccounts, setAdminAccounts] = useState<AdminPlayerSummary[]>([]);
   const [recoveryRequests, setRecoveryRequests] = useState<RecoveryRequestSummary[]>([]);
   const [inkStrokes, setInkStrokes] = useState<InkStrokeEvent[]>([]);
@@ -248,6 +250,7 @@ export function App() {
             break;
           case 'leaderboard_update':
             setLeaderboard(msg.leaderboard);
+            if (msg.sectLeaderboard) setSectLeaderboard(msg.sectLeaderboard);
             break;
           case 'admin_accounts':
             setAdminAccounts(msg.accounts);
@@ -523,7 +526,7 @@ export function App() {
         }}
         onAdminQuickToggleGod={() => sendMsg({ type: 'admin_toggle_godmode' })}
         onAdminQuickHealAll={() => sendMsg({ type: 'admin_heal_all' })}
-        trialBoss={entities.find((e) => e.kind === 'trial_boss' && e.respawnAt <= Date.now()) || null}
+        trialBoss={entities.find((e) => (e.kind === 'trial_boss' || e.kind === 'tower_boss') && e.respawnAt <= Date.now()) || null}
         onLeaveTrial={() => sendMsg({ type: 'leave_breakthrough_trial' })}
         onOpenGuide={() => setActiveGuide({ mode: 'full', stepIndex: 0 })}
         onBasicAttack={triggerBasicAttack}
@@ -547,6 +550,7 @@ export function App() {
         sects={sects}
         market={market}
         leaderboard={leaderboard}
+        sectLeaderboard={sectLeaderboard}
         adminAccounts={adminAccounts}
         recoveryRequests={recoveryRequests}
         pixelateMap={pixelateMap}

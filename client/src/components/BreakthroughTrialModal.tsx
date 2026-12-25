@@ -16,6 +16,8 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
   const bossDef = getRealmBossDef(self.realmId);
   const isMajor = Boolean(realm.isMajorBreakthrough);
   const tuViReady = self.tuVi >= realm.maxTuVi || self.role === 'admin';
+  const reqLevel = nextRealm.minLevel || 1;
+  const levelReady = (self.level || 1) >= reqLevel || self.role === 'admin';
   const reqId = realm.breakthroughItemId;
   const reqQty = realm.breakthroughItemQty || 1;
   const reqItem = reqId ? ITEMS[reqId] : null;
@@ -67,7 +69,7 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
               transform: 'scale(1.42)',
               backgroundImage: 'url(/assets/sprites/boss_sheet.png?v=4)',
               backgroundRepeat: 'no-repeat',
-              backgroundPosition: `0px -${bossDef.realmId * 64}px`,
+              backgroundPosition: `0px -${(bossDef.realmId % 24) * 64}px`,
               imageRendering: 'pixelated',
             }}
           />
@@ -106,6 +108,12 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
             Tu Vi:{' '}
             <strong style={{ color: tuViReady ? '#58e396' : '#ff6b7a' }}>
               {Math.min(100, Math.round((self.tuVi / Math.max(1, realm.maxTuVi)) * 100))}% {tuViReady ? '✓' : '(Cần 100%)'}
+            </strong>
+          </span>
+          <span>
+            Cấp Độ:{' '}
+            <strong style={{ color: levelReady ? '#58e396' : '#ff6b7a' }}>
+              Lv.{self.level || 1}/{reqLevel} {levelReady ? '✓' : `(Thiếu ${reqLevel - (self.level || 1)} Lv)`}
             </strong>
           </span>
           {reqItem && (
@@ -148,8 +156,8 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
           </button>
         ) : (
           <button
-            className={`px-btn px-btn-gold ${tuViReady && hasCatalyst ? 'anim-gold-ready' : ''}`}
-            disabled={!tuViReady || !hasCatalyst}
+            className={`px-btn px-btn-gold ${tuViReady && levelReady && hasCatalyst ? 'anim-gold-ready' : ''}`}
+            disabled={!tuViReady || !levelReady || !hasCatalyst}
             style={{ padding: '10px 18px', fontSize: 13, flex: 1 }}
             onClick={() => {
               sfx.breakthrough();
