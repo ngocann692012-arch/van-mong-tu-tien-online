@@ -54,6 +54,9 @@ import {
   clampToGlitchArena,
   createUnknownBrain,
   getUnknownMaxHpForPlayers,
+  getUnknownMockIntroCmd,
+  getUnknownMockOpeningChat,
+  getUnknownMockTier,
   onUnknownDamaged,
   stepUnknownEngine,
   zalgoify,
@@ -1221,6 +1224,7 @@ export class GameWorldDO extends DurableObject<Env> {
       activeTowerFloor: p.activeTowerFloor || 0,
       worldBoss: p.worldId === 'sect' ? this.getWorldBossBanner() : null,
       uiCorruptUntil: p.uiCorruptUntil || 0,
+      fakeErrorUntil: p.fakeErrorUntil || 0,
       cdHackUntil: p.cdHackUntil || 0,
       jammedSkillSlot: (p.jammedSkillUntil || 0) > Date.now() ? p.jammedSkillSlot || null : null,
       jammedSkillUntil: (p.jammedSkillUntil || 0) > Date.now() ? p.jammedSkillUntil || 0 : 0,
@@ -1236,9 +1240,29 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private getRecentChats(): ChatMessage[] {
     return this.ctx.storage.sql
-      .exec<Record<string, any>>('SELECT id, channel, sender_id as senderId, sender_name as senderName, realm_tag as realmTag, realm_color as realmColor, text, timestamp FROM chat_history ORDER BY created_at DESC LIMIT 45')
+      .exec<Record<string, any>>("SELECT id, channel, sender_id as senderId, sender_name as senderName, realm_tag as realmTag, realm_color as realmColor, text, timestamp FROM chat_history WHERE realm_tag != 'GLITCH' ORDER BY created_at DESC LIMIT 45")
       .toArray()
       .reverse() as unknown as ChatMessage[];
+  }
+
+  private sendGlitchOnlyChat(instId: string, senderName: string, text: string) {
+    const now = new Date();
+    const ts = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const msg: ChatMessage = {
+      id: crypto.randomUUID(),
+      channel: 'system',
+      senderId: 'sys_glitch',
+      senderName,
+      realmTag: 'GLITCH',
+      realmColor: '#e85cff',
+      text,
+      timestamp: ts,
+    };
+    for (const pl of this.players.values()) {
+      if (pl.worldId === 'glitch' && (pl.glitchInstId || pl.id) === instId) {
+        this.sendToPlayer(pl.id, { type: 'chat_msg', message: msg });
+      }
+    }
   }
 
   private getSects(): SectInfo[] {
@@ -3609,7 +3633,14 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private damageEntity(p: OnlinePlayer, ent: WorldEntityState, amount: number, isCrit: boolean, now: number) {
     const hasCounter = (p.counterBuffUntil || 0) > now;
-    const finalAmt = hasCounter ? Math.round(amount * 1.35) : amount;
+    let finalAmt = hasCounter ? Math.round(amount * 1.35) : amount;
+    if (ent.kind === 'unknown_boss') {
+      const instId = ent.ownerId || p.glitchInstId || p.id;
+      const brain = this.unknownBrains.get(instId);
+      if (brain && brain.adaptedUntil > now && !hasCounter) {
+        finalAmt = Math.max(10, Math.round(finalAmt * 0.75));
+      }
+    }
     ent.hp = Math.max(0, ent.hp - finalAmt);
     ent.hitFlashUntil = now + 220;
     this.lastCombatAt = now;
@@ -3642,10 +3673,12 @@ export class GameWorldDO extends DurableObject<Env> {
       dpsMap.set(p.id, prev);
       const brain = this.unknownBrains.get(instId);
       if (ent.hp > 0 && brain) {
-        const dmgRes = onUnknownDamaged(brain, ent, p, finalAmt, now);
+        const dmgRes = onUnknownDamaged(brain, ent, p, finalAmt, now, hasCounter);
         this.applyUnknownActions(dmgRes.actions, now, instId);
         ent.unknownPhase = brain.phase;
         ent.unknownAnim = brain.anim;
+        ent.mockTier = brain.mockTier;
+        ent.adaptedUntil = brain.adaptedUntil;
         if (!this.glitchIntroLocks.has(instId) && !Array.from(this.glitchPendingSplits.values()).some((s) => s.hostInstId === instId)) {
           ent.kickCast = brain.kickCast
             ? {
@@ -3732,23 +3765,27 @@ export class GameWorldDO extends DurableObject<Env> {
           respawnAt: 0,
           hitFlashUntil: 0,
         });
+        const mockTier = ent.mockTier || 0;
+        const mockRewardMult = mockTier === 3 ? 1.4 : mockTier === 2 ? 1.2 : 1;
+        const clearStones = Math.round(UNKNOWN_CLEAR_STONES * mockRewardMult);
+        const clearJade = Math.round(UNKNOWN_CLEAR_JADE * mockRewardMult);
         const dpsMap = this.unknownDps.get(instId);
         const participants = dpsMap ? Array.from(dpsMap.keys()) : [];
         if (!participants.includes(p.id)) participants.push(p.id);
         for (const aid of participants) {
           const part = this.players.get(aid);
           if (!part) continue;
-          part.spiritStones += UNKNOWN_CLEAR_STONES;
-          part.immortalJade += UNKNOWN_CLEAR_JADE;
+          part.spiritStones += clearStones;
+          part.immortalJade += clearJade;
           part.beastsKilled += 1;
           part.inventory['yeu_dan'] = (part.inventory['yeu_dan'] || 0) + 18;
           part.inventory['ho_kiep_dan'] = (part.inventory['ho_kiep_dan'] || 0) + 8;
-          this.grantExp(part, 320_000, now);
+          this.grantExp(part, Math.round(320_000 * mockRewardMult), now);
           this.persistPlayer(part);
           this.pendingVfx.push({ id: crypto.randomUUID(), worldId: part.worldId, ownerId: instId, kind: 'dotpha', x: part.x, y: part.y });
           this.sendToPlayer(part.id, {
             type: 'toast',
-            text: `👁 [Entity: Unknown] ĐÃ BỎ CHẠY! +${UNKNOWN_CLEAR_STONES.toLocaleString('en-US')} Đá, +${UNKNOWN_CLEAR_JADE.toLocaleString('en-US')} Ngọc — Hãy NHẶT [Chìa Khóa SS2] rơi trên sàn!`,
+            text: `👁 [Entity: Unknown] ĐÃ BỎ CHẠY! +${clearStones.toLocaleString('en-US')} Đá, +${clearJade.toLocaleString('en-US')} Ngọc — Hãy NHẶT [Chìa Khóa SS2] rơi trên sàn!`,
             tone: 'gold',
           });
         }
@@ -4441,6 +4478,8 @@ export class GameWorldDO extends DurableObject<Env> {
           id: gp.id,
           name: gp.name,
           username: gp.username,
+          weaponId: gp.weaponId,
+          combatPower: gp.combatPower,
           x: gp.x,
           y: gp.y,
           vx: gp.vx,
@@ -4461,6 +4500,8 @@ export class GameWorldDO extends DurableObject<Env> {
       uEnt.unknownAnim = brain.anim;
       uEnt.unknownFacing = brain.facing;
       uEnt.unknownPhase = brain.phase;
+      uEnt.mockTier = brain.mockTier;
+      uEnt.adaptedUntil = brain.adaptedUntil;
       uEnt.kickCast = brain.kickCast
         ? {
             targetId: brain.kickCast.targetId,
@@ -4490,19 +4531,22 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private spawnUnknownInstance(instId: string, ownerPlayer: OnlinePlayer, now: number, isClone: boolean) {
     this.entities = this.entities.filter((e) => !(e.worldId === 'glitch' && e.ownerId === instId));
-    const maxHp = getUnknownMaxHpForPlayers(1, ownerPlayer.combatPower || 12000);
-    const brain = createUnknownBrain(now);
+    const power = ownerPlayer.combatPower || 12000;
+    const mockTier = getUnknownMockTier(power);
+    const maxHp = getUnknownMaxHpForPlayers(1, power, isClone);
+    const brain = createUnknownBrain(now, mockTier);
     this.unknownBrains.set(instId, brain);
     this.unknownDps.delete(instId);
     this.unknownLastStepAt.set(instId, now);
     const handle = ownerPlayer.username || ownerPlayer.name.replace(/\s+/g, '_').toLowerCase();
-    const introCmd = isClone ? `/clone_void @${handle} --1v1` : `/override_void @${handle} --start`;
+    const introCmd = getUnknownMockIntroCmd(handle, power, mockTier, isClone);
+    const introDur = mockTier >= 2 ? 2200 : 1750;
     this.glitchIntroLocks.set(instId, {
       targetId: ownerPlayer.id,
       targetName: ownerPlayer.name,
       commandText: introCmd,
       startedAt: now,
-      executeAt: now + 1750,
+      executeAt: now + introDur,
     });
     this.entities.push({
       id: `unknown_boss_${instId}`,
@@ -4521,15 +4565,31 @@ export class GameWorldDO extends DurableObject<Env> {
       unknownAnim: 'unstable',
       unknownFacing: 'left',
       unknownPhase: 1,
+      mockTier,
+      adaptedUntil: 0,
       kickCast: {
         targetId: ownerPlayer.id,
         targetName: ownerPlayer.name,
         commandText: introCmd,
         cmdKind: 'init_arena',
         startedAt: now,
-        executeAt: now + 1750,
+        executeAt: now + introDur,
       },
     });
+    const openingTaunt = getUnknownMockOpeningChat(ownerPlayer.name, power, mockTier);
+    if (openingTaunt) {
+      this.sendGlitchOnlyChat(instId, zalgoify('Unknown', 1), openingTaunt);
+      this.pendingTexts.push({
+        id: crypto.randomUUID(),
+        worldId: 'glitch',
+        ownerId: instId,
+        x: GLITCH_BOSS_SPAWN.x,
+        y: GLITCH_BOSS_SPAWN.y - 96,
+        text: mockTier >= 2 ? zalgoify('LC_AO_THE?? /scale_hp --MOCK', 2) : zalgoify('0x_INTERESTING...', 1),
+        color: '#ff48b0',
+        kind: 'system',
+      });
+    }
   }
 
   private enterGlitchWorld(p: OnlinePlayer, now: number) {
@@ -4618,6 +4678,7 @@ export class GameWorldDO extends DurableObject<Env> {
     p.facing = 'down';
     p.flying = false;
     p.uiCorruptUntil = 0;
+    p.fakeErrorUntil = 0;
     p.cdHackUntil = 0;
     p.jammedSkillUntil = 0;
     p.jammedSkillSlot = null;
@@ -4665,7 +4726,9 @@ export class GameWorldDO extends DurableObject<Env> {
           kind: 'system',
         });
       } else if (act.type === 'chat_glitch') {
-        this.pushChat('system', 'sys', zalgoify('Unknown', 1), 'GLITCH', '#e85cff', act.label || 'wanna play smth?');
+        if (instId) {
+          this.sendGlitchOnlyChat(instId, zalgoify('Unknown', 1), act.label || 'wanna play smth?');
+        }
       } else if (act.type === 'dodge_reward' && act.targetId) {
         const tgt = this.players.get(act.targetId);
         if (tgt && tgt.worldId === 'glitch') {
@@ -4702,7 +4765,11 @@ export class GameWorldDO extends DurableObject<Env> {
         const cmdTxt = act.commandText || `/${act.hackKind}`;
         if (act.hackKind === 'corrupt_ui') {
           tgt.uiCorruptUntil = Math.max(tgt.uiCorruptUntil || 0, now + dur);
-          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [UI TAN CHẢY!]`, color: '#ff2e88', kind: 'crit' });
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', ownerId: instId, x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [UI TAN CHẢY!]`, color: '#ff2e88', kind: 'crit' });
+        } else if (act.hackKind === 'fake_error') {
+          tgt.fakeErrorUntil = Math.max(tgt.fakeErrorUntil || 0, now + dur);
+          tgt.uiCorruptUntil = Math.max(tgt.uiCorruptUntil || 0, now + Math.round(dur * 0.65));
+          this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'glitch', ownerId: instId, x: tgt.x, y: tgt.y - 56, text: `> ${cmdTxt} [CỬA SỔ LỖI!]`, color: '#ff48b0', kind: 'crit' });
         } else if (act.hackKind === 'cd_lock') {
           tgt.cdHackUntil = Math.max(tgt.cdHackUntil || 0, now + dur);
           for (const slot of ['s1', 's2', 's3', 's4']) {

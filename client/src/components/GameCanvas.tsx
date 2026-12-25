@@ -1944,20 +1944,34 @@ export const GameCanvas: React.FC<Props> = ({
               });
             }
 
-            // Eerie glitch void halo beneath Unknown
+            // Eerie glitch void halo beneath Unknown (intensifies into Crimson-Violet Mock Overdrive Aura at Mock Tier 2/3!)
+            const mTier = ent.mockTier || 0;
+            const isAdapted = (ent.adaptedUntil || 0) > Date.now();
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = phase === 3 ? 'rgba(255, 46, 136, 0.85)' : 'rgba(196, 124, 255, 0.72)';
-            ctx.lineWidth = phase === 3 ? 6 : 4;
+            ctx.strokeStyle =
+              mTier >= 2 || phase === 3
+                ? 'rgba(255, 46, 136, 0.92)'
+                : 'rgba(196, 124, 255, 0.72)';
+            ctx.lineWidth = mTier >= 3 ? 7 : mTier >= 2 || phase === 3 ? 6 : 4;
             ctx.beginPath();
-            ctx.ellipse(ent.x, ent.y + 10, 62 + Math.sin(tSec * 8) * 5, 24, 0, 0, Math.PI * 2);
+            ctx.ellipse(ent.x, ent.y + 10, (mTier >= 2 ? 70 : 62) + Math.sin(tSec * 8) * 5, mTier >= 2 ? 28 : 24, 0, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.strokeStyle = 'rgba(56, 232, 255, 0.55)';
-            ctx.lineWidth = 2;
+            ctx.strokeStyle = isAdapted ? 'rgba(255, 72, 176, 0.95)' : 'rgba(56, 232, 255, 0.55)';
+            ctx.lineWidth = isAdapted ? 3.5 : 2;
             ctx.setLineDash([10, 8]);
             ctx.beginPath();
-            ctx.ellipse(ent.x, ent.y + 10, 76, 30, 0, 0, Math.PI * 2);
+            ctx.ellipse(ent.x, ent.y + 10, isAdapted ? 88 : 76, isAdapted ? 36 : 30, 0, 0, Math.PI * 2);
             ctx.stroke();
+            if (isAdapted) {
+              // Adaptive Armor Barrier Ring around Unknown body
+              ctx.setLineDash([6, 4]);
+              ctx.strokeStyle = 'rgba(255, 46, 136, 0.85)';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(ent.x, ent.y - 54, 68 + Math.sin(tSec * 14) * 3, 0, Math.PI * 2);
+              ctx.stroke();
+            }
             ctx.restore();
 
             ctx.fillStyle = 'rgba(6, 2, 14, 0.65)';

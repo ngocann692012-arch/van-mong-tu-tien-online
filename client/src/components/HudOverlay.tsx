@@ -182,8 +182,9 @@ export const HudOverlay: React.FC<Props> = ({
     if (abs >= 10_000) return `${(n / 1e3).toFixed(1)}K`;
     return n.toLocaleString('en-US');
   };
-  const latestWorldChat = chats[chats.length - 1];
-  const filteredChats = chats.filter((c) => (chatTab === 'world' ? c.channel === 'world' || c.channel === 'system' : c.channel === chatTab));
+  const visibleChats = self.worldId === 'glitch' ? chats : chats.filter((c) => c.realmTag !== 'GLITCH');
+  const latestWorldChat = visibleChats[visibleChats.length - 1];
+  const filteredChats = visibleChats.filter((c) => (chatTab === 'world' ? c.channel === 'world' || c.channel === 'system' : c.channel === chatTab));
 
   const skinDef = SKINS.find((s) => s.id === self.skinId) || SKINS[0];
   const skinRow = Math.max(0, SKINS.findIndex((s) => s.id === self.skinId));
@@ -214,6 +215,7 @@ export const HudOverlay: React.FC<Props> = ({
 
   const isInGlitch = self.worldId === 'glitch';
   const isSevereCorrupt = (self.uiCorruptUntil || 0) > nowTick;
+  const hasFakeErrors = isInGlitch && (self.fakeErrorUntil || 0) > nowTick;
   const cdHackedLeft = Math.max(0, Math.ceil(((self.cdHackUntil || 0) - nowTick) / 1000));
   const jammedSlot = (self.jammedSkillUntil || 0) > nowTick ? self.jammedSkillSlot : null;
   const jammedLeft = Math.max(0, Math.ceil(((self.jammedSkillUntil || 0) - nowTick) / 1000));
@@ -229,6 +231,66 @@ export const HudOverlay: React.FC<Props> = ({
       }}
     >
       {isInGlitch && <div className="glitch-melt-drip-bar" />}
+      {hasFakeErrors &&
+        [
+          {
+            top: isMobile ? '18%' : '20%',
+            left: isMobile ? '8%' : '14%',
+            title: 'FATAL_ERR :: 0x00007F',
+            body: 'RenderPipeline.draw() -> NaN overflow [UNKNOWN_HOOK]',
+          },
+          {
+            top: isMobile ? '44%' : '38%',
+            left: isMobile ? '32%' : '54%',
+            title: 'MEM_CORRUPT :: ACCESS_DENIED',
+            body: zalgoify('cannot read hp of [Entity: Unknown]', 1),
+          },
+          {
+            top: isMobile ? '28%' : '56%',
+            left: isMobile ? '46%' : '26%',
+            title: 'SYS_WARNING :: OVERRIDE',
+            body: 'HUD_LAYER_DESYNC // ▓▓▒░ 0xDEAD',
+          },
+        ].map((box, idx) => {
+          const jSeed = Math.floor(nowTick / 110) + idx * 7;
+          const jx = ((jSeed * 13) % 15) - 7;
+          const jy = ((jSeed * 9) % 11) - 5;
+          return (
+            <div
+              key={idx}
+              style={{
+                position: 'fixed',
+                top: box.top,
+                left: box.left,
+                width: isMobile ? 210 : 280,
+                background: 'rgba(10, 3, 18, 0.9)',
+                border: `2px solid ${idx % 2 === 0 ? '#ff2e88' : '#22d3ee'}`,
+                boxShadow: '-3px 0 #ff2e88, 3px 0 #22d3ee, 0 8px 20px rgba(0,0,0,0.8)',
+                fontFamily: 'monospace',
+                color: '#fdf4ff',
+                pointerEvents: 'none',
+                zIndex: 26,
+                transform: `translate(${jx}px, ${jy}px) skewX(${(jSeed % 5) - 2}deg)`,
+              }}
+            >
+              <div
+                style={{
+                  background: idx % 2 === 0 ? '#5c0c34' : '#18244a',
+                  padding: '3px 7px',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: '#ffe28a',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span>⚠ {box.title}</span>
+                <span>[×]</span>
+              </div>
+              <div style={{ padding: '7px 8px', fontSize: 11, color: '#f5d0fe', lineHeight: 1.35 }}>{box.body}</div>
+            </div>
+          );
+        })}
       {(isSevereCorrupt || cdHackedLeft > 0 || jammedLeft > 0) && (
         <div
           style={{

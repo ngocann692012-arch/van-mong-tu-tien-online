@@ -183,6 +183,7 @@ export interface PlayerPrivateState extends PlayerPublicState {
   activeTowerFloor?: number;
   worldBoss?: WorldBossBannerState | null;
   uiCorruptUntil?: number;
+  fakeErrorUntil?: number;
   cdHackUntil?: number;
   jammedSkillSlot?: SkillSlotId | null;
   jammedSkillUntil?: number;
@@ -212,11 +213,13 @@ export interface WorldEntityState {
   unknownAnim?: 'idle' | 'move' | 'attack' | 'unstable' | 'flee';
   unknownFacing?: 'left' | 'right';
   unknownPhase?: 1 | 2 | 3;
+  mockTier?: 0 | 1 | 2 | 3;
+  adaptedUntil?: number;
   kickCast?: {
     targetId: string;
     targetName: string;
     commandText: string;
-    cmdKind?: 'kick' | 'cd_lock' | 'corrupt_ui' | 'ban_skill' | 'tp_swap' | 'slow' | 'drain_mp' | 'flee' | 'clone_split' | 'init_arena';
+    cmdKind?: 'kick' | 'cd_lock' | 'corrupt_ui' | 'fake_error' | 'ban_skill' | 'tp_swap' | 'slow' | 'drain_mp' | 'flee' | 'clone_split' | 'init_arena';
     startedAt: number;
     executeAt: number;
   } | null;
