@@ -18,8 +18,8 @@ import {
   getBridgeElevationAt,
   isPointWalkable,
 } from '../../../shared/gameData';
-import { SEA_MAPS, getSeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
-import { getCachedMapImage, preloadMapImage, preloadMapImagesBatch } from '../utils/mapImageCache';
+import { getSeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
+import { getCachedMapImage, getSeaPreviewImage, preloadMapImage, preloadMapImagesBatch, warmAllSeaPreviews } from '../utils/mapImageCache';
 import {
   MAX_INK_REACH_PX,
   MAX_INK_TOTAL_LEN_PX,
@@ -804,7 +804,10 @@ export const GameCanvas: React.FC<Props> = ({
 
     (async () => {
       try {
-        // STAGE 0 (HIGHEST PRIORITY): If player spawns inside a Sea Map, fetch it IMMEDIATELY before anything else!
+        // Warm all 13 tiny inline Sea Map previews synchronously in RAM (0 network cost, 0ms instant fallback!)
+        warmAllSeaPreviews();
+
+        // STAGE 0 (HIGHEST PRIORITY): If player spawns inside a Sea Map, fetch its Full HD WebP IMMEDIATELY!
         const initSea = getSeaMapDef(stateRef.current.self.worldId);
         if (initSea) {
           void loadImage(initSea.imageUrl, true);
@@ -882,13 +885,8 @@ export const GameCanvas: React.FC<Props> = ({
         }
         if (cancelled) return;
 
-        // STAGE 3: Gently warm Sea Map world image & 13 Sea Maps in background so teleporting is 0ms instant!
+        // STAGE 3: Warm only the World Map overview image (do NOT flood all 13 huge Sea Maps in background!)
         void preloadMapImage('/assets/sea/world_map_thien_quyet.webp', false);
-        void preloadMapImagesBatch(
-          SEA_MAPS.map((m) => m.imageUrl),
-          2,
-          false
-        );
       } catch (err) {
         console.error('Asset load error:', err);
       }
@@ -1261,13 +1259,18 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.drawImage(seaImg, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
           ctx.restore();
         } else {
+          // Immediately fetch Full HD WebP while rendering the 0ms inline preview — NEVER blank or stuck!
           void loadImage(seaDef.imageUrl, true);
-          ctx.fillStyle = '#0c1526';
-          ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-          ctx.font = 'bold 20px "Pixelify Sans", monospace';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = seaDef.color;
-          ctx.fillText(`Đang tải ${seaDef.name}...`, lp.x, lp.y - 60);
+          const previewImg = getSeaPreviewImage(seaDef.imageUrl);
+          if (previewImg && previewImg.complete && previewImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(previewImg, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = '#0c1526';
+            ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+          }
         }
       } else if (manifest) {
         for (const isl of manifest.islands) {

@@ -1,14 +1,35 @@
 // Shared persistent image cache & priority preloader for instant map rendering.
-// Prevents duplicate downloads, keeps decoded images across component remounts,
-// and ensures Sea Maps + core Sect/PvP maps appear immediately with zero stuck loaders.
+// - Caches immediately on img.onload (no blocking img.decode() stalls on large textures).
+// - Provides 0ms synchronous inline preview images for all 13 Sea Maps so there is NEVER a blank loading screen.
+
+import { SEA_MAP_PREVIEWS } from './seaMapPreviews';
 
 const loadedCache = new Map<string, HTMLImageElement>();
 const inFlight = new Map<string, Promise<HTMLImageElement | null>>();
+const previewCache = new Map<string, HTMLImageElement>();
 
 export function getCachedMapImage(src: string): HTMLImageElement | null {
   const img = loadedCache.get(src);
   if (img && img.complete && img.naturalWidth > 0) return img;
   return null;
+}
+
+export function getSeaPreviewImage(src: string): HTMLImageElement | null {
+  const cached = previewCache.get(src);
+  if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  const dataUrl = SEA_MAP_PREVIEWS[src];
+  if (!dataUrl || typeof Image === 'undefined') return null;
+  const img = new Image();
+  img.src = dataUrl;
+  previewCache.set(src, img);
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+export function warmAllSeaPreviews(): void {
+  if (typeof Image === 'undefined') return;
+  for (const src of Object.keys(SEA_MAP_PREVIEWS)) {
+    getSeaPreviewImage(src);
+  }
 }
 
 export function preloadMapImage(src: string, highPriority = false): Promise<HTMLImageElement | null> {
@@ -29,16 +50,9 @@ export function preloadMapImage(src: string, highPriority = false): Promise<HTML
         // ignore unsupported browsers
       }
       img.onload = () => {
-        const done = () => {
-          loadedCache.set(src, img);
-          inFlight.delete(src);
-          resolve(img);
-        };
-        if (typeof img.decode === 'function') {
-          img.decode().then(done).catch(done);
-        } else {
-          done();
-        }
+        loadedCache.set(src, img);
+        inFlight.delete(src);
+        resolve(img);
       };
       img.onerror = () => {
         attempt += 1;
@@ -46,7 +60,7 @@ export function preloadMapImage(src: string, highPriority = false): Promise<HTML
           const sep = src.includes('?') ? '&' : '?';
           window.setTimeout(() => {
             img.src = `${src}${sep}retry=${attempt}`;
-          }, 500 * attempt);
+          }, 400 * attempt);
         } else {
           inFlight.delete(src);
           resolve(null);
