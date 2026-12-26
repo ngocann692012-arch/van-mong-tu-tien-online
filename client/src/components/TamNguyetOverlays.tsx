@@ -417,14 +417,15 @@ export function useSs2UiErasure(
     player_card: 'alive',
     boss_banner: 'alive',
   });
-  const [conflictTick, setConflictTick] = useState(0);
   const [erasingModes, setErasingModes] = useState<Partial<Record<ErasableHudId, EraseAnimMode>>>({});
+  const triggeredRef = React.useRef<Set<ErasableHudId>>(new Set());
   const logRef = React.useRef(onKernelEraseLog);
   logRef.current = onKernelEraseLog;
 
   // Reset cleanly whenever leaving SS2 or before Phase 2
   useEffect(() => {
     if (!active || phase < 2) {
+      triggeredRef.current.clear();
       setStates({
         top_right: 'alive',
         chat: 'alive',
@@ -439,29 +440,28 @@ export function useSs2UiErasure(
     }
   }, [active, phase < 2]);
 
-  // Schedule progressive deletions for Phase 2 & Phase 3 items
+  // Schedule progressive deletions for Phase 2 & Phase 3 items (zero React tick loop; pure GPU transform animations!)
   useEffect(() => {
     if (!active || phase < 2) return;
     const timers: number[] = [];
     for (const item of SS2_ERASE_SEQUENCE) {
-      if (phase < item.minPhase) continue;
+      if (phase < item.minPhase || triggeredRef.current.has(item.id)) continue;
       const startTimer = window.setTimeout(() => {
-        setStates((prev) => {
-          if (prev[item.id] !== 'alive') return prev;
-          sfx.tamNguyetTerminal();
-          const cmd = `sudo rm -rf ${item.path} --mode=${item.mode.toUpperCase()}_CONFLICT`;
-          logRef.current?.(cmd, [
-            `root@tam_nguyet_kernel:~# ${cmd}`,
-            `[CONFLICT] DOM_PTR_COLLISION -> ${item.mode === 'stretch' ? 'AXIS_STRETCH_OVERFLOW' : 'VERTEX_WARP_SHATTER'}`,
-            `[GONE] Node ${item.id} erased from viewport.`,
-          ]);
-          setErasingModes((m) => ({ ...m, [item.id]: item.mode }));
-          const finishTimer = window.setTimeout(() => {
-            setStates((cur) => ({ ...cur, [item.id]: 'deleted' }));
-          }, 1150);
-          timers.push(finishTimer);
-          return { ...prev, [item.id]: 'erasing' };
-        });
+        if (triggeredRef.current.has(item.id)) return;
+        triggeredRef.current.add(item.id);
+        sfx.tamNguyetTerminal();
+        const cmd = `sudo rm -rf ${item.path} --mode=${item.mode.toUpperCase()}_CONFLICT`;
+        logRef.current?.(cmd, [
+          `root@tam_nguyet_kernel:~# ${cmd}`,
+          `[CONFLICT] DOM_PTR_COLLISION -> ${item.mode === 'stretch' ? 'AXIS_STRETCH_OVERFLOW' : 'VERTEX_WARP_SHATTER'}`,
+          `[GONE] Node ${item.id} erased from viewport.`,
+        ]);
+        setErasingModes((m) => ({ ...m, [item.id]: item.mode }));
+        setStates((prev) => ({ ...prev, [item.id]: 'erasing' }));
+        const finishTimer = window.setTimeout(() => {
+          setStates((cur) => ({ ...cur, [item.id]: 'deleted' }));
+        }, 1080);
+        timers.push(finishTimer);
       }, item.delayMs);
       timers.push(startTimer);
     }
@@ -470,24 +470,6 @@ export function useSs2UiErasure(
     };
   }, [active, phase]);
 
-  // Rapid irregular conflict-race clock ONLY while any panel is actively 'erasing'
-  const anyErasing = Object.values(states).some((s) => s === 'erasing');
-  useEffect(() => {
-    if (!anyErasing) return;
-    let alive = true;
-    let timer = 0;
-    const step = () => {
-      if (!alive) return;
-      setConflictTick((v) => (v + 1) % 999);
-      timer = window.setTimeout(step, 34 + Math.floor(Math.random() * 42));
-    };
-    timer = window.setTimeout(step, 36);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [anyErasing]);
-
   const getEraseBinding = (id: ErasableHudId): { hidden: boolean; className: string; style: React.CSSProperties } => {
     const st = states[id];
     if (st === 'deleted') {
@@ -495,26 +477,11 @@ export function useSs2UiErasure(
     }
     if (st === 'erasing') {
       const mode = erasingModes[id] || 'stretch';
-      const jitterX = (((conflictTick * 17 + id.length * 7) % 19) - 9);
-      const jitterY = (((conflictTick * 13 + id.length * 5) % 13) - 6);
-      const cTop = (conflictTick * 29) % 45;
-      const cBot = (conflictTick * 19) % 30;
       return {
         hidden: false,
         className: mode === 'stretch' ? 'ui-conflict-erasing-stretch' : 'ui-conflict-erasing-warp',
         style: {
           pointerEvents: 'none',
-          filter:
-            conflictTick % 2 === 0
-              ? 'contrast(2.6) saturate(2.5) hue-rotate(42deg)'
-              : 'invert(0.24) contrast(2.2) hue-rotate(-38deg)',
-          boxShadow: `-4px 0 0 #22d3ee, 4px 0 0 #ff245b`,
-          clipPath:
-            conflictTick % 3 === 0
-              ? `polygon(0 ${cTop}%, 100% 0%, 100% ${100 - cBot}%, 0 100%)`
-              : undefined,
-          marginLeft: jitterX,
-          marginTop: jitterY,
         },
       };
     }

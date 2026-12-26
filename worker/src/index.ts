@@ -5499,7 +5499,7 @@ export class GameWorldDO extends DurableObject<Env> {
       } else {
         boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.03));
         for (const rp of roomPlayers) {
-          if (!rp.godMode) rp.hp = Math.max(1, Math.round(rp.hp - rp.maxHp * 0.12));
+          if (!rp.godMode) rp.hp = Math.max(1, Math.round(rp.hp - Math.min(6_500_000, rp.maxHp * 0.1)));
           rp.uiCorruptUntil = Math.max(rp.uiCorruptUntil || 0, now + 4500);
           this.sendToPlayer(rp.id, { type: 'toast', text: `[${p.name}] ${def.trapFailText}`, tone: 'error' });
         }
@@ -5524,7 +5524,7 @@ export class GameWorldDO extends DurableObject<Env> {
       } else {
         boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.03));
         for (const rp of roomPlayers) {
-          if (!rp.godMode) rp.hp = Math.max(1, Math.round(rp.hp - rp.maxHp * 0.14));
+          if (!rp.godMode) rp.hp = Math.max(1, Math.round(rp.hp - Math.min(7_000_000, rp.maxHp * 0.12)));
           rp.controlsInvertedUntil = now + 3500;
           this.sendToPlayer(rp.id, { type: 'toast', text: `[${p.name}] ${def.trapFailText}`, tone: 'error' });
         }

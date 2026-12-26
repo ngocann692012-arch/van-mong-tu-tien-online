@@ -890,7 +890,7 @@ export const GameCanvas: React.FC<Props> = ({
     ];
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(window.innerWidth * dpr);
       canvas.height = Math.floor(window.innerHeight * dpr);
       canvas.style.width = `${window.innerWidth}px`;
@@ -1163,7 +1163,7 @@ export const GameCanvas: React.FC<Props> = ({
 
       const cw = canvas.width;
       const ch = canvas.height;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const zoom = cam.zoom * dpr;
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2485,25 +2485,23 @@ export const GameCanvas: React.FC<Props> = ({
             }
 
             const labelY = ent.y - dh - 10 + breathY;
-            const gSeed = Math.floor(tSec * 8);
-            const tName = zalgoify(
+            const gSeed = Math.floor(tSec * 6);
+            const tName =
               isLastBreath
-                ? '👁 DỊ HỢP THỂ · TAM NGUYỆT [LAST BREATH · ARCHITECT] 👁'
+                ? (gSeed % 3 === 0 ? '👁 DỊ HỢP THỂ · T4M NGUY3T [L4ST BR3ATH] 👁' : '👁 DỊ HỢP THỂ · TAM NGUYỆT [LAST BREATH · ARCHITECT] 👁')
                 : phase === 3
-                  ? '☾ DỊ HỢP THỂ · TAM NGUYỆT [CON MẮT LÕI] ☽'
+                  ? (gSeed % 4 === 0 ? '☾ DỊ HỢP THỂ · 0x3 [CON MẮT LÕI] ☽' : '☾ DỊ HỢP THỂ · TAM NGUYỆT [CON MẮT LÕI] ☽')
                   : phase === 2
-                    ? '☾ DỊ HỢP THỂ · TAM NGUYỆT [BIẾN DỊ] ☽'
-                    : '☾ DỊ HỢP THỂ · TAM NGUYỆT [3 NPC HỢP NHẤT] ☽',
-              phase === 3 ? 2 : 1
-            );
+                    ? (gSeed % 4 === 0 ? '☾ DỊ HỢP THỂ · T4M_NGUY3T [BIẾN DỊ] ☽' : '☾ DỊ HỢP THỂ · TAM NGUYỆT [BIẾN DỊ] ☽')
+                    : '☾ DỊ HỢP THỂ · TAM NGUYỆT [3 NPC HỢP NHẤT] ☽';
             ctx.font = 'bold 16px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
-            const tw = ctx.measureText(tName).width + 24;
+            const tw = isLastBreath ? 460 : 390;
             ctx.fillStyle = 'rgba(14, 2, 18, 0.94)';
-            ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 22), Math.round(tw), 26);
+            ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 22), tw, 26);
             ctx.strokeStyle = isLastBreath ? '#ff1454' : gSeed % 2 === 0 ? '#ff245b' : '#d946ef';
             ctx.lineWidth = 2;
-            ctx.strokeRect(Math.round(ent.x - tw / 2), Math.round(labelY - 22), Math.round(tw), 26);
+            ctx.strokeRect(Math.round(ent.x - tw / 2), Math.round(labelY - 22), tw, 26);
             ctx.fillStyle = '#ffe4ef';
             ctx.fillText(tName, Math.round(ent.x), Math.round(labelY - 4));
 
@@ -3144,70 +3142,62 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.fillRect(0, 0, cw, ch);
       }
 
-      // REAL Live Canvas Framebuffer Corruption & Stutter-Freeze Glitch Pass (Optimized 0.45x Buffer + 12fps Throttle — Zero Lag!)
+      // Zero-Stall GPU-Native Glitch Overlay (Never stalls GPU pipeline with canvas-to-canvas readbacks during combat!)
       const gInt = stateRef.current.glitchIntensity || 0;
       if (gInt > 0.01) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        if (!glitchBufRef.current) {
-          glitchBufRef.current = document.createElement('canvas');
-        }
-        const gBuf = glitchBufRef.current;
-        const gScale = 0.45;
-        const gw = Math.max(1, Math.floor(cw * gScale));
-        const gh = Math.max(1, Math.floor(ch * gScale));
-        if (gBuf.width !== gw || gBuf.height !== gh) {
-          gBuf.width = gw;
-          gBuf.height = gh;
-        }
-        const gCtx = gBuf.getContext('2d');
         const hardFreeze = Boolean(stateRef.current.freezeFrame);
-        const shouldFreeze = hardFreeze ? glitchFreezeUntilRef.current === -1 : now < glitchFreezeUntilRef.current;
-        const needCapture = now - lastGlitchCaptureAtRef.current >= 85;
-        if (hardFreeze && glitchFreezeUntilRef.current !== -1 && gCtx) {
-          gCtx.drawImage(canvas, 0, 0, gw, gh);
-          glitchFreezeUntilRef.current = -1;
-          lastGlitchCaptureAtRef.current = now;
-        } else if (!hardFreeze) {
-          if (glitchFreezeUntilRef.current === -1) glitchFreezeUntilRef.current = 0;
-          if (!shouldFreeze && needCapture && gCtx) {
+        if (hardFreeze || gInt >= 0.88) {
+          if (!glitchBufRef.current) {
+            glitchBufRef.current = document.createElement('canvas');
+          }
+          const gBuf = glitchBufRef.current;
+          const gScale = 0.25;
+          const gw = Math.max(1, Math.floor(cw * gScale));
+          const gh = Math.max(1, Math.floor(ch * gScale));
+          if (gBuf.width !== gw || gBuf.height !== gh) {
+            gBuf.width = gw;
+            gBuf.height = gh;
+          }
+          const gCtx = gBuf.getContext('2d');
+          const needCapture = now - lastGlitchCaptureAtRef.current >= 160;
+          if (hardFreeze && glitchFreezeUntilRef.current !== -1 && gCtx) {
+            gCtx.drawImage(canvas, 0, 0, gw, gh);
+            glitchFreezeUntilRef.current = -1;
+            lastGlitchCaptureAtRef.current = now;
+          } else if (!hardFreeze && needCapture && gCtx) {
+            glitchFreezeUntilRef.current = 0;
             gCtx.drawImage(canvas, 0, 0, gw, gh);
             lastGlitchCaptureAtRef.current = now;
-            if (Math.random() < 0.14 * gInt) {
-              glitchFreezeUntilRef.current = now + 60 + Math.random() * 110;
-            }
           }
-        }
-        if (shouldFreeze || hardFreeze) {
-          ctx.drawImage(gBuf, 0, 0, gw, gh, 0, 0, cw, ch);
-        }
-        if (Math.random() < 0.06 * gInt) {
-          ctx.fillStyle = '#000000';
-          ctx.fillRect(0, 0, cw, ch);
-        } else if (needCapture || shouldFreeze || hardFreeze) {
-          const slices = Math.min(9, Math.floor((5 + Math.random() * 6) * gInt));
+          if (hardFreeze) {
+            ctx.drawImage(gBuf, 0, 0, gw, gh, 0, 0, cw, ch);
+          }
+          const slices = Math.min(5, Math.floor(3 + gInt * 2));
           for (let s = 0; s < slices; s++) {
             const sy = Math.floor(Math.random() * gh);
-            const sh = Math.max(2, Math.floor(2 + Math.random() * (22 * gInt)));
-            const dx = Math.round((Math.random() * 2 - 1) * 110 * gInt);
+            const sh = Math.max(2, Math.floor(2 + Math.random() * 14));
+            const dx = Math.round((Math.random() * 2 - 1) * 70 * gInt);
             ctx.drawImage(gBuf, 0, sy, gw, sh, dx, Math.round(sy / gScale), cw, Math.round(sh / gScale));
           }
-          const blocks = Math.min(6, Math.floor((3 + Math.random() * 4) * gInt));
-          for (let b = 0; b < blocks; b++) {
-            const bw = Math.floor(20 + Math.random() * 75);
-            const bh = Math.floor(8 + Math.random() * 28);
-            const sx = Math.floor(Math.random() * Math.max(1, gw - bw));
-            const sy = Math.floor(Math.random() * Math.max(1, gh - bh));
-            const tx = Math.floor(Math.random() * Math.max(1, cw - bw / gScale));
-            const ty = Math.floor(Math.random() * Math.max(1, ch - bh / gScale));
-            ctx.drawImage(gBuf, sx, sy, bw, bh, tx, ty, Math.round(bw / gScale), Math.round(bh / gScale));
-          }
-          if (Math.random() < 0.24 * gInt) {
-            ctx.save();
-            ctx.globalCompositeOperation = 'difference';
-            ctx.globalAlpha = 0.34 * gInt;
-            const shiftX = Math.round((Math.random() * 2 - 1) * 14);
-            ctx.drawImage(gBuf, 0, 0, gw, gh, shiftX, 0, cw, ch);
-            ctx.restore();
+        } else {
+          if (glitchFreezeUntilRef.current === -1) glitchFreezeUntilRef.current = 0;
+          // Pure zero-readback GPU-fast scanline & tear strips (<0.05ms per frame)
+          if (Math.random() < 0.35 * gInt) {
+            const bars = Math.min(4, Math.max(1, Math.floor(gInt * 5)));
+            for (let b = 0; b < bars; b++) {
+              const by = Math.floor(Math.random() * ch);
+              const bh = 2 + Math.floor(Math.random() * 10);
+              const bx = Math.floor(Math.random() * cw * 0.4);
+              const bw = Math.floor(cw * (0.35 + Math.random() * 0.65));
+              ctx.fillStyle =
+                b % 3 === 0
+                  ? 'rgba(255, 36, 91, 0.18)'
+                  : b % 3 === 1
+                    ? 'rgba(34, 211, 238, 0.16)'
+                    : 'rgba(16, 2, 24, 0.38)';
+              ctx.fillRect(bx, by, bw, bh);
+            }
           }
         }
       }

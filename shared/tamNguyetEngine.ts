@@ -376,12 +376,14 @@ function rollTamNguyetDamage(
   mult: number,
   powerTier: number
 ): { damage: number; tag: string } {
-  // Fair SS2 lethality: ~6.5%-14.5% max HP normal/skills, capped at 17%-19% on Phase 3/Last Breath ultimates
-  const basePct = (0.055 + phase * 0.011 + (lastBreath ? 0.016 : 0) + powerTier * 0.004) * mult;
-  const jitter = 0.88 + Math.random() * 0.24;
-  const raw = Math.round(targetMaxHp * basePct * jitter);
-  const cap = Math.round(targetMaxHp * (lastBreath ? 0.19 : phase === 3 ? 0.17 : 0.145));
-  const dmg = Math.max(800, Math.min(cap, raw));
+  // Strictly capped at 6M–7M max damage for endgame players (and <=12%–16% max HP for lower-HP players)
+  const basePct = (0.045 + phase * 0.009 + (lastBreath ? 0.012 : 0) + powerTier * 0.003) * mult;
+  const jitter = 0.9 + Math.random() * 0.2;
+  const pctRaw = Math.round(targetMaxHp * basePct * jitter);
+  const pctCap = Math.round(targetMaxHp * (lastBreath ? 0.16 : phase === 3 ? 0.14 : 0.12));
+  const flatTarget = Math.round((4_900_000 + phase * 420_000 + (lastBreath ? 550_000 : 0)) * Math.min(1.15, 0.85 + mult * 0.18) * jitter);
+  const flatCap = lastBreath ? 7_000_000 : phase === 3 ? 6_800_000 : 6_500_000;
+  const dmg = Math.max(800, Math.min(flatCap, pctCap, Math.min(pctRaw, flatTarget)));
   const tag = lastBreath ? 'LAST BREATH!!' : mult >= 1.45 ? 'DỊ HỢP!!' : phase === 3 ? 'TAM NGUYỆT' : 'HỢP THỂ';
   return { damage: dmg, tag };
 }
@@ -514,11 +516,11 @@ export function stepTamNguyetAI(
   }
 
   // Check Ngục Lò Tam Vị (3-NPC Synchronized Domain outer-floor blood-alchemy burn!)
-  if (brain.safeZone && now - brain.lastSafeBurnAt >= 750) {
+  if (brain.safeZone && now - brain.lastSafeBurnAt >= 800) {
     brain.lastSafeBurnAt = now;
     for (const pl of alive) {
       if (Math.hypot(pl.x - brain.safeZone.x, pl.y - brain.safeZone.y) > brain.safeZone.radius) {
-        const burnDmg = Math.max(600, Math.round(pl.maxHp * 0.055));
+        const burnDmg = Math.max(600, Math.min(3_500_000, Math.round(pl.maxHp * 0.045)));
         actions.push({
           type: 'damage_player',
           targetId: pl.id,
@@ -633,7 +635,7 @@ export function stepTamNguyetAI(
         actions.push({
           type: 'damage_player',
           targetId: pl.id,
-          damage: Math.max(150, Math.round(pl.maxHp * 0.01)),
+          damage: Math.max(150, Math.min(900_000, Math.round(pl.maxHp * 0.008))),
           tag: 'HÚT NUỐT',
           vfxKind: 'tam_nguyet_maw',
           color: '#d946ef',

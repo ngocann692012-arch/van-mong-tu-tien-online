@@ -318,30 +318,24 @@ textarea {
 @keyframes uiMeltDrip {
   0%, 100% {
     transform: skewX(0deg) translateY(0px);
-    filter: hue-rotate(0deg) contrast(1.06);
   }
-  22% {
-    transform: skewX(-1.4deg) translateY(2px);
-    filter: hue-rotate(-14deg) contrast(1.18);
+  25% {
+    transform: skewX(-1.2deg) translateY(1.5px);
   }
-  47% {
-    transform: skewX(1.8deg) translateY(4px) scaleY(1.03);
-    filter: hue-rotate(18deg) saturate(1.45);
+  55% {
+    transform: skewX(1.4deg) translateY(3px);
   }
-  71% {
-    transform: skewX(-0.8deg) translateY(1px);
-    filter: hue-rotate(-8deg) contrast(1.12);
+  80% {
+    transform: skewX(-0.7deg) translateY(1px);
   }
 }
 
 @keyframes uiSevereGlitch {
-  0% { transform: translate(0, 0) skewX(0deg); filter: hue-rotate(0deg); }
-  14% { transform: translate(-4px, 2px) skewX(-5deg) scaleY(1.06); filter: hue-rotate(40deg) saturate(1.8); }
-  28% { transform: translate(5px, -2px) skewX(4deg); filter: invert(0.14) contrast(1.35); }
-  45% { transform: translate(-3px, 5px) skewX(-3deg) scaleY(1.09); filter: hue-rotate(-35deg); }
-  63% { transform: translate(4px, 1px) skewX(6deg); filter: saturate(2.1); }
-  80% { transform: translate(-2px, 3px) skewX(-2deg); filter: hue-rotate(15deg); }
-  100% { transform: translate(0, 0) skewX(0deg); filter: hue-rotate(0deg); }
+  0% { transform: translate3d(0, 0, 0) skewX(0deg); }
+  20% { transform: translate3d(-3px, 1px, 0) skewX(-3deg); }
+  45% { transform: translate3d(4px, -2px, 0) skewX(3deg); }
+  70% { transform: translate3d(-2px, 3px, 0) skewX(-2deg); }
+  100% { transform: translate3d(0, 0, 0) skewX(0deg); }
 }
 
 @keyframes dripPulse {
@@ -351,25 +345,15 @@ textarea {
 
 .glitch-hud-melt .px-box {
   border-color: #d946ef !important;
-  box-shadow:
-    -2px 0 0 rgba(255, 46, 136, 0.82),
-    2px 0 0 rgba(56, 232, 255, 0.78),
-    0 9px 0 rgba(88, 12, 118, 0.72),
-    0 15px 18px rgba(18, 4, 28, 0.85) !important;
-  animation: uiMeltDrip 2.9s steps(5) infinite;
+  box-shadow: -2px 0 0 rgba(255, 46, 136, 0.78), 2px 0 0 rgba(56, 232, 255, 0.72) !important;
 }
 
 .glitch-hud-melt .px-btn {
   border-color: #c084fc !important;
-  box-shadow:
-    -2px 0 0 rgba(255, 46, 136, 0.75),
-    2px 0 0 rgba(56, 232, 255, 0.65),
-    0 5px 0 rgba(52, 6, 74, 0.8) !important;
 }
 
-.glitch-hud-severe .px-box,
-.glitch-hud-severe .px-btn {
-  animation: uiSevereGlitch 0.42s steps(3) infinite !important;
+.glitch-hud-severe .px-box {
+  animation: uiSevereGlitch 0.48s steps(3) infinite !important;
   border-color: #ff2e88 !important;
 }
 
@@ -444,77 +428,65 @@ textarea {
   box-shadow: -1px 0 0 #ff245b, 1px 0 0 #d946ef, 0 0 8px rgba(255, 36, 91, 0.45);
 }
 
-/* ==================== SS2 TAM NGUYET PROGRESSIVE UI ERASURE (CODE CONFLICT) ==================== */
+/* ==================== SS2 TAM NGUYET PROGRESSIVE UI ERASURE (GPU-SAFE) ==================== */
 @keyframes uiConflictStretchGone {
   0% {
-    transform: translate(0, 0) scale(1, 1) skewX(0deg);
+    transform: translate3d(0, 0, 0) scale(1, 1) skewX(0deg);
     opacity: 1;
   }
-  18% {
-    transform: translate(-8px, 3px) scale(1.18, 0.88) skewX(-16deg);
-    opacity: 0.96;
+  20% {
+    transform: translate3d(-8px, 2px, 0) scale(1.14, 0.86) skewX(-12deg);
+    opacity: 0.95;
   }
-  36% {
-    transform: translate(12px, -4px) scale(0.84, 1.32) skewX(24deg);
-    opacity: 0.92;
+  45% {
+    transform: translate3d(10px, -3px, 0) scale(1.45, 0.52) skewX(18deg);
+    opacity: 0.85;
   }
-  55% {
-    transform: translate(-14px, 2px) scale(2.15, 0.42) skewX(-38deg);
-    opacity: 0.88;
-  }
-  76% {
-    transform: translate(18px, 0) scale(4.8, 0.12) skewX(54deg);
-    opacity: 0.72;
-  }
-  92% {
-    transform: translate(-24px, 0) scale(8.5, 0.02) skewX(-65deg);
-    opacity: 0.35;
+  75% {
+    transform: translate3d(-14px, 0, 0) scale(2.1, 0.14) skewX(-28deg);
+    opacity: 0.55;
   }
   100% {
-    transform: translate(40px, 0) scale(12, 0.001) skewX(75deg);
+    transform: translate3d(24px, 0, 0) scale(2.4, 0.02) skewX(32deg);
     opacity: 0;
   }
 }
 
 @keyframes uiConflictWarpGone {
   0% {
-    transform: translate(0, 0) skew(0deg, 0deg) rotate(0deg) scale(1);
+    transform: translate3d(0, 0, 0) skew(0deg, 0deg) rotate(0deg) scale(1);
     opacity: 1;
   }
-  20% {
-    transform: translate(10px, -6px) skew(22deg, -14deg) rotate(8deg) scale(1.22, 0.82);
-    opacity: 0.95;
+  25% {
+    transform: translate3d(8px, -5px, 0) skew(14deg, -9deg) rotate(6deg) scale(1.12, 0.86);
+    opacity: 0.92;
   }
-  42% {
-    transform: translate(-14px, 9px) skew(-32deg, 20deg) rotate(-15deg) scale(0.76, 1.48);
-    opacity: 0.9;
+  55% {
+    transform: translate3d(-12px, 8px, 0) skew(-22deg, 14deg) rotate(-14deg) scale(0.74, 1.24);
+    opacity: 0.72;
   }
-  64% {
-    transform: translate(16px, -12px) skew(46deg, -28deg) rotate(24deg) scale(1.65, 0.28);
-    opacity: 0.78;
-  }
-  84% {
-    transform: translate(-22px, 16px) skew(-58deg, 38deg) rotate(-36deg) scale(0.18, 3.2);
-    opacity: 0.42;
+  82% {
+    transform: translate3d(14px, -10px, 0) skew(28deg, -18deg) rotate(22deg) scale(0.32, 0.18);
+    opacity: 0.35;
   }
   100% {
-    transform: translate(0, 28px) skew(72deg, -45deg) rotate(52deg) scale(0.01, 0.01);
+    transform: translate3d(0, 18px, 0) skew(-30deg, 20deg) rotate(32deg) scale(0.05, 0.05);
     opacity: 0;
   }
 }
 
 .ui-conflict-erasing-stretch {
-  animation: uiConflictStretchGone 1.15s cubic-bezier(0.2, 0.9, 0.15, 1) forwards !important;
+  animation: uiConflictStretchGone 1.05s cubic-bezier(0.2, 0.9, 0.15, 1) forwards !important;
   border-color: #ff245b !important;
-  overflow: visible !important;
-  will-change: transform, opacity, filter;
+  box-shadow: -3px 0 0 #22d3ee, 3px 0 0 #ff245b !important;
+  will-change: transform, opacity;
 }
 
 .ui-conflict-erasing-warp {
-  animation: uiConflictWarpGone 1.15s steps(7) forwards !important;
+  animation: uiConflictWarpGone 1.05s steps(6) forwards !important;
   border-color: #22d3ee !important;
-  overflow: visible !important;
-  will-change: transform, opacity, filter;
+  box-shadow: -3px 0 0 #ff245b, 3px 0 0 #22d3ee !important;
+  will-change: transform, opacity;
 }
 
 
