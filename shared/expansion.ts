@@ -14,13 +14,12 @@ export const PARTNER_QI_BONUS_PCT = 20;
 
 export function expForLevel(level: number): number {
   const lv = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
-  // Smooth rewarding start (Lv1-20), real multi-hour midgame (Lv20-90), true multi-day Sea World endgame (Lv90-250)!
-  // Lv1~340, Lv15~16k, Lv30~92k, Lv60~1.1M, Lv100~14M, Lv150~155M, Lv200~1.35B, Lv250~9.5B
+  // Hardcore rewarding cultivation curve: Lv1~605, Lv15~65k, Lv30~340k, Lv60~3.2M, Lv100~38M, Lv150~440M, Lv200~4.5B, Lv250~36B
   return Math.round(
-    280 +
-      Math.pow(lv, 2.35) * 48 +
-      (lv > 15 ? Math.pow(1.072, lv - 15) * 6500 : 0) +
-      (lv > 65 ? Math.pow(1.055, lv - 65) * 180000 : 0)
+    520 +
+      Math.pow(lv, 2.45) * 85 +
+      (lv > 15 ? Math.pow(1.078, lv - 15) * 14000 : 0) +
+      (lv > 65 ? Math.pow(1.058, lv - 65) * 360000 : 0)
   );
 }
 
@@ -58,9 +57,9 @@ export function computeLevelBonus(level: number): { hp: number; mp: number; atk:
   const lv = normalizeLegacyLevel(level);
   const n = lv - 1;
   return {
-    hp: Math.round(n * 380 + Math.pow(n, 2.05) * 28),
-    mp: Math.round(n * 160 + Math.pow(n, 1.95) * 12),
-    atk: Math.round(n * 38 + Math.pow(n, 1.95) * 3.8),
+    hp: Math.round(n * 140 + Math.pow(n, 1.75) * 8),
+    mp: Math.round(n * 65 + Math.pow(n, 1.7) * 4),
+    atk: Math.round(n * 14 + Math.pow(n, 1.7) * 0.9),
   };
 }
 
@@ -81,14 +80,14 @@ export const STAT_BRANCHES: {
   color: string;
   desc: string;
 }[] = [
-  { id: 'vit', name: 'Thể Phách', icon: '🛡', color: '#58e396', desc: '+85 HP & +0.12% Giảm Sát Thương mỗi điểm' },
-  { id: 'str', name: 'Kiếm Ý', icon: '⚔', color: '#ff6b7a', desc: '+16 Công Kích & +0.08% Bạo Kích mỗi điểm' },
-  { id: 'agi', name: 'Thân Pháp', icon: '💨', color: '#63f2ff', desc: '+0.12% Tốc Chạy & +0.08% Giảm Hồi Chiêu mỗi điểm' },
-  { id: 'spi', name: 'Linh Hải', icon: '🔮', color: '#c48bff', desc: '+48 Linh Lực & +0.35% Tốc Độ Tụ Khí mỗi điểm' },
+  { id: 'vit', name: 'Thể Phách', icon: '🛡', color: '#58e396', desc: '+35 HP & +0.08% Giảm Sát Thương mỗi điểm' },
+  { id: 'str', name: 'Kiếm Ý', icon: '⚔', color: '#ff6b7a', desc: '+6 Công Kích & +0.05% Bạo Kích mỗi điểm' },
+  { id: 'agi', name: 'Thân Pháp', icon: '💨', color: '#63f2ff', desc: '+0.10% Tốc Chạy & +0.05% Giảm Hồi Chiêu mỗi điểm' },
+  { id: 'spi', name: 'Linh Hải', icon: '🔮', color: '#c48bff', desc: '+22 Linh Lực & +0.20% Tốc Độ Tụ Khí mỗi điểm' },
 ];
 
 export function getTotalStatPoints(level: number): number {
-  return Math.max(0, (normalizeLegacyLevel(level) - 1) * 10);
+  return Math.max(0, (normalizeLegacyLevel(level) - 1) * 8);
 }
 
 export function getFreeStatPoints(level: number, allocated?: Partial<StatPoints>): number {
@@ -102,14 +101,14 @@ export function computeAllocatedStatBonus(stats?: Partial<StatPoints>) {
   const agi = Math.max(0, stats?.agi || 0);
   const spi = Math.max(0, stats?.spi || 0);
   return {
-    hp: vit * 85,
-    defPct: Math.min(38, vit * 0.12),
-    atk: str * 16,
-    critPct: Math.min(30, str * 0.08),
-    speedPct: Math.min(32, agi * 0.12),
-    cdrPct: Math.min(26, agi * 0.08),
-    mp: spi * 48,
-    qiPct: Math.min(220, spi * 0.35),
+    hp: vit * 35,
+    defPct: Math.min(30, vit * 0.08),
+    atk: str * 6,
+    critPct: Math.min(18, str * 0.05),
+    speedPct: Math.min(28, agi * 0.1),
+    cdrPct: Math.min(20, agi * 0.05),
+    mp: spi * 22,
+    qiPct: Math.min(140, spi * 0.2),
   };
 }
 

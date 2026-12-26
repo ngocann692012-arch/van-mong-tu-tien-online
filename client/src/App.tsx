@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MARKET_POTION_IDS, PVP_ZONES, WEAPON_MAP, ZONES } from '../../shared/gameData';
 import type {
   AdminPlayerSummary,
+  AntiCheatLogEntry,
   ChatChannel,
   ChatMessage,
   ClientMessage,
@@ -35,6 +36,7 @@ import { NativeOsErrorPopups } from './components/NativeOsErrorPopups';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
 import { NewbieGuideOverlay } from './components/NewbieGuideOverlay';
 import { enterMobileFullscreenIfNeeded } from './utils/fullscreen';
+import { initAntiCheatSession, sendSignedWs, startAntiCheatMonitor, stopAntiCheatMonitor } from './utils/antiCheat';
 import { sfx } from './utils/sfx';
 
 const SESSION_STORAGE_KEY = 'vmtt_session_token';
@@ -59,6 +61,8 @@ export function App() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [sectLeaderboard, setSectLeaderboard] = useState<SectLeaderboardEntry[]>([]);
   const [adminAccounts, setAdminAccounts] = useState<AdminPlayerSummary[]>([]);
+  const [antiCheatLogs, setAntiCheatLogs] = useState<AntiCheatLogEntry[]>([]);
+  const [antiCheatSuspects, setAntiCheatSuspects] = useState<AdminPlayerSummary[]>([]);
   const [recoveryRequests, setRecoveryRequests] = useState<RecoveryRequestSummary[]>([]);
   const [inkStrokes, setInkStrokes] = useState<InkStrokeEvent[]>([]);
   const [brushDrawActive, setBrushDrawActive] = useState(false);
@@ -134,9 +138,7 @@ export function App() {
   clearSessionRef.current = clearSession;
 
   const sendMsg = useCallback((msg: ClientMessage) => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(msg));
-    }
+    sendSignedWs(wsRef.current, msg as unknown as Record<string, unknown>);
   }, []);
 
   const selfRef = useRef<PlayerPrivateState | null>(null);
@@ -209,8 +211,15 @@ export function App() {
             setMarket(msg.market);
             setLeaderboard(msg.leaderboard || []);
             setInkStrokes(msg.inkStrokes || []);
+            initAntiCheatSession(msg.acSalt, msg.self.role === 'admin');
+            if (msg.self.role !== 'admin') {
+              startAntiCheatMonitor((kind, detail) => {
+                sendSignedWs(ws, { type: 'ac_violation', kind, detail });
+              });
+            }
             if (msg.self.role === 'admin') {
-              ws.send(JSON.stringify({ type: 'admin_get_accounts' }));
+              sendSignedWs(ws, { type: 'admin_get_accounts' });
+              sendSignedWs(ws, { type: 'admin_get_anticheat' });
             } else {
               try {
                 const seenKey = `vmt_guide_done_${msg.self.id}`;
@@ -310,6 +319,10 @@ export function App() {
             setAdminAccounts(msg.accounts);
             if (msg.recoveryRequests) setRecoveryRequests(msg.recoveryRequests);
             break;
+          case 'admin_anticheat_data':
+            setAntiCheatLogs(msg.logs || []);
+            setAntiCheatSuspects(msg.suspects || []);
+            break;
           case 'ink_stroke':
             setInkStrokes((prev) => [...prev.filter((s) => s.expiresAt > Date.now()).slice(-55), msg.stroke]);
             break;
@@ -340,9 +353,7 @@ export function App() {
             setActiveModal(null);
             setGlitchPhase('key_pickup_freeze');
             window.setTimeout(() => {
-              if (ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ type: 'leave_glitch_world' }));
-              }
+              sendSignedWs(ws, { type: 'leave_glitch_world' });
               setGlitchPhase('none');
               sfx.pickup();
               showToastRef.current(
@@ -426,6 +437,7 @@ export function App() {
 
     return () => {
       disposed = true;
+      stopAntiCheatMonitor();
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       ws.close();
     };
@@ -783,6 +795,8 @@ export function App() {
         leaderboard={leaderboard}
         sectLeaderboard={sectLeaderboard}
         adminAccounts={adminAccounts}
+        antiCheatLogs={antiCheatLogs}
+        antiCheatSuspects={antiCheatSuspects}
         recoveryRequests={recoveryRequests}
         pixelateMap={pixelateMap}
         sfxEnabled={sfxEnabled}

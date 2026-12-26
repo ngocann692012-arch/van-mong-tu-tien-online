@@ -120,6 +120,7 @@ export interface AdminPlayerSummary {
   critChance?: number;
   combatPower: number;
   pvpKills: number;
+  beastsKilled?: number;
   talents?: TalentId[];
   chaosStacks?: number;
   adminBonus?: AdminBonusStats;
@@ -324,6 +325,18 @@ export type GuideActionModal =
   | 'daily'
   | 'tongmon';
 
+export interface AntiCheatLogEntry {
+  id: string;
+  accountId: string;
+  username: string;
+  name: string;
+  ip: string;
+  reason: string;
+  severity: 'warn' | 'kick' | 'ban';
+  detail: string;
+  createdAt: number;
+}
+
 export interface GuidePayload {
   mode: 'full' | 'step' | 'custom';
   stepIndex?: number;
@@ -432,7 +445,11 @@ export type ClientMessage =
       message?: string;
       actionModal?: GuideActionModal;
       actionLabel?: string;
-    };
+    }
+  | { type: 'ac_violation'; kind: string; detail?: string }
+  | { type: 'admin_get_anticheat' }
+  | { type: 'admin_nerf_player'; targetAccountId: string; mode: 'rebalance' | 'hard_reset' }
+  | { type: 'admin_rebalance_all' };
 
 // Server -> Client WebSocket messages
 export type ServerMessage =
@@ -447,6 +464,8 @@ export type ServerMessage =
       leaderboard: LeaderboardEntry[];
       inkStrokes?: InkStrokeEvent[];
       offlineReport?: { seconds: number; tuViGained: number };
+      acSalt?: string;
+      serverTime?: number;
     }
   | {
       type: 'tick';
@@ -474,6 +493,7 @@ export type ServerMessage =
   | { type: 'ink_stroke'; stroke: InkStrokeEvent }
   | { type: 'leaderboard_update'; leaderboard: LeaderboardEntry[]; sectLeaderboard?: SectLeaderboardEntry[] }
   | { type: 'admin_accounts'; accounts: AdminPlayerSummary[]; recoveryRequests?: RecoveryRequestSummary[] }
+  | { type: 'admin_anticheat_data'; logs: AntiCheatLogEntry[]; suspects: AdminPlayerSummary[] }
   | { type: 'chat_msg'; message: ChatMessage }
   | { type: 'sects_update'; sects: SectInfo[] }
   | { type: 'market_update'; market: MarketListing[] }

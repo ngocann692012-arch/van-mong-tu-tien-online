@@ -44,6 +44,7 @@ import {
 } from '../../../shared/expansion';
 import type {
   AdminPlayerSummary,
+  AntiCheatLogEntry,
   ClientMessage,
   GuideActionModal,
   LeaderboardEntry,
@@ -72,6 +73,8 @@ interface Props {
   leaderboard: LeaderboardEntry[];
   sectLeaderboard?: SectLeaderboardEntry[];
   adminAccounts: AdminPlayerSummary[];
+  antiCheatLogs?: AntiCheatLogEntry[];
+  antiCheatSuspects?: AdminPlayerSummary[];
   recoveryRequests?: RecoveryRequestSummary[];
   pixelateMap: boolean;
   sfxEnabled: boolean;
@@ -104,6 +107,8 @@ export const GameModals: React.FC<Props> = ({
   leaderboard,
   sectLeaderboard = [],
   adminAccounts,
+  antiCheatLogs = [],
+  antiCheatSuspects = [],
   recoveryRequests = [],
   pixelateMap,
   sfxEnabled,
@@ -2271,15 +2276,139 @@ export const GameModals: React.FC<Props> = ({
                       👹 Triệu Hồi Yêu Vương
                     </button>
                     <button
+                      className="px-btn px-btn-crimson"
+                      onClick={() => {
+                        if (!window.confirm('Xác nhận Nerf & Cân Bằng lại chỉ số của TOÀN BỘ người chơi thường trên server (giữ nguyên tài khoản & vật phẩm, Admin miễn nhiễm)?')) return;
+                        sfx.breakthrough();
+                        onSend({ type: 'admin_rebalance_all' });
+                      }}
+                    >
+                      ⚖ Nerf Toàn Server
+                    </button>
+                    <button
                       className="px-btn"
                       onClick={() => {
                         sfx.click();
                         onSend({ type: 'admin_get_accounts' });
+                        onSend({ type: 'admin_get_anticheat' });
                       }}
                     >
                       Làm mới DS ({adminAccounts.length})
                     </button>
                   </div>
+                </div>
+
+                {/* Anti-Cheat & Suspect Anomaly Monitor */}
+                <div className="px-box" style={{ padding: 10, borderColor: '#ff245b', background: 'rgba(32, 8, 22, 0.88)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#ff5278' }}>
+                      🛡 THIÊN ĐẠO ANTI-CHEAT · GIÁM SÁT CONSOLE & NGHI VẤN ({antiCheatSuspects.length} nghi vấn · {antiCheatLogs.length} log)
+                    </div>
+                    <button
+                      className="px-btn"
+                      style={{ fontSize: 10, padding: '3px 8px', borderColor: '#ff5278' }}
+                      onClick={() => {
+                        sfx.click();
+                        onSend({ type: 'admin_get_anticheat' });
+                      }}
+                    >
+                      🔍 Quét Lại
+                    </button>
+                  </div>
+
+                  {antiCheatSuspects.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: '#ffe27a' }}>⚠ Tài khoản có chỉ số / tiến độ bất thường:</div>
+                      {antiCheatSuspects.map((s) => (
+                        <div
+                          key={s.id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 6,
+                            flexWrap: 'wrap',
+                            background: '#160a1c',
+                            border: '1px solid #6b1d3a',
+                            padding: '5px 8px',
+                          }}
+                        >
+                          <div style={{ fontSize: 11, color: '#f1f5f9' }}>
+                            <strong style={{ color: '#ff8da1' }}>{s.name}</strong> (@{s.username}) · Lv.{s.level || 1} · {REALMS[Math.min(REALMS.length - 1, s.realmId)]?.name} · LC:{' '}
+                            <strong style={{ color: '#ffe27a' }}>{(s.combatPower || 0).toLocaleString('en-US')}</strong> · Quái: {s.beastsKilled}
+                          </div>
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button
+                              className="px-btn px-btn-gold"
+                              style={{ fontSize: 10, padding: '3px 7px' }}
+                              onClick={() => {
+                                sfx.click();
+                                onSend({ type: 'admin_nerf_player', targetAccountId: s.id, mode: 'rebalance' });
+                              }}
+                            >
+                              ⚖ Nerf
+                            </button>
+                            <button
+                              className="px-btn"
+                              style={{ fontSize: 10, padding: '3px 7px', borderColor: '#f97316', color: '#fdba74' }}
+                              onClick={() => {
+                                if (!window.confirm(`Reset toàn bộ cảnh giới & cấp độ của @${s.username} về Lv.1 Luyện Khí I?`)) return;
+                                sfx.error();
+                                onSend({ type: 'admin_nerf_player', targetAccountId: s.id, mode: 'hard_reset' });
+                              }}
+                            >
+                              🔄 Reset Lv1
+                            </button>
+                            <button
+                              className="px-btn px-btn-crimson"
+                              style={{ fontSize: 10, padding: '3px 7px' }}
+                              onClick={() => {
+                                if (!window.confirm(`BAN VĨNH VIỄN + IP tài khoản @${s.username}?`)) return;
+                                sfx.error();
+                                onSend({ type: 'admin_ban', targetAccountId: s.id, banned: true, perma: true, reason: 'Anti-Cheat: Chỉ số gian lận bất thường' });
+                              }}
+                            >
+                              ☠ Ban IP
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {antiCheatLogs.length === 0 ? (
+                    <div style={{ fontSize: 11, color: '#9aa8c7' }}>
+                      Chưa ghi nhận cảnh báo Console / Speedhack / Packet Injection nào. Hệ thống đang giám sát 24/7.
+                    </div>
+                  ) : (
+                    <div style={{ maxHeight: 140, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {antiCheatLogs.slice(0, 20).map((lg) => (
+                        <div
+                          key={lg.id}
+                          style={{
+                            fontSize: 10.5,
+                            background: '#0d0916',
+                            border: `1px solid ${lg.severity === 'ban' ? '#ff245b' : lg.severity === 'kick' ? '#f59e0b' : '#475569'}`,
+                            padding: '4px 7px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <span>
+                            <strong style={{ color: lg.severity === 'ban' ? '#ff4d6d' : lg.severity === 'kick' ? '#fbbf24' : '#93c5fd' }}>
+                              [{lg.severity.toUpperCase()}]
+                            </strong>{' '}
+                            @{lg.username} ({lg.name}) · <strong>{lg.reason}</strong> {lg.detail ? `— ${lg.detail}` : ''}
+                          </span>
+                          <span style={{ color: '#94a3b8' }}>
+                            {lg.ip ? `${lg.ip} · ` : ''}{new Date(lg.createdAt).toLocaleTimeString('vi-VN')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* World Broadcast */}
@@ -2590,6 +2719,31 @@ export const GameModals: React.FC<Props> = ({
                         >
                           💾 Lưu &amp; Áp Dụng Chỉ Số
                         </button>
+                        {targetAcc.role !== 'admin' && (
+                          <>
+                            <button
+                              className="px-btn px-btn-gold"
+                              style={{ fontSize: 11, padding: '5px 9px' }}
+                              onClick={() => {
+                                sfx.click();
+                                onSend({ type: 'admin_nerf_player', targetAccountId: targetAcc.id, mode: 'rebalance' });
+                              }}
+                            >
+                              ⚖ Nerf Chuẩn Hóa
+                            </button>
+                            <button
+                              className="px-btn px-btn-crimson"
+                              style={{ fontSize: 11, padding: '5px 9px' }}
+                              onClick={() => {
+                                if (!window.confirm(`Reset toàn bộ cảnh giới & cấp độ của ${targetAcc.name} (@${targetAcc.username}) về Lv.1 Luyện Khí I?`)) return;
+                                sfx.error();
+                                onSend({ type: 'admin_nerf_player', targetAccountId: targetAcc.id, mode: 'hard_reset' });
+                              }}
+                            >
+                              🔄 Hard Reset Lv.1
+                            </button>
+                          </>
+                        )}
                         <button
                           className="px-btn"
                           style={{ fontSize: 11, padding: '5px 10px' }}

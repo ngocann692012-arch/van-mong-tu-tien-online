@@ -91,6 +91,7 @@ import {
 import type {
   AdminBonusStats,
   AdminPlayerSummary,
+  AntiCheatLogEntry,
   ChatChannel,
   ChatMessage,
   ClientMessage,
@@ -195,6 +196,35 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
   return checkHex === hashHex;
 }
 
+function acComputeSig(salt: string, seq: number, msgType: string): string {
+  const input = `${salt}|${seq}|${msgType}|vmt9`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + ((i * 31) & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  h1 ^= h1 >>> 16;
+  h2 ^= h2 >>> 13;
+  return ((h1 >>> 0).toString(36) + (h2 >>> 0).toString(36)).slice(0, 12);
+}
+
+interface AcSessionState {
+  salt: string;
+  lastSeq: number;
+  score: number;
+  winStart: number;
+  msgCount: number;
+  typeCounts: Record<string, number>;
+  lastMoveX: number;
+  lastMoveY: number;
+  lastMoveAt: number;
+  lastMoveWorld: WorldId;
+}
+
 export class GameWorldDO extends DurableObject<Env> {
   players = new Map<string, OnlinePlayer>();
   entities: WorldEntityState[] = [];
@@ -213,6 +243,7 @@ export class GameWorldDO extends DurableObject<Env> {
   tamNguyetLastStepAt = new Map<string, number>();
   ss2ReconnectCache = new Map<string, { instId: string; x: number; y: number; hp: number; mp: number; bossHp: number; bossMaxHp: number; phase: 1 | 2 | 3; freedNpcs: TamNguyetNpcId[]; expiresAt: number }>();
   ss2GlobalUnlocked = false;
+  acState = new Map<string, AcSessionState>();
   lastWorldBossSpawnAt = 0;
   worldBossRotation = 0;
   lastCombatAt = 0;
@@ -466,6 +497,274 @@ export class GameWorldDO extends DurableObject<Env> {
 
     const ss2Flag = sql.exec<{ val: string }>("SELECT val FROM kv_settings WHERE key = 'ss2_global_unlocked'").toArray();
     this.ss2GlobalUnlocked = ss2Flag.length > 0 && ss2Flag[0].val === '1';
+
+    sql.exec(`
+      CREATE TABLE IF NOT EXISTS anticheat_logs (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        username TEXT NOT NULL,
+        name TEXT NOT NULL,
+        ip TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'warn',
+        detail TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      );
+    `);
+
+    // One-time Season Hardcore Rebalance Nerf for ALL existing non-admin players (safe, preserves accounts & items!)
+    const rbFlag = sql.exec<{ val: string }>("SELECT val FROM kv_settings WHERE key = 'rebalance_nerf_v2'").toArray();
+    if (rbFlag.length === 0) {
+      this.rebalanceAllNonAdminPlayers();
+      sql.exec("INSERT OR REPLACE INTO kv_settings (key, val) VALUES ('rebalance_nerf_v2', '1')");
+    }
+  }
+
+  private rebalanceSingleAccountSql(accountId: string, mode: 'rebalance' | 'hard_reset' = 'rebalance') {
+    const sql = this.ctx.storage.sql;
+    const acc = sql.exec<{ role: string }>('SELECT role FROM accounts WHERE id = ?', accountId).toArray()[0];
+    if (!acc || acc.role === 'admin') return false;
+    const row = sql.exec<any>('SELECT * FROM characters WHERE account_id = ?', accountId).toArray()[0];
+    if (!row) return false;
+
+    const oldRealm = Math.max(0, Math.floor(row.realm_id || 0));
+    const oldLevel = Math.max(1, Math.floor(row.level || 1));
+    let newRealm: number;
+    let newLevel: number;
+    let newStones: number;
+    let newJade: number;
+    let newChaos: number;
+    let newWeaponLv: number;
+    let newGongfa: Record<string, number> = {};
+    let newAdminBonus: AdminBonusStats = {};
+
+    if (mode === 'hard_reset') {
+      newRealm = 0;
+      newLevel = 1;
+      newStones = 300;
+      newJade = 20;
+      newChaos = 0;
+      newWeaponLv = 0;
+      newGongfa = {};
+      newAdminBonus = {};
+    } else {
+      newRealm = oldRealm > 12 ? Math.min(20, Math.round(12 + (oldRealm - 12) * 0.22)) : oldRealm;
+      newLevel = oldLevel > 22 ? Math.min(52, Math.round(18 + (oldLevel - 18) * 0.4)) : oldLevel;
+      newStones = Math.min(Math.max(0, Math.floor(row.spirit_stones || 0)), 450_000);
+      newJade = Math.min(Math.max(0, Math.floor(row.immortal_jade || 0)), 12_000);
+      newChaos = Math.min(12, Math.max(0, Math.floor(row.chaos_stacks || 0)));
+      newWeaponLv = Math.min(12, Math.max(0, Math.floor(row.weapon_level || 0)));
+      try {
+        const gf = JSON.parse(row.gongfa_json || '{}');
+        for (const [k, v] of Object.entries(gf)) {
+          newGongfa[k] = Math.min(8, Math.max(0, Math.floor(Number(v) || 0)));
+        }
+      } catch {
+        newGongfa = {};
+      }
+      try {
+        const ab = JSON.parse(row.admin_bonus_json || '{}') as AdminBonusStats;
+        newAdminBonus = {
+          hp: Math.min(15_000, Math.max(0, Math.floor(ab.hp || 0))),
+          mp: Math.min(8_000, Math.max(0, Math.floor(ab.mp || 0))),
+          atk: Math.min(2_500, Math.max(0, Math.floor(ab.atk || 0))),
+          critPct: Math.min(5, Math.max(0, Math.floor(ab.critPct || 0))),
+          qiPct: Math.min(20, Math.max(0, Math.floor(ab.qiPct || 0))),
+        };
+      } catch {
+        newAdminBonus = {};
+      }
+    }
+
+    const rDef = REALMS[Math.min(REALMS.length - 1, newRealm)];
+    const newPower = Math.round(rDef.maxHp * 1.8 + rDef.maxMp * 1.4 + rDef.baseAtk * 32 + (newRealm + 1) * 450 + newLevel * 120);
+    sql.exec(
+      `UPDATE characters SET
+        realm_id = ?, level = ?, exp = 0, tu_vi = 0, hp = ?, mp = ?,
+        spirit_stones = ?, immortal_jade = ?, chaos_stacks = ?, weapon_level = ?,
+        gongfa_json = ?, admin_bonus_json = ?, stat_points_json = '{}',
+        combat_power = ?, world_id = 'sect', x = 1920, y = 1270, updated_at = ?
+      WHERE account_id = ?`,
+      newRealm,
+      newLevel,
+      rDef.maxHp,
+      rDef.maxMp,
+      newStones,
+      newJade,
+      newChaos,
+      newWeaponLv,
+      JSON.stringify(newGongfa),
+      JSON.stringify(newAdminBonus),
+      newPower,
+      Date.now(),
+      accountId
+    );
+
+    const online = this.players.get(accountId);
+    if (online) {
+      online.realmId = newRealm;
+      online.level = newLevel;
+      online.exp = 0;
+      online.tuVi = 0;
+      online.spiritStones = newStones;
+      online.immortalJade = newJade;
+      online.chaosStacks = newChaos;
+      online.weaponLevel = newWeaponLv;
+      online.gongfa = newGongfa;
+      online.adminBonus = newAdminBonus;
+      online.statPoints = { vit: 0, str: 0, agi: 0, spi: 0 };
+      online.worldId = 'sect';
+      online.x = 1920;
+      online.y = 1270;
+      this.computeStats(online, Date.now());
+      online.hp = online.maxHp;
+      online.mp = online.maxMp;
+      this.sendToPlayer(online.id, { type: 'force_sync', worldId: 'sect', x: online.x, y: online.y });
+      this.sendToPlayer(online.id, {
+        type: 'toast',
+        text: mode === 'hard_reset'
+          ? '⚖ Admin đã Reset chỉ số nhân vật của bạn về mốc khởi đầu!'
+          : '⚖ Thiên Đạo Cân Bằng Mùa Mới: Toàn bộ chỉ số đã được chuẩn hóa để hành trình tu tiên công bằng hơn!',
+        tone: 'gold',
+      });
+    }
+    return true;
+  }
+
+  private rebalanceAllNonAdminPlayers(): number {
+    const sql = this.ctx.storage.sql;
+    const targets = sql.exec<{ id: string }>("SELECT id FROM accounts WHERE role != 'admin'").toArray();
+    let count = 0;
+    for (const row of targets) {
+      if (this.rebalanceSingleAccountSql(row.id, 'rebalance')) count++;
+    }
+    return count;
+  }
+
+  private getAntiCheatData(): { logs: AntiCheatLogEntry[]; suspects: AdminPlayerSummary[] } {
+    const sql = this.ctx.storage.sql;
+    const logRows = sql
+      .exec<any>('SELECT * FROM anticheat_logs ORDER BY created_at DESC LIMIT 60')
+      .toArray();
+    const logs: AntiCheatLogEntry[] = logRows.map((r) => ({
+      id: r.id,
+      accountId: r.account_id,
+      username: r.username,
+      name: r.name,
+      ip: r.ip || '',
+      reason: r.reason,
+      severity: r.severity === 'ban' ? 'ban' : r.severity === 'kick' ? 'kick' : 'warn',
+      detail: r.detail || '',
+      createdAt: r.created_at,
+    }));
+    const allAccs = this.getAdminAccountSummaries();
+    const loggedIds = new Set(logs.map((l) => l.accountId));
+    const suspects = allAccs.filter((a) => {
+      if (a.role === 'admin' || a.permaBanned) return false;
+      if (loggedIds.has(a.id)) return true;
+      // Flag suspicious progression anomalies (high realm/level with tiny kill count or absurd combat power)
+      const bk = a.beastsKilled || 0;
+      if ((a.realmId >= 24 && bk < 250) || ((a.level || 1) >= 70 && bk < 180) || a.combatPower > 35_000_000) {
+        return true;
+      }
+      return false;
+    });
+    return { logs, suspects };
+  }
+
+  private recordAntiCheatViolation(p: OnlinePlayer, reason: string, points: number, detail = '', now = Date.now()): boolean {
+    if (p.role === 'admin') return false;
+    const sql = this.ctx.storage.sql;
+    let st = this.acState.get(p.id);
+    if (!st) {
+      st = {
+        salt: crypto.randomUUID().slice(0, 12),
+        lastSeq: 0,
+        score: 0,
+        winStart: now,
+        msgCount: 0,
+        typeCounts: {},
+        lastMoveX: p.x,
+        lastMoveY: p.y,
+        lastMoveAt: now,
+        lastMoveWorld: p.worldId,
+      };
+      this.acState.set(p.id, st);
+    }
+    st.score += points;
+    const accRow = sql.exec<{ last_ip: string }>('SELECT last_ip FROM accounts WHERE id = ?', p.id).toArray()[0];
+    const ip = accRow?.last_ip || '';
+    const severity: 'warn' | 'kick' | 'ban' = st.score >= 100 ? 'ban' : st.score >= 60 ? 'kick' : 'warn';
+    sql.exec(
+      'INSERT INTO anticheat_logs (id, account_id, username, name, ip, reason, severity, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      `ac_${crypto.randomUUID().slice(0, 10)}`,
+      p.id,
+      p.username,
+      p.name,
+      ip,
+      reason,
+      severity,
+      detail.slice(0, 160),
+      now
+    );
+
+    if (severity === 'ban') {
+      const adminSharesIp = Boolean(
+        ip &&
+          sql.exec<{ id: string }>("SELECT id FROM accounts WHERE last_ip = ? AND role = 'admin' LIMIT 1", ip).toArray().length > 0
+      );
+      const banReason = `Anti-Cheat: ${reason}`;
+      sql.exec('UPDATE accounts SET banned = 1, perma_banned = 1, ban_reason = ? WHERE id = ?', banReason, p.id);
+      sql.exec('DELETE FROM sessions WHERE account_id = ?', p.id);
+      if (ip && !adminSharesIp) {
+        sql.exec('INSERT OR REPLACE INTO banned_ips (ip, account_id, reason, created_at) VALUES (?, ?, ?, ?)', ip, p.id, banReason, now);
+      }
+      this.sendToPlayer(p.id, {
+        type: 'kicked',
+        reason: `🛡 THIÊN ĐẠO PHÁN QUYẾT (ANTI-CHEAT): Tài khoản & IP đã bị khóa VĨNH VIỄN do phát hiện gian lận [${reason}]!`,
+      });
+      for (const tws of this.ctx.getWebSockets(`acc:${p.id}`)) {
+        try {
+          tws.close(4003, 'AntiCheatPermaBan');
+        } catch {
+          // ignore
+        }
+      }
+      this.players.delete(p.id);
+      this.acState.delete(p.id);
+      this.pushChat(
+        'system',
+        'sys',
+        'Thiên Đạo Anti-Cheat',
+        'PHÁN QUYẾT',
+        '#ff245b',
+        `🛡 Hệ thống Anti-Cheat vừa phong ấn VĨNH VIỄN [@${p.username}] do phát hiện can thiệp gian lận (${reason})!`
+      );
+      return true;
+    }
+
+    if (severity === 'kick') {
+      this.sendToPlayer(p.id, {
+        type: 'kicked',
+        reason: `⚠ Anti-Cheat cảnh cáo (${reason}): Phiên đã bị ngắt. Tái phạm sẽ bị Ban IP VĨNH VIỄN!`,
+      });
+      for (const tws of this.ctx.getWebSockets(`acc:${p.id}`)) {
+        try {
+          tws.close(4002, 'AntiCheatKick');
+        } catch {
+          // ignore
+        }
+      }
+      this.players.delete(p.id);
+      return true;
+    }
+
+    this.sendToPlayer(p.id, {
+      type: 'toast',
+      text: `⚠ Anti-Cheat phát hiện bất thường (${reason})! Vui lòng tắt công cụ can thiệp trước khi bị Ban vĩnh viễn.`,
+      tone: 'error',
+    });
+    return false;
   }
 
   private spawnInitialEntities() {
@@ -782,6 +1081,20 @@ export class GameWorldDO extends DurableObject<Env> {
       const offlineReport = this.loadPlayerIntoMemory(accountId);
       const player = this.players.get(accountId);
       if (player) {
+        const acSalt = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+        const nowWs = Date.now();
+        this.acState.set(accountId, {
+          salt: acSalt,
+          lastSeq: 0,
+          score: 0,
+          winStart: nowWs,
+          msgCount: 0,
+          typeCounts: {},
+          lastMoveX: player.x,
+          lastMoveY: player.y,
+          lastMoveAt: nowWs,
+          lastMoveWorld: player.worldId,
+        });
         const initMsg: ServerMessage = {
           type: 'init',
           self: this.toPrivate(player),
@@ -791,8 +1104,10 @@ export class GameWorldDO extends DurableObject<Env> {
           sects: this.getSects(),
           market: this.getMarketListings(),
           leaderboard: this.getLeaderboard(),
-          inkStrokes: this.inkStrokes.filter((s) => s.worldId === player.worldId && s.expiresAt > Date.now()),
+          inkStrokes: this.inkStrokes.filter((s) => s.worldId === player.worldId && s.expiresAt > nowWs),
           offlineReport,
+          acSalt,
+          serverTime: nowWs,
         };
         server.send(JSON.stringify(initMsg));
       }
@@ -1105,7 +1420,55 @@ export class GameWorldDO extends DurableObject<Env> {
     }
     try {
       const text = typeof message === 'string' ? message : new TextDecoder().decode(message);
-      const parsed = JSON.parse(text) as ClientMessage;
+      if (text.length > 16384) return;
+      const parsed = JSON.parse(text) as ClientMessage & { _sq?: number; _sig?: string };
+      const player = this.players.get(accountId);
+      const nowMs = Date.now();
+      if (player && player.role !== 'admin') {
+        const st = this.acState.get(accountId);
+        if (st) {
+          // 1. Per-second packet flood limiter
+          if (nowMs - st.winStart >= 1000) {
+            st.winStart = nowMs;
+            st.msgCount = 0;
+            st.typeCounts = {};
+          }
+          st.msgCount += 1;
+          const mType = String(parsed?.type || '');
+          st.typeCounts[mType] = (st.typeCounts[mType] || 0) + 1;
+          if (st.msgCount > 45 || (mType === 'basic_attack' && st.typeCounts[mType] > 8) || (mType === 'interact' && st.typeCounts[mType] > 7)) {
+            this.recordAntiCheatViolation(player, 'Packet Flood / Macro Spam', 35, `type=${mType} cnt=${st.typeCounts[mType]} total=${st.msgCount}`, nowMs);
+            return;
+          }
+          // 2. Cryptographic session packet signature verification (blocks raw console ws.send injections!)
+          const sensitive =
+            mType === 'basic_attack' ||
+            mType === 'cast_skill' ||
+            mType === 'interact' ||
+            mType === 'breakthrough' ||
+            mType === 'enter_breakthrough_trial' ||
+            mType === 'enter_glitch_world' ||
+            mType === 'enter_ss2_world' ||
+            mType === 'teleport_world' ||
+            mType === 'forge_equipment' ||
+            mType === 'use_item' ||
+            mType === 'market_list' ||
+            mType === 'send_gift_player' ||
+            mType === 'allocate_stat';
+          if (sensitive && st.salt) {
+            const sq = Number(parsed._sq);
+            const sig = typeof parsed._sig === 'string' ? parsed._sig : '';
+            const expected = Number.isInteger(sq) ? acComputeSig(st.salt, sq, mType) : '';
+            if (!Number.isInteger(sq) || sq <= st.lastSeq || sig !== expected) {
+              this.recordAntiCheatViolation(player, 'Console Packet Injection', 100, `Forged/unsigned ${mType} (sq=${sq})`, nowMs);
+              return;
+            }
+            st.lastSeq = sq;
+          } else if (Number.isInteger(parsed._sq) && Number(parsed._sq) > st.lastSeq) {
+            st.lastSeq = Number(parsed._sq);
+          }
+        }
+      }
       this.handleMessage(accountId, ws, parsed);
       await this.scheduleNextAlarm(Date.now(), false);
     } catch {
@@ -1317,7 +1680,7 @@ export class GameWorldDO extends DurableObject<Env> {
     const effectiveAtk = Math.max(1, Math.round((realm.baseAtk + lvBonus.atk + statBonus.atk + eqBonus.atk) * (1 + atkBonusPct / 100) * tauHoaAtkMult) + (ab.atk || 0));
     const wDef = getWeaponDef(p.weaponId);
     p.atk = effectiveAtk;
-    p.critChance = Number(Math.min(0.99, Math.max(0.01, wDef.basicAttack.critChance + p.realmId * 0.005 + (p.weaponLevel || 0) * 0.01 + (tSum.critChancePct + statBonus.critPct + eqBonus.critPct + (ab.critPct || 0)) / 100)).toFixed(3));
+    p.critChance = Number(Math.min(0.75, Math.max(0.01, wDef.basicAttack.critChance + p.realmId * 0.003 + (p.weaponLevel || 0) * 0.008 + (tSum.critChancePct + statBonus.critPct + eqBonus.critPct + (ab.critPct || 0)) / 100)).toFixed(3));
     p.qiPerSec = Math.max(1, Math.round(realm.qiPerSec * Math.max(0.5, 1 + qiBonusPct / 100) * injuredQiMult));
     p.qiMultiplier = Number(mult.toFixed(1));
     p.combatPower = Math.round(
@@ -1574,7 +1937,7 @@ export class GameWorldDO extends DurableObject<Env> {
       SELECT a.id, a.username, c.name, a.role, a.banned, a.perma_banned as permaBanned, a.ban_reason as banReason, a.last_ip as lastIp, a.muted,
              c.realm_id as realmId, c.level, c.exp, c.tower_floor as towerFloor, c.weapon_id as weaponId, c.weapon_level as weaponLevel, c.skin_id as skinId, c.unlocked_skins_json as unlockedSkinsJson,
              c.spirit_stones as spiritStones, c.immortal_jade as immortalJade, c.tu_vi as tuVi,
-             c.combat_power as combatPower, c.pvp_kills as pvpKills, c.world_id as worldId, c.x, c.y,
+             c.combat_power as combatPower, c.pvp_kills as pvpKills, c.beasts_killed as beastsKilled, c.world_id as worldId, c.x, c.y,
              c.talents_json as talentsJson, c.chaos_stacks as chaosStacks, c.admin_bonus_json as adminBonusJson
       FROM accounts a JOIN characters c ON c.account_id = a.id
       ORDER BY a.created_at ASC LIMIT 120
@@ -1631,6 +1994,7 @@ export class GameWorldDO extends DurableObject<Env> {
         critChance: live ? live.critChance : undefined,
         combatPower: live ? live.combatPower : (r.combatPower || 0),
         pvpKills: live ? live.pvpKills : (r.pvpKills || 0),
+        beastsKilled: live ? live.beastsKilled : (r.beastsKilled || 0),
         talents,
         chaosStacks: live ? live.chaosStacks || 0 : r.chaosStacks || 0,
         adminBonus,
@@ -2049,12 +2413,32 @@ export class GameWorldDO extends DurableObject<Env> {
           return;
         }
         const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7655 : WORLD_WIDTH - 40;
-        let nx = Math.max(40, Math.min(maxX, msg.x));
-        let ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, msg.y));
+        let nx = Math.max(40, Math.min(maxX, Number(msg.x) || p.x));
+        let ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, Number(msg.y) || p.y));
         if (!p.flying && !isPointWalkable(nx, ny, p.worldId)) {
           const clamped = clampToNearestWalkable(nx, ny, p.worldId);
           nx = clamped.x;
           ny = clamped.y;
+        }
+        // Server-side Speedhack & Teleport Hack Validation
+        if (p.role !== 'admin' && now - p.lastTeleportAt > 1800) {
+          const st = this.acState.get(p.id);
+          if (st && st.lastMoveWorld === p.worldId) {
+            const dtSec = Math.max(0.08, (now - st.lastMoveAt) / 1000);
+            const dist = Math.hypot(nx - st.lastMoveX, ny - st.lastMoveY);
+            const maxSpd = (p.flying ? 560 : 340) * (1 + Math.max(0, p.talentSpeedPct || 0) / 100) * 1.95;
+            if (dist > maxSpd * dtSec + 320 && dtSec < 4.5) {
+              this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: st.lastMoveX, y: st.lastMoveY });
+              this.recordAntiCheatViolation(p, 'Speedhack / Teleport Hack', 35, `dist=${Math.round(dist)}px in ${dtSec.toFixed(2)}s`, now);
+              return;
+            }
+          }
+          if (st) {
+            st.lastMoveX = nx;
+            st.lastMoveY = ny;
+            st.lastMoveAt = now;
+            st.lastMoveWorld = p.worldId;
+          }
         }
         p.x = nx;
         p.y = ny;
@@ -2096,6 +2480,10 @@ export class GameWorldDO extends DurableObject<Env> {
         this.enterTower(p, now);
         break;
       case 'enter_glitch_world':
+        if (p.role !== 'admin' && (p.worldId !== 'sect' || p.x < 7100 || p.y < 430 || p.y > 680)) {
+          this.recordAntiCheatViolation(p, 'Console Glitch Bypass', 100, `Attempted enter_glitch_world at ${p.worldId}(${Math.round(p.x)},${Math.round(p.y)})`, now);
+          return;
+        }
         this.enterGlitchWorld(p, now);
         break;
       case 'leave_glitch_world':
@@ -2670,11 +3058,16 @@ export class GameWorldDO extends DurableObject<Env> {
           });
           this.pushChat('system', 'sys', 'Vùng Lỗi', 'SS2 KEY', '#f5c451', `🔑 ${p.name} đã nhặt được [Chìa Khóa SS2] tại Vùng Lỗi trước khi không gian sụp đổ!`);
         } else if (ent.kind === 'dummy' || ent.kind === 'demon_beast') {
-          this.damageEntity(p, ent, this.getEffectiveAtk(p), false, now);
+          // Route through standard weapon basic attack cooldown so interact CANNOT be spammed via Console!
+          this.runBasicAttack(p, Math.atan2(ent.y - p.y, ent.x - p.x), now);
         }
         break;
       }
       case 'breakthrough': {
+        if (p.role !== 'admin') {
+          this.recordAntiCheatViolation(p, 'Console Breakthrough Bypass', 100, 'Attempted legacy breakthrough packet without fighting Trial Boss', now);
+          return;
+        }
         const realm = REALMS[p.realmId];
         if (!realm || p.realmId >= REALMS.length - 1) return;
         if (p.tuVi < realm.maxTuVi && p.role !== 'admin') {
@@ -3092,11 +3485,13 @@ export class GameWorldDO extends DurableObject<Env> {
       }
       case 'market_list': {
         const item = ITEMS[msg.itemId];
-        if (!item || msg.qty <= 0 || msg.pricePerUnit <= 0 || (p.inventory[msg.itemId] || 0) < msg.qty) return;
-        p.inventory[msg.itemId] -= msg.qty;
+        const qty = Math.floor(Number(msg.qty));
+        const pricePerUnit = Math.floor(Number(msg.pricePerUnit));
+        if (!item || !Number.isSafeInteger(qty) || !Number.isSafeInteger(pricePerUnit) || qty <= 0 || qty > 99999 || pricePerUnit <= 0 || pricePerUnit > 50_000_000 || (p.inventory[msg.itemId] || 0) < qty) return;
+        p.inventory[msg.itemId] -= qty;
         if (p.inventory[msg.itemId] <= 0) delete p.inventory[msg.itemId];
         sql.exec('INSERT INTO market_listings (id, seller_id, seller_name, item_id, qty, price_per_unit, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          `mkt_${crypto.randomUUID().slice(0, 8)}`, p.id, p.name, msg.itemId, msg.qty, msg.pricePerUnit, now);
+          `mkt_${crypto.randomUUID().slice(0, 8)}`, p.id, p.name, msg.itemId, qty, pricePerUnit, now);
         this.persistPlayer(p);
         this.broadcast({ type: 'market_update', market: this.getMarketListings() });
         break;
@@ -3129,6 +3524,47 @@ export class GameWorldDO extends DurableObject<Env> {
         sql.exec('DELETE FROM market_listings WHERE id = ?', rows[0].id);
         p.inventory[rows[0].item_id] = (p.inventory[rows[0].item_id] || 0) + rows[0].qty;
         this.broadcast({ type: 'market_update', market: this.getMarketListings() });
+        break;
+      }
+      case 'ac_violation': {
+        if (p.role === 'admin') return;
+        const kind = String(msg.kind || 'client_tamper').slice(0, 48);
+        const detail = String(msg.detail || '').slice(0, 140);
+        const pts = kind === 'console_prototype_tamper' || kind === 'devtools_console_open' ? 100 : 65;
+        this.recordAntiCheatViolation(p, kind, pts, detail, now);
+        break;
+      }
+      case 'admin_get_anticheat': {
+        if (p.role !== 'admin') return;
+        const data = this.getAntiCheatData();
+        ws.send(JSON.stringify({ type: 'admin_anticheat_data', logs: data.logs, suspects: data.suspects }));
+        break;
+      }
+      case 'admin_nerf_player': {
+        if (p.role !== 'admin') return;
+        const mode = msg.mode === 'hard_reset' ? 'hard_reset' : 'rebalance';
+        if (this.rebalanceSingleAccountSql(msg.targetAccountId, mode)) {
+          this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
+          ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries(), recoveryRequests: this.getRecoveryRequests() }));
+          const acData = this.getAntiCheatData();
+          ws.send(JSON.stringify({ type: 'admin_anticheat_data', logs: acData.logs, suspects: acData.suspects }));
+          this.sendToPlayer(p.id, {
+            type: 'toast',
+            text: mode === 'hard_reset' ? '⚖ Đã Hard-Reset chỉ số tài khoản về Luyện Khí I Lv.1!' : '⚖ Đã Nerf & chuẩn hóa chỉ số tài khoản thành công!',
+            tone: 'gold',
+          });
+        }
+        break;
+      }
+      case 'admin_rebalance_all': {
+        if (p.role !== 'admin') return;
+        const n = this.rebalanceAllNonAdminPlayers();
+        this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
+        ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries(), recoveryRequests: this.getRecoveryRequests() }));
+        const acData = this.getAntiCheatData();
+        ws.send(JSON.stringify({ type: 'admin_anticheat_data', logs: acData.logs, suspects: acData.suspects }));
+        this.pushChat('system', 'sys', 'Thiên Đạo', 'CÂN BẰNG', '#f5c451', `⚖ Admin đã kích hoạt Thiên Đạo Cân Bằng — chuẩn hóa chỉ số toàn bộ ${n} đạo hữu trên server!`);
+        this.sendToPlayer(p.id, { type: 'toast', text: `⚖ Đã Nerf & chuẩn hóa thành công ${n} tài khoản trên server!`, tone: 'gold' });
         break;
       }
       // ADMIN COMMANDS
@@ -4070,8 +4506,21 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private damageEntity(p: OnlinePlayer, ent: WorldEntityState, amount: number, isCrit: boolean, now: number) {
     const hasCounter = (p.counterBuffUntil || 0) > now;
-    let finalAmt = hasCounter ? Math.round(amount * 1.35) : amount;
-    if (ent.kind === 'unknown_boss') {
+    let finalAmt = hasCounter ? Math.round(amount * 1.45) : amount;
+    if (ent.kind === 'trial_boss') {
+      const bDef = getRealmBossDef(ent.bossRealmId ?? p.realmId);
+      const armor = bDef.armorPct || 0;
+      // Perfect Dodge Counter pierces 100% of Boss Armor! Standing still hits full armor wall!
+      if (armor > 0 && !hasCounter) {
+        finalAmt = Math.max(8, Math.round(finalAmt * (1 - armor)));
+      }
+    } else if (ent.kind === 'world_boss' && isSeaWorld(ent.worldId)) {
+      const sDef = getSeaMapDef(ent.worldId);
+      const seaArmor = sDef ? Math.min(0.65, 0.1 + sDef.order * 0.042) : 0.2;
+      if (!hasCounter) {
+        finalAmt = Math.max(10, Math.round(finalAmt * (1 - seaArmor)));
+      }
+    } else if (ent.kind === 'unknown_boss') {
       const instId = ent.ownerId || p.glitchInstId || p.id;
       const brain = this.unknownBrains.get(instId);
       if (brain && brain.adaptedUntil > now && !hasCounter) {
