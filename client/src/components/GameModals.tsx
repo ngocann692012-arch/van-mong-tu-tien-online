@@ -2376,39 +2376,112 @@ export const GameModals: React.FC<Props> = ({
                     </div>
                   )}
 
-                  {antiCheatLogs.length === 0 ? (
-                    <div style={{ fontSize: 11, color: '#9aa8c7' }}>
-                      Chưa ghi nhận cảnh báo Console / Speedhack / Packet Injection nào. Hệ thống đang giám sát 24/7.
-                    </div>
-                  ) : (
-                    <div style={{ maxHeight: 140, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {antiCheatLogs.slice(0, 20).map((lg) => (
-                        <div
-                          key={lg.id}
-                          style={{
-                            fontSize: 10.5,
-                            background: '#0d0916',
-                            border: `1px solid ${lg.severity === 'ban' ? '#ff245b' : lg.severity === 'kick' ? '#f59e0b' : '#475569'}`,
-                            padding: '4px 7px',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            gap: 6,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <span>
-                            <strong style={{ color: lg.severity === 'ban' ? '#ff4d6d' : lg.severity === 'kick' ? '#fbbf24' : '#93c5fd' }}>
-                              [{lg.severity.toUpperCase()}]
-                            </strong>{' '}
-                            @{lg.username} ({lg.name}) · <strong>{lg.reason}</strong> {lg.detail ? `— ${lg.detail}` : ''}
-                          </span>
-                          <span style={{ color: '#94a3b8' }}>
-                            {lg.ip ? `${lg.ip} · ` : ''}{new Date(lg.createdAt).toLocaleTimeString('vi-VN')}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  {(() => {
+                    const pendingLogs = antiCheatLogs.filter((lg) => (lg.status || 'pending') === 'pending');
+                    const historyLogs = antiCheatLogs.filter((lg) => lg.status && lg.status !== 'pending');
+                    return (
+                      <>
+                        {pendingLogs.length === 0 ? (
+                          <div style={{ fontSize: 11, color: '#9aa8c7' }}>
+                            ✅ Không có yêu cầu Anti-Cheat nào đang chờ duyệt. Khi phát hiện Console / Script / Hack, hệ thống sẽ gửi yêu cầu lên đây để Admin xem xét trước khi Ban (không tự ban nhầm!).
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: '#ff8da1' }}>
+                              🚨 Yêu Cầu Chờ Admin Xem Xét ({pendingLogs.length}) — Không tự ban bừa:
+                            </div>
+                            {pendingLogs.map((lg) => (
+                              <div
+                                key={lg.id}
+                                style={{
+                                  fontSize: 11,
+                                  background: '#170a1e',
+                                  border: `1.5px solid ${lg.severity === 'high' || lg.severity === 'ban' ? '#ff245b' : lg.severity === 'medium' || lg.severity === 'kick' ? '#f59e0b' : '#38bdf8'}`,
+                                  padding: '7px 9px',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 5,
+                                }}
+                              >
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                                  <span>
+                                    <strong style={{ color: lg.severity === 'high' || lg.severity === 'ban' ? '#ff4d6d' : lg.severity === 'medium' || lg.severity === 'kick' ? '#fbbf24' : '#7dd3fc' }}>
+                                      [{(lg.severity || 'medium').toUpperCase()}]
+                                    </strong>{' '}
+                                    <strong style={{ color: '#ffe27a' }}>{lg.name}</strong> (@{lg.username}) · <strong>{lg.reason}</strong>
+                                    {lg.hits && lg.hits > 1 ? <span style={{ color: '#fb7185' }}> (×{lg.hits})</span> : null}
+                                  </span>
+                                  <span style={{ color: '#94a3b8', fontSize: 10 }}>
+                                    {lg.ip ? `IP: ${lg.ip} · ` : ''}{new Date(lg.createdAt).toLocaleTimeString('vi-VN')}
+                                  </span>
+                                </div>
+                                {lg.detail && <div style={{ fontSize: 10.5, color: '#cbd5e1' }}>Chi tiết: {lg.detail}</div>}
+                                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                                  <button
+                                    className="px-btn px-btn-jade"
+                                    style={{ fontSize: 10, padding: '3px 8px' }}
+                                    onClick={() => {
+                                      sfx.click();
+                                      onSend({ type: 'admin_resolve_anticheat', logId: lg.id, action: 'dismiss' });
+                                    }}
+                                  >
+                                    ✅ Bỏ Qua (An Toàn)
+                                  </button>
+                                  <button
+                                    className="px-btn"
+                                    style={{ fontSize: 10, padding: '3px 8px' }}
+                                    onClick={() => {
+                                      sfx.click();
+                                      onSend({ type: 'admin_resolve_anticheat', logId: lg.id, action: 'kick', reason: lg.reason });
+                                    }}
+                                  >
+                                    👢 Kick Cảnh Cáo
+                                  </button>
+                                  <button
+                                    className="px-btn px-btn-gold"
+                                    style={{ fontSize: 10, padding: '3px 8px' }}
+                                    onClick={() => {
+                                      sfx.click();
+                                      onSend({ type: 'admin_resolve_anticheat', logId: lg.id, action: 'nerf' });
+                                    }}
+                                  >
+                                    ⚖ Nerf
+                                  </button>
+                                  <button
+                                    className="px-btn px-btn-crimson"
+                                    style={{ fontSize: 10, padding: '3px 8px' }}
+                                    onClick={() => {
+                                      if (!window.confirm(`Xác nhận DUYỆT BAN VĨNH VIỄN + IP tài khoản @${lg.username} vì [${lg.reason}]?`)) return;
+                                      sfx.error();
+                                      onSend({ type: 'admin_resolve_anticheat', logId: lg.id, action: 'ban', reason: `Anti-Cheat: ${lg.reason}` });
+                                    }}
+                                  >
+                                    ☠ Duyệt Ban IP
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {historyLogs.length > 0 && (
+                          <div style={{ maxHeight: 110, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 3, opacity: 0.78 }}>
+                            <div style={{ fontSize: 10, color: '#94a3b8' }}>Lịch sử đã xử lý gần đây ({historyLogs.length}):</div>
+                            {historyLogs.slice(0, 12).map((lg) => (
+                              <div key={lg.id} style={{ fontSize: 10, background: '#0b0813', border: '1px solid #2a243d', padding: '3px 6px', display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                                <span>
+                                  <strong style={{ color: lg.status === 'banned' ? '#ff4d6d' : lg.status === 'dismissed' ? '#58e396' : '#fbbf24' }}>
+                                    [{(lg.status || 'done').toUpperCase()}]
+                                  </strong>{' '}
+                                  @{lg.username} · {lg.reason}
+                                </span>
+                                <span style={{ color: '#64748b' }}>{new Date(lg.createdAt).toLocaleTimeString('vi-VN')}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* World Broadcast */}
@@ -2462,8 +2535,23 @@ export const GameModals: React.FC<Props> = ({
                   </div>
                   {showBannedList && (
                     <div style={{ background: '#0b0e19', border: '2px solid #6b2434', padding: 8, display: 'grid', gap: 6, maxHeight: 150, overflowY: 'auto' }}>
-                      <div style={{ fontSize: 11, color: '#ff8ea3', fontWeight: 700 }}>
-                        Danh Sách Đã Phong Ấn ({bannedAdminTargets.length}) — Tài khoản vẫn giữ nguyên trong DB:
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ fontSize: 11, color: '#ff8ea3', fontWeight: 700 }}>
+                          Danh Sách Đã Phong Ấn ({bannedAdminTargets.length}) — Tài khoản vẫn giữ nguyên trong DB:
+                        </div>
+                        {bannedAdminTargets.length > 0 && (
+                          <button
+                            className="px-btn px-btn-jade"
+                            style={{ fontSize: 10, padding: '3px 7px' }}
+                            onClick={() => {
+                              if (!window.confirm('Gỡ toàn bộ tài khoản bị Anti-Cheat ban nhầm và mở toàn bộ IP liên quan?')) return;
+                              sfx.pickup();
+                              onSend({ type: 'admin_unban_all_ac' });
+                            }}
+                          >
+                            🔓 Gỡ Hết Ban Anti-Cheat
+                          </button>
+                        )}
                       </div>
                       {bannedAdminTargets.length === 0 ? (
                         <div style={{ fontSize: 11, color: '#7f8db0' }}>Chưa có tài khoản nào bị phong ấn.</div>
@@ -2493,7 +2581,10 @@ export const GameModals: React.FC<Props> = ({
                             <button
                               className="px-btn px-btn-jade"
                               style={{ fontSize: 11, padding: '4px 8px' }}
-                              onClick={() => onSend({ type: 'admin_ban', targetAccountId: a.id, banned: false })}
+                              onClick={() => {
+                                sfx.pickup();
+                                onSend({ type: 'admin_ban', targetAccountId: a.id, banned: false });
+                              }}
                             >
                               🔓 Mở Ban & Gỡ IP
                             </button>

@@ -742,7 +742,10 @@ export function App() {
         onJoystickMove={(dx, dy) => setJoystickVector({ dx, dy })}
         onOpenModal={(m) => {
           if (m === 'leaderboard') sendMsg({ type: 'get_leaderboard' });
-          if (m === 'admin') sendMsg({ type: 'admin_get_accounts' });
+          if (m === 'admin') {
+            sendMsg({ type: 'admin_get_accounts' });
+            sendMsg({ type: 'admin_get_anticheat' });
+          }
           setActiveModal(m);
         }}
         onAdminQuickToggleGod={() => sendMsg({ type: 'admin_toggle_godmode' })}

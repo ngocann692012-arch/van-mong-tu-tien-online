@@ -215,6 +215,7 @@ function acComputeSig(salt: string, seq: number, msgType: string): string {
 interface AcSessionState {
   salt: string;
   lastSeq: number;
+  hasVerifiedSigned: boolean;
   score: number;
   winStart: number;
   msgCount: number;
@@ -223,6 +224,11 @@ interface AcSessionState {
   lastMoveY: number;
   lastMoveAt: number;
   lastMoveWorld: WorldId;
+  speedHits: number;
+  speedWinAt: number;
+  spamHits: number;
+  spamWinAt: number;
+  staleToastAt: number;
 }
 
 export class GameWorldDO extends DurableObject<Env> {
@@ -429,6 +435,8 @@ export class GameWorldDO extends DurableObject<Env> {
       "ALTER TABLE characters ADD COLUMN achievements_json TEXT NOT NULL DEFAULT '[]'",
       "ALTER TABLE characters ADD COLUMN perfect_dodges INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE characters ADD COLUMN partner_id TEXT DEFAULT NULL",
+      "ALTER TABLE anticheat_logs ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'",
+      "ALTER TABLE anticheat_logs ADD COLUMN hits INTEGER NOT NULL DEFAULT 1",
     ];
     for (const m of migrations) {
       try {
@@ -436,6 +444,12 @@ export class GameWorldDO extends DurableObject<Env> {
       } catch {
         // column already exists
       }
+    }
+
+    // One-time cleanup: unban anyone falsely auto-banned by v1 Anti-Cheat
+    if (sql.exec<{ val: string }>("SELECT val FROM kv_settings WHERE key = 'unban_false_ac_v1'").toArray().length === 0) {
+      this.unbanAllAntiCheatAccounts();
+      sql.exec("INSERT OR REPLACE INTO kv_settings (key, val) VALUES ('unban_false_ac_v1', '1')");
     }
 
     const sc = sql.exec<{ c: number }>('SELECT COUNT(*) as c FROM sects').one().c;
@@ -641,10 +655,26 @@ export class GameWorldDO extends DurableObject<Env> {
     return count;
   }
 
+  private unbanAllAntiCheatAccounts(): number {
+    const sql = this.ctx.storage.sql;
+    const rows = sql
+      .exec<{ id: string; last_ip: string }>("SELECT id, last_ip FROM accounts WHERE (banned = 1 OR perma_banned = 1) AND ban_reason LIKE 'Anti-Cheat:%'")
+      .toArray();
+    for (const r of rows) {
+      sql.exec("UPDATE accounts SET banned = 0, perma_banned = 0, ban_reason = '' WHERE id = ?", r.id);
+      sql.exec('DELETE FROM banned_ips WHERE account_id = ?', r.id);
+      if (r.last_ip) sql.exec('DELETE FROM banned_ips WHERE ip = ?', r.last_ip);
+      this.acState.delete(r.id);
+    }
+    sql.exec("DELETE FROM banned_ips WHERE reason LIKE 'Anti-Cheat:%'");
+    sql.exec("UPDATE anticheat_logs SET status = 'dismissed' WHERE status = 'pending' OR severity = 'ban'");
+    return rows.length;
+  }
+
   private getAntiCheatData(): { logs: AntiCheatLogEntry[]; suspects: AdminPlayerSummary[] } {
     const sql = this.ctx.storage.sql;
     const logRows = sql
-      .exec<any>('SELECT * FROM anticheat_logs ORDER BY created_at DESC LIMIT 60')
+      .exec<any>("SELECT * FROM anticheat_logs ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 60")
       .toArray();
     const logs: AntiCheatLogEntry[] = logRows.map((r) => ({
       id: r.id,
@@ -653,16 +683,17 @@ export class GameWorldDO extends DurableObject<Env> {
       name: r.name,
       ip: r.ip || '',
       reason: r.reason,
-      severity: r.severity === 'ban' ? 'ban' : r.severity === 'kick' ? 'kick' : 'warn',
+      severity: (['low', 'medium', 'high', 'warn', 'kick', 'ban'].includes(r.severity) ? r.severity : 'medium') as AntiCheatLogEntry['severity'],
+      status: (['pending', 'dismissed', 'kicked', 'nerfed', 'banned'].includes(r.status || '') ? r.status : 'pending') as AntiCheatLogEntry['status'],
+      hits: r.hits || 1,
       detail: r.detail || '',
       createdAt: r.created_at,
     }));
     const allAccs = this.getAdminAccountSummaries();
-    const loggedIds = new Set(logs.map((l) => l.accountId));
+    const pendingIds = new Set(logs.filter((l) => l.status === 'pending').map((l) => l.accountId));
     const suspects = allAccs.filter((a) => {
-      if (a.role === 'admin' || a.permaBanned) return false;
-      if (loggedIds.has(a.id)) return true;
-      // Flag suspicious progression anomalies (high realm/level with tiny kill count or absurd combat power)
+      if (a.role === 'admin' || a.permaBanned || a.banned) return false;
+      if (pendingIds.has(a.id)) return true;
       const bk = a.beastsKilled || 0;
       if ((a.realmId >= 24 && bk < 250) || ((a.level || 1) >= 70 && bk < 180) || a.combatPower > 35_000_000) {
         return true;
@@ -672,31 +703,48 @@ export class GameWorldDO extends DurableObject<Env> {
     return { logs, suspects };
   }
 
-  private recordAntiCheatViolation(p: OnlinePlayer, reason: string, points: number, detail = '', now = Date.now()): boolean {
+  private notifyAdminsAntiCheat(summaryText?: string) {
+    const data = this.getAntiCheatData();
+    for (const op of this.players.values()) {
+      if (op.role !== 'admin') continue;
+      this.sendToPlayer(op.id, { type: 'admin_anticheat_data', logs: data.logs, suspects: data.suspects });
+      if (summaryText) {
+        this.sendToPlayer(op.id, { type: 'toast', text: summaryText, tone: 'error' });
+      }
+    }
+  }
+
+  /**
+   * Anti-Cheat v2: NEVER auto-bans players!
+   * Exploits are blocked server-side and a structured Review Request is queued for Admin approval.
+   */
+  private recordAntiCheatViolation(p: OnlinePlayer, reason: string, severity: 'low' | 'medium' | 'high' = 'medium', detail = '', now = Date.now()): boolean {
     if (p.role === 'admin') return false;
     const sql = this.ctx.storage.sql;
-    let st = this.acState.get(p.id);
-    if (!st) {
-      st = {
-        salt: crypto.randomUUID().slice(0, 12),
-        lastSeq: 0,
-        score: 0,
-        winStart: now,
-        msgCount: 0,
-        typeCounts: {},
-        lastMoveX: p.x,
-        lastMoveY: p.y,
-        lastMoveAt: now,
-        lastMoveWorld: p.worldId,
-      };
-      this.acState.set(p.id, st);
-    }
-    st.score += points;
     const accRow = sql.exec<{ last_ip: string }>('SELECT last_ip FROM accounts WHERE id = ?', p.id).toArray()[0];
     const ip = accRow?.last_ip || '';
-    const severity: 'warn' | 'kick' | 'ban' = st.score >= 100 ? 'ban' : st.score >= 60 ? 'kick' : 'warn';
+    const existing = sql
+      .exec<{ id: string; hits: number }>(
+        "SELECT id, hits FROM anticheat_logs WHERE account_id = ? AND reason = ? AND status = 'pending' LIMIT 1",
+        p.id,
+        reason
+      )
+      .toArray()[0];
+    if (existing) {
+      sql.exec(
+        'UPDATE anticheat_logs SET hits = ?, detail = ?, ip = ?, created_at = ?, severity = ? WHERE id = ?',
+        (existing.hits || 1) + 1,
+        detail.slice(0, 160),
+        ip,
+        now,
+        severity,
+        existing.id
+      );
+      this.notifyAdminsAntiCheat();
+      return false;
+    }
     sql.exec(
-      'INSERT INTO anticheat_logs (id, account_id, username, name, ip, reason, severity, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      "INSERT INTO anticheat_logs (id, account_id, username, name, ip, reason, severity, status, hits, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 1, ?, ?)",
       `ac_${crypto.randomUUID().slice(0, 10)}`,
       p.id,
       p.username,
@@ -707,63 +755,7 @@ export class GameWorldDO extends DurableObject<Env> {
       detail.slice(0, 160),
       now
     );
-
-    if (severity === 'ban') {
-      const adminSharesIp = Boolean(
-        ip &&
-          sql.exec<{ id: string }>("SELECT id FROM accounts WHERE last_ip = ? AND role = 'admin' LIMIT 1", ip).toArray().length > 0
-      );
-      const banReason = `Anti-Cheat: ${reason}`;
-      sql.exec('UPDATE accounts SET banned = 1, perma_banned = 1, ban_reason = ? WHERE id = ?', banReason, p.id);
-      sql.exec('DELETE FROM sessions WHERE account_id = ?', p.id);
-      if (ip && !adminSharesIp) {
-        sql.exec('INSERT OR REPLACE INTO banned_ips (ip, account_id, reason, created_at) VALUES (?, ?, ?, ?)', ip, p.id, banReason, now);
-      }
-      this.sendToPlayer(p.id, {
-        type: 'kicked',
-        reason: `🛡 THIÊN ĐẠO PHÁN QUYẾT (ANTI-CHEAT): Tài khoản & IP đã bị khóa VĨNH VIỄN do phát hiện gian lận [${reason}]!`,
-      });
-      for (const tws of this.ctx.getWebSockets(`acc:${p.id}`)) {
-        try {
-          tws.close(4003, 'AntiCheatPermaBan');
-        } catch {
-          // ignore
-        }
-      }
-      this.players.delete(p.id);
-      this.acState.delete(p.id);
-      this.pushChat(
-        'system',
-        'sys',
-        'Thiên Đạo Anti-Cheat',
-        'PHÁN QUYẾT',
-        '#ff245b',
-        `🛡 Hệ thống Anti-Cheat vừa phong ấn VĨNH VIỄN [@${p.username}] do phát hiện can thiệp gian lận (${reason})!`
-      );
-      return true;
-    }
-
-    if (severity === 'kick') {
-      this.sendToPlayer(p.id, {
-        type: 'kicked',
-        reason: `⚠ Anti-Cheat cảnh cáo (${reason}): Phiên đã bị ngắt. Tái phạm sẽ bị Ban IP VĨNH VIỄN!`,
-      });
-      for (const tws of this.ctx.getWebSockets(`acc:${p.id}`)) {
-        try {
-          tws.close(4002, 'AntiCheatKick');
-        } catch {
-          // ignore
-        }
-      }
-      this.players.delete(p.id);
-      return true;
-    }
-
-    this.sendToPlayer(p.id, {
-      type: 'toast',
-      text: `⚠ Anti-Cheat phát hiện bất thường (${reason})! Vui lòng tắt công cụ can thiệp trước khi bị Ban vĩnh viễn.`,
-      tone: 'error',
-    });
+    this.notifyAdminsAntiCheat(`🛡 Anti-Cheat nghi vấn [@${p.username}]: ${reason} — Mở bảng Admin để xem xét duyệt!`);
     return false;
   }
 
@@ -1086,6 +1078,7 @@ export class GameWorldDO extends DurableObject<Env> {
         this.acState.set(accountId, {
           salt: acSalt,
           lastSeq: 0,
+          hasVerifiedSigned: false,
           score: 0,
           winStart: nowWs,
           msgCount: 0,
@@ -1094,6 +1087,11 @@ export class GameWorldDO extends DurableObject<Env> {
           lastMoveY: player.y,
           lastMoveAt: nowWs,
           lastMoveWorld: player.worldId,
+          speedHits: 0,
+          speedWinAt: nowWs,
+          spamHits: 0,
+          spamWinAt: nowWs,
+          staleToastAt: 0,
         });
         const initMsg: ServerMessage = {
           type: 'init',
@@ -1436,11 +1434,20 @@ export class GameWorldDO extends DurableObject<Env> {
           st.msgCount += 1;
           const mType = String(parsed?.type || '');
           st.typeCounts[mType] = (st.typeCounts[mType] || 0) + 1;
-          if (st.msgCount > 45 || (mType === 'basic_attack' && st.typeCounts[mType] > 8) || (mType === 'interact' && st.typeCounts[mType] > 7)) {
-            this.recordAntiCheatViolation(player, 'Packet Flood / Macro Spam', 35, `type=${mType} cnt=${st.typeCounts[mType]} total=${st.msgCount}`, nowMs);
+          if (st.msgCount > 70 || (mType === 'basic_attack' && st.typeCounts[mType] > 12) || (mType === 'interact' && st.typeCounts[mType] > 10)) {
+            if (nowMs - st.spamWinAt > 20000) {
+              st.spamWinAt = nowMs;
+              st.spamHits = 1;
+            } else {
+              st.spamHits += 1;
+            }
+            if (st.spamHits === 4) {
+              this.recordAntiCheatViolation(player, 'Spam Gói Tin / Macro Liên Tục', 'medium', `type=${mType} cnt=${st.typeCounts[mType]} total=${st.msgCount}/s`, nowMs);
+            }
             return;
           }
-          // 2. Cryptographic session packet signature verification (blocks raw console ws.send injections!)
+          // 2. Cryptographic session packet signature verification
+          // Note: stale cached clients without _sq/_sig are gently asked to refresh (NEVER banned!)
           const sensitive =
             mType === 'basic_attack' ||
             mType === 'cast_skill' ||
@@ -1455,17 +1462,30 @@ export class GameWorldDO extends DurableObject<Env> {
             mType === 'market_list' ||
             mType === 'send_gift_player' ||
             mType === 'allocate_stat';
+          const hasSigFields = parsed._sq !== undefined || parsed._sig !== undefined;
           if (sensitive && st.salt) {
+            if (!hasSigFields && !st.hasVerifiedSigned) {
+              if (nowMs - st.staleToastAt > 15000) {
+                st.staleToastAt = nowMs;
+                this.sendToPlayer(player.id, { type: 'toast', text: '🔄 Game vừa cập nhật bản mới — vui lòng tải lại trang (F5) để tiếp tục!', tone: 'info' });
+              }
+              return;
+            }
             const sq = Number(parsed._sq);
             const sig = typeof parsed._sig === 'string' ? parsed._sig : '';
             const expected = Number.isInteger(sq) ? acComputeSig(st.salt, sq, mType) : '';
             if (!Number.isInteger(sq) || sq <= st.lastSeq || sig !== expected) {
-              this.recordAntiCheatViolation(player, 'Console Packet Injection', 100, `Forged/unsigned ${mType} (sq=${sq})`, nowMs);
+              this.recordAntiCheatViolation(player, 'Giả Mạo Gói Tin Console', 'high', `Chặn gói ${mType} sai chữ ký (sq=${sq})`, nowMs);
               return;
             }
+            st.hasVerifiedSigned = true;
             st.lastSeq = sq;
-          } else if (Number.isInteger(parsed._sq) && Number(parsed._sq) > st.lastSeq) {
-            st.lastSeq = Number(parsed._sq);
+          } else if (hasSigFields && Number.isInteger(Number(parsed._sq)) && Number(parsed._sq) > st.lastSeq) {
+            const sq = Number(parsed._sq);
+            if (typeof parsed._sig === 'string' && parsed._sig === acComputeSig(st.salt, sq, mType)) {
+              st.hasVerifiedSigned = true;
+              st.lastSeq = sq;
+            }
           }
         }
       }
@@ -1940,7 +1960,7 @@ export class GameWorldDO extends DurableObject<Env> {
              c.combat_power as combatPower, c.pvp_kills as pvpKills, c.beasts_killed as beastsKilled, c.world_id as worldId, c.x, c.y,
              c.talents_json as talentsJson, c.chaos_stacks as chaosStacks, c.admin_bonus_json as adminBonusJson
       FROM accounts a JOIN characters c ON c.account_id = a.id
-      ORDER BY a.created_at ASC LIMIT 120
+      ORDER BY a.banned DESC, a.last_seen_at DESC LIMIT 500
     `).toArray();
     return rows.map((r) => {
       const live = this.players.get(r.id);
@@ -2427,9 +2447,17 @@ export class GameWorldDO extends DurableObject<Env> {
             const dtSec = Math.max(0.08, (now - st.lastMoveAt) / 1000);
             const dist = Math.hypot(nx - st.lastMoveX, ny - st.lastMoveY);
             const maxSpd = (p.flying ? 560 : 340) * (1 + Math.max(0, p.talentSpeedPct || 0) / 100) * 1.95;
-            if (dist > maxSpd * dtSec + 320 && dtSec < 4.5) {
+            if (dist > maxSpd * dtSec + 420 && dtSec < 3.5) {
               this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: st.lastMoveX, y: st.lastMoveY });
-              this.recordAntiCheatViolation(p, 'Speedhack / Teleport Hack', 35, `dist=${Math.round(dist)}px in ${dtSec.toFixed(2)}s`, now);
+              if (now - st.speedWinAt > 30000) {
+                st.speedWinAt = now;
+                st.speedHits = 1;
+              } else {
+                st.speedHits += 1;
+              }
+              if (st.speedHits === 5) {
+                this.recordAntiCheatViolation(p, 'Nghi Vấn Speedhack / Dịch Chuyển Lạ', 'medium', `dist=${Math.round(dist)}px trong ${dtSec.toFixed(2)}s (×5)`, now);
+              }
               return;
             }
           }
@@ -2481,7 +2509,7 @@ export class GameWorldDO extends DurableObject<Env> {
         break;
       case 'enter_glitch_world':
         if (p.role !== 'admin' && (p.worldId !== 'sect' || p.x < 7100 || p.y < 430 || p.y > 680)) {
-          this.recordAntiCheatViolation(p, 'Console Glitch Bypass', 100, `Attempted enter_glitch_world at ${p.worldId}(${Math.round(p.x)},${Math.round(p.y)})`, now);
+          this.recordAntiCheatViolation(p, 'Vượt Rào Vào Map Ẩn Bằng Console', 'high', `Thử enter_glitch_world tại ${p.worldId}(${Math.round(p.x)},${Math.round(p.y)})`, now);
           return;
         }
         this.enterGlitchWorld(p, now);
@@ -3065,7 +3093,7 @@ export class GameWorldDO extends DurableObject<Env> {
       }
       case 'breakthrough': {
         if (p.role !== 'admin') {
-          this.recordAntiCheatViolation(p, 'Console Breakthrough Bypass', 100, 'Attempted legacy breakthrough packet without fighting Trial Boss', now);
+          this.recordAntiCheatViolation(p, 'Thử Đột Phá Bỏ Qua Boss Bằng Console', 'high', 'Gửi gói breakthrough cũ không qua Boss Độ Kiếp', now);
           return;
         }
         const realm = REALMS[p.realmId];
@@ -3530,14 +3558,84 @@ export class GameWorldDO extends DurableObject<Env> {
         if (p.role === 'admin') return;
         const kind = String(msg.kind || 'client_tamper').slice(0, 48);
         const detail = String(msg.detail || '').slice(0, 140);
-        const pts = kind === 'console_prototype_tamper' || kind === 'devtools_console_open' ? 100 : 65;
-        this.recordAntiCheatViolation(p, kind, pts, detail, now);
+        const labelMap: Record<string, { label: string; sev: 'low' | 'medium' | 'high' }> = {
+          devtools_shortcut: { label: 'Mở Console / DevTools (Phím tắt)', sev: 'low' },
+          devtools_panel_open: { label: 'Đang Mở Khung DevTools / Console', sev: 'medium' },
+          console_script_inject: { label: 'Can Thiệp Script Console Khi Đang Chơi', sev: 'high' },
+          clock_speedhack: { label: 'Nghi Vấn Tăng Tốc Đồng Hồ (Speedhack)', sev: 'high' },
+        };
+        const mapped = labelMap[kind] || { label: `Cảnh Báo Client (${kind})`, sev: 'low' as const };
+        this.recordAntiCheatViolation(p, mapped.label, mapped.sev, detail, now);
         break;
       }
       case 'admin_get_anticheat': {
         if (p.role !== 'admin') return;
         const data = this.getAntiCheatData();
         ws.send(JSON.stringify({ type: 'admin_anticheat_data', logs: data.logs, suspects: data.suspects }));
+        break;
+      }
+      case 'admin_resolve_anticheat': {
+        if (p.role !== 'admin') return;
+        const row = sql
+          .exec<{ id: string; account_id: string; username: string; ip: string; reason: string }>(
+            'SELECT id, account_id, username, ip, reason FROM anticheat_logs WHERE id = ?',
+            msg.logId
+          )
+          .toArray()[0];
+        if (!row) return;
+        const act = msg.action;
+        if (act === 'dismiss') {
+          sql.exec("UPDATE anticheat_logs SET status = 'dismissed' WHERE id = ?", row.id);
+          this.sendToPlayer(p.id, { type: 'toast', text: `✅ Đã bỏ qua yêu cầu Anti-Cheat của @${row.username}.`, tone: 'info' });
+        } else if (act === 'kick') {
+          sql.exec("UPDATE anticheat_logs SET status = 'kicked' WHERE id = ?", row.id);
+          const reason = String(msg.reason || row.reason || 'Cảnh cáo Anti-Cheat').slice(0, 80);
+          this.sendToPlayer(row.account_id, { type: 'kicked', reason: `⚠ Admin cảnh cáo (${reason}) — Vui lòng tắt Console/công cụ can thiệp!` });
+          for (const tws of this.ctx.getWebSockets(`acc:${row.account_id}`)) {
+            try { tws.close(4002, 'AdminAntiCheatKick'); } catch {}
+          }
+          this.players.delete(row.account_id);
+          this.sendToPlayer(p.id, { type: 'toast', text: `👢 Đã Kick cảnh cáo @${row.username}!`, tone: 'gold' });
+        } else if (act === 'nerf') {
+          sql.exec("UPDATE anticheat_logs SET status = 'nerfed' WHERE id = ?", row.id);
+          this.rebalanceSingleAccountSql(row.account_id, 'rebalance');
+          this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
+          this.sendToPlayer(p.id, { type: 'toast', text: `⚖ Đã Nerf chuẩn hóa chỉ số @${row.username}!`, tone: 'gold' });
+        } else if (act === 'ban') {
+          const targetInfo = sql.exec<{ role: string; last_ip: string }>('SELECT role, last_ip FROM accounts WHERE id = ?', row.account_id).toArray()[0];
+          if (targetInfo && targetInfo.role !== 'admin') {
+            const ip = targetInfo.last_ip || row.ip || '';
+            const adminSharesIp = Boolean(ip && sql.exec<{ id: string }>("SELECT id FROM accounts WHERE last_ip = ? AND role = 'admin' LIMIT 1", ip).toArray().length > 0);
+            const reason = String(msg.reason || `Anti-Cheat: ${row.reason}`).slice(0, 80);
+            sql.exec('UPDATE accounts SET banned = 1, perma_banned = 1, ban_reason = ? WHERE id = ?', reason, row.account_id);
+            sql.exec('DELETE FROM sessions WHERE account_id = ?', row.account_id);
+            if (ip && !adminSharesIp) {
+              sql.exec('INSERT OR REPLACE INTO banned_ips (ip, account_id, reason, created_at) VALUES (?, ?, ?, ?)', ip, row.account_id, reason, now);
+            }
+            this.sendToPlayer(row.account_id, { type: 'kicked', reason: `☠ Admin đã duyệt BAN VĨNH VIỄN tài khoản & IP: ${reason}` });
+            for (const tws of this.ctx.getWebSockets(`acc:${row.account_id}`)) {
+              try { tws.close(4003, 'AdminAntiCheatBan'); } catch {}
+            }
+            this.players.delete(row.account_id);
+            this.acState.delete(row.account_id);
+            sql.exec("UPDATE anticheat_logs SET status = 'banned' WHERE account_id = ? AND status = 'pending'", row.account_id);
+            this.pushChat('system', 'sys', 'Thiên Đạo Anti-Cheat', 'PHÁN QUYẾT', '#ff245b', `🛡 Admin ${p.name} đã duyệt phong ấn VĨNH VIỄN [@${row.username}] (${reason})!`);
+            this.sendToPlayer(p.id, { type: 'toast', text: `☠ Đã duyệt Ban Vĩnh Viễn @${row.username}!`, tone: 'gold' });
+          }
+        }
+        ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries(), recoveryRequests: this.getRecoveryRequests() }));
+        const acData = this.getAntiCheatData();
+        ws.send(JSON.stringify({ type: 'admin_anticheat_data', logs: acData.logs, suspects: acData.suspects }));
+        break;
+      }
+      case 'admin_unban_all_ac': {
+        if (p.role !== 'admin') return;
+        const cnt = this.unbanAllAntiCheatAccounts();
+        this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
+        ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries(), recoveryRequests: this.getRecoveryRequests() }));
+        const acData = this.getAntiCheatData();
+        ws.send(JSON.stringify({ type: 'admin_anticheat_data', logs: acData.logs, suspects: acData.suspects }));
+        this.sendToPlayer(p.id, { type: 'toast', text: `🔓 Đã gỡ ban ${cnt} tài khoản bị Anti-Cheat phong ấn & mở sạch IP liên quan!`, tone: 'gold' });
         break;
       }
       case 'admin_nerf_player': {
@@ -4018,10 +4116,15 @@ export class GameWorldDO extends DurableObject<Env> {
           if (targetInfo.last_ip) {
             sql.exec('DELETE FROM banned_ips WHERE ip = ?', targetInfo.last_ip);
           }
-          this.sendToPlayer(p.id, { type: 'toast', text: 'Đã gỡ phong ấn & mở IP thành công!', tone: 'info' });
+          sql.exec("DELETE FROM banned_ips WHERE ip IN (SELECT DISTINCT ip FROM anticheat_logs WHERE account_id = ? AND ip != '')", msg.targetAccountId);
+          sql.exec("UPDATE anticheat_logs SET status = 'dismissed' WHERE account_id = ? AND status = 'pending'", msg.targetAccountId);
+          this.acState.delete(msg.targetAccountId);
+          this.sendToPlayer(p.id, { type: 'toast', text: '🔓 Đã gỡ phong ấn tài khoản & mở toàn bộ IP thành công!', tone: 'gold' });
         }
-        this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
+        this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
         ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries(), recoveryRequests: this.getRecoveryRequests() }));
+        const acAfterBan = this.getAntiCheatData();
+        ws.send(JSON.stringify({ type: 'admin_anticheat_data', logs: acAfterBan.logs, suspects: acAfterBan.suspects }));
         break;
       }
       case 'admin_set_player_stats': {

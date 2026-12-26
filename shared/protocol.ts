@@ -332,7 +332,9 @@ export interface AntiCheatLogEntry {
   name: string;
   ip: string;
   reason: string;
-  severity: 'warn' | 'kick' | 'ban';
+  severity: 'low' | 'medium' | 'high' | 'warn' | 'kick' | 'ban';
+  status?: 'pending' | 'dismissed' | 'kicked' | 'nerfed' | 'banned';
+  hits?: number;
   detail: string;
   createdAt: number;
 }
@@ -448,6 +450,8 @@ export type ClientMessage =
     }
   | { type: 'ac_violation'; kind: string; detail?: string }
   | { type: 'admin_get_anticheat' }
+  | { type: 'admin_resolve_anticheat'; logId: string; action: 'dismiss' | 'kick' | 'nerf' | 'ban'; reason?: string }
+  | { type: 'admin_unban_all_ac' }
   | { type: 'admin_nerf_player'; targetAccountId: string; mode: 'rebalance' | 'hard_reset' }
   | { type: 'admin_rebalance_all' };
 
