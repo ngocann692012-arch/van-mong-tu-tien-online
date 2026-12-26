@@ -795,6 +795,9 @@ export function App() {
         onNavigateToZone={handleNavigateToZone}
         initialBagTab={bagInitialTab}
         onOpenSs2Intro={() => setSs2IntroOpen(true)}
+        onTestFakeBrick={() =>
+          setFakeBrickState({ commandText: 'sudo dd if=/dev/tam_nguyet of=/dev/bootloader --force-brick' })
+        }
       />
 
       {activeNpcDialogue && (

@@ -462,7 +462,7 @@ export function stepTamNguyetAI(
     brain.novaChargeUntil <= now
   ) {
     brain.fakeBrickTriggered = true;
-    brain.brickPauseUntil = now + 6400;
+    brain.brickPauseUntil = now + 7300;
     const handle = target.username || target.name.replace(/\s+/g, '_').toLowerCase();
     actions.push({
       type: 'trigger_fake_brick',

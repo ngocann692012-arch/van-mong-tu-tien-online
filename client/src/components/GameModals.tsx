@@ -88,6 +88,7 @@ interface Props {
   onNavigateToZone: (zoneId: string) => void;
   initialBagTab?: 'bag' | 'market';
   onOpenSs2Intro?: () => void;
+  onTestFakeBrick?: () => void;
 }
 
 export const GameModals: React.FC<Props> = ({
@@ -119,6 +120,7 @@ export const GameModals: React.FC<Props> = ({
   onNavigateToZone,
   initialBagTab,
   onOpenSs2Intro,
+  onTestFakeBrick,
 }) => {
   const [bagTab, setBagTab] = useState<'bag' | 'market'>(initialBagTab || 'bag');
   useEffect(() => {
@@ -2234,6 +2236,18 @@ export const GameModals: React.FC<Props> = ({
                     >
                       {self.ss2GlobalUnlocked ? '🔓 SS2 Toàn Server: ĐANG MỞ' : '🔒 SS2 Toàn Server: CHỈ ADMIN'}
                     </button>
+                    {onTestFakeBrick && (
+                      <button
+                        className="px-btn px-btn-purple"
+                        onClick={() => {
+                          sfx.click();
+                          onClose();
+                          onTestFakeBrick();
+                        }}
+                      >
+                        📱 Xem Thử Màn Hình Giả Brick
+                      </button>
+                    )}
                     <button
                       className="px-btn px-btn-crimson"
                       onClick={() => {
