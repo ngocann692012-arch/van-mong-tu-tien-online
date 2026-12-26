@@ -524,3 +524,78 @@ export function useSs2UiErasure(
   return { states, getEraseBinding };
 }
 
+interface LastBreathOverlayProps {
+  architectName: string;
+  quote: string;
+  onDone: () => void;
+}
+
+export const LastBreathOverlay: React.FC<LastBreathOverlayProps> = ({ architectName, quote, onDone }) => {
+  const [tick, setTick] = useState(0);
+  const doneRef = React.useRef(onDone);
+  doneRef.current = onDone;
+
+  useEffect(() => {
+    sfx.tamNguyetRoar();
+    const t = window.setTimeout(() => doneRef.current(), 3800);
+    const iv = window.setInterval(() => setTick((v) => v + 1), 70);
+    return () => {
+      window.clearTimeout(t);
+      window.clearInterval(iv);
+    };
+  }, []);
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 149,
+        pointerEvents: 'none',
+        background:
+          tick % 5 === 0
+            ? 'radial-gradient(circle at center, rgba(120, 4, 38, 0.56) 0%, rgba(4, 0, 8, 0.90) 80%)'
+            : 'radial-gradient(circle at center, rgba(45, 2, 26, 0.35) 0%, rgba(3, 0, 7, 0.84) 82%)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+        textAlign: 'center',
+      }}
+    >
+      <div
+        className="px-box"
+        style={{
+          maxWidth: 640,
+          width: '100%',
+          background: 'rgba(8, 1, 14, 0.95)',
+          borderColor: tick % 2 === 0 ? '#ff1454' : '#e879f9',
+          boxShadow: '0 0 46px rgba(255, 20, 84, 0.65), -4px 0 0 #22d3ee, 4px 0 0 #ff1454',
+          padding: '16px 20px',
+          transform: `translate(${tick % 3 === 0 ? -2 : 2}px, ${tick % 4 === 0 ? 1 : -1}px)`,
+        }}
+      >
+        <div style={{ fontFamily: 'monospace', fontSize: 11, color: '#ff5286', letterSpacing: 2, marginBottom: 6 }}>
+          ⚠ PHASE 3 · SANS LAST BREATH OVERRIDE · HP RESTORED (28%)
+        </div>
+        <div
+          style={{
+            fontSize: 20,
+            fontWeight: 800,
+            color: '#fff1f8',
+            textShadow: '-2px 0 #22d3ee, 2px 0 #ff1454',
+            marginBottom: 8,
+          }}
+        >
+          {zalgoify(architectName, 1)}
+        </div>
+        <div style={{ fontSize: 15, color: '#ffd6e7', lineHeight: 1.5, fontStyle: 'italic' }}>
+          &ldquo;{quote}&rdquo;
+        </div>
+      </div>
+    </div>
+  );
+};
+
+

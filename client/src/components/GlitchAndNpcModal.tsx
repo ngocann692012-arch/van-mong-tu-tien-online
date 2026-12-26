@@ -474,10 +474,26 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
 interface NpcDialogueModalProps {
   npcId: 'npc_elder' | 'npc_alchemist' | 'npc_merchant';
   canEnterSs2?: boolean;
+  canRitualSs2?: boolean;
+  vanishedNpcs?: ('elder' | 'merchant' | 'alchemist')[];
+  witnessedArchitect?: boolean;
+  onTriggerNpcVanish?: (npc: 'elder' | 'merchant' | 'alchemist') => void;
   onOpenSs2Intro?: () => void;
   onClose: () => void;
   onOpenModal: (modal: 'congphap' | 'luyendan' | 'market') => void;
 }
+
+const RITUAL_PROMPTS: Record<'npc_elder' | 'npc_alchemist' | 'npc_merchant', { id: 'elder' | 'alchemist' | 'merchant'; label: string }> = {
+  npc_elder: { id: 'elder', label: '🩸 [Nghi Thức Tam Nguyệt] "Vì sao giọng ngài giống hệt Chưởng Quỹ?"' },
+  npc_merchant: { id: 'merchant', label: '🩸 [Nghi Thức Tam Nguyệt] "Bên dưới nón rơm... có bao nhiêu con mắt?"' },
+  npc_alchemist: { id: 'alchemist', label: '🩸 [Nghi Thức Tam Nguyệt] "Thanh Huyền... trong lò đan đang nấu thứ gì?"' },
+};
+
+const ARCHITECT_TRAUMA_LINES: Record<'npc_elder' | 'npc_alchemist' | 'npc_merchant', string> = {
+  npc_elder: '⚠️ [Hậu Chấn SS2]: "Đa tạ ngươi đã chặt đứt dây rối... nhưng ta vẫn nghe tiếng gõ phím của [Kẻ Biên Dịch] vang vọng từ Tầng Mã Gốc (SS3)."',
+  npc_merchant: '⚠️ [Hậu Chấn SS2]: "Khách quý... từ hôm thoát khỏi khối thịt đó, ta không dám đội nón rơm vào ban đêm nữa. Quầy Đổi Thưởng SS1/SS2 luôn mở sẵn cho ngươi!"',
+  npc_alchemist: '⚠️ [Hậu Chấn SS2]: "Đạo hữu... bàn tay khổng lồ sau lưng Tam Nguyệt đã khắc tên ngươi rồi. Hãy giữ kỹ Vật Phẩm Ẩn (?) trước khi SS3 mở cửa."',
+};
 
 /**
  * Bottom RPG Visual-Novel Dialogue Bar (matching Entity Unknown's bottom dialogue layout!)
@@ -488,6 +504,10 @@ interface NpcDialogueModalProps {
 export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
   npcId,
   canEnterSs2 = false,
+  canRitualSs2 = false,
+  vanishedNpcs = [],
+  witnessedArchitect = false,
+  onTriggerNpcVanish,
   onOpenSs2Intro,
   onClose,
   onOpenModal,
@@ -663,6 +683,11 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
               >
                 {fullText.slice(0, shownChars)}
                 {shownChars < fullText.length && <span style={{ color: '#f5c451' }}>▌</span>}
+                {witnessedArchitect && shownChars >= fullText.length && (
+                  <div style={{ marginTop: 6, fontSize: isCompact ? 10.5 : 11.5, color: '#ff85b3', borderTop: '1px dashed #6b21a8', paddingTop: 5 }}>
+                    {ARCHITECT_TRAUMA_LINES[npcId]}
+                  </div>
+                )}
                 {node.glitchWord && shownChars >= fullText.length && (
                   <span
                     style={{
@@ -725,6 +750,29 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
               </button>
             );
           })}
+          {canRitualSs2 && onTriggerNpcVanish && !vanishedNpcs.includes(RITUAL_PROMPTS[npcId].id) && (
+            <button
+              type="button"
+              className="px-btn glitch-btn-shattered"
+              onClick={() => {
+                sfx.tamNguyetRoar();
+                onClose();
+                onTriggerNpcVanish(RITUAL_PROMPTS[npcId].id);
+              }}
+              style={{
+                width: '100%',
+                justifyContent: 'flex-start',
+                textAlign: 'left',
+                padding: isCompact ? '6px 7px' : isMobile ? '7px 9px' : '9px 12px',
+                fontSize: isCompact ? 10 : isMobile ? 11 : 12.5,
+                lineHeight: 1.25,
+                whiteSpace: 'normal',
+                borderColor: '#ff245b',
+              }}
+            >
+              {RITUAL_PROMPTS[npcId].label}
+            </button>
+          )}
           {canEnterSs2 && onOpenSs2Intro && (
             <button
               type="button"
@@ -744,7 +792,7 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
                 whiteSpace: 'normal',
               }}
             >
-              🩸 [SS2] Hỏi về vết nứt Tam Nguyệt & ba giọng nói bị khâu...
+              🌑 [Admin Quick] Vào thẳng Huyết Nguyệt SS2
             </button>
           )}
         </div>

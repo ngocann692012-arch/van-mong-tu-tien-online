@@ -517,7 +517,7 @@ export const GameModals: React.FC<Props> = ({
                         <div>
                           <div style={{ fontSize: 15, fontWeight: 700, color: '#52e8b8' }}>🗼 Tháp Trấn Ma Vô Tận (1 → 200 Tầng)</div>
                           <div style={{ fontSize: 12, color: '#c4d4f5', marginTop: 2 }}>
-                            Kỷ lục của bạn: <strong style={{ color: '#ffe27a' }}>Tầng {self.towerFloor || 0}</strong> · Nguồn cày <strong>EXP lên Lv.2400</strong> &amp; Tiên Ngọc nhanh nhất!
+                            Kỷ lục của bạn: <strong style={{ color: '#ffe27a' }}>Tầng {self.towerFloor || 0}</strong> · Nguồn cày <strong>EXP lên Lv.100</strong> &amp; Tiên Ngọc nhanh nhất!
                           </div>
                         </div>
                       </div>
@@ -561,7 +561,7 @@ export const GameModals: React.FC<Props> = ({
                 {profileTab === 'achievements' && (
                   <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ fontSize: 14, fontWeight: 700, color: '#f5c451' }}>
-                      🏅 Thành Tựu &amp; Mốc Thưởng Level (Lv.10 → Lv.2400)
+                      🏅 Thành Tựu &amp; Mốc Thưởng Level (Lv.10 → Lv.100)
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(235px, 1fr))', gap: 8 }}>
                       {ACHIEVEMENTS.map((ach) => {
@@ -1860,6 +1860,69 @@ export const GameModals: React.FC<Props> = ({
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {/* QUẦY ĐỔI & NHẬN THƯỞNG KHO BÁU SS1 / SS2 */}
+                  <div className="px-box" style={{ padding: 10, borderColor: '#f5c451', background: 'rgba(28, 10, 38, 0.88)' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#ffe27a', marginBottom: 6 }}>
+                      🎁 Quầy Đổi &amp; Nhận Thưởng Kho Báu SS1 / SS2 · Chưởng Quỹ Chợ Đen
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))', gap: 8 }}>
+                      <div className="px-box px-box-indigo" style={{ padding: 8, borderColor: '#e879f9', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 13 }}>
+                          <span style={{ color: '#f0abfc' }}>🔑 Chìa Khóa SS2</span>
+                          <span style={{ fontSize: 11, color: '#ffe27a' }}>Có: {self.inventory['chia_khoa_ss2'] || 0}</span>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#cbd5e1', flex: 1 }}>
+                          Đổi nhận ngay 5.000.000 Linh Thạch + 50.000 Tiên Ngọc, hoặc giữ lại + đeo danh hiệu [Kẻ Xóa Sổ Nghịch Lí] để làm Nghi Thức 3 NPC mở cổng SS2!
+                        </div>
+                        <button
+                          className="px-btn px-btn-gold"
+                          disabled={(self.inventory['chia_khoa_ss2'] || 0) <= 0}
+                          style={{ padding: '5px 8px', fontSize: 11, opacity: (self.inventory['chia_khoa_ss2'] || 0) > 0 ? 1 : 0.45 }}
+                          onClick={() => {
+                            sfx.breakthrough();
+                            onSend({ type: 'redeem_ss2_key' });
+                          }}
+                        >
+                          💰 Đổi Thưởng (+5M Đá · +50K Ngọc)
+                        </button>
+                      </div>
+
+                      <div className="px-box px-box-indigo" style={{ padding: 8, borderColor: '#ff4d8d', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 13 }}>
+                          <span style={{ color: '#ff85b3' }}>📖 Mảnh Ký Ức (Tam Vị)</span>
+                          <span style={{ fontSize: 11, color: '#ffe27a' }}>Có: {self.inventory['manh_ky_uc_tam_vi'] || 0}</span>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#cbd5e1', flex: 1 }}>
+                          Chiến lợi phẩm từ Boss Ẩn SS2 [Dị Hợp Thể · Tam Nguyệt]. Hấp thụ nhận ngay lượng Tu Vi khổng lồ &amp; linh lực cực đại!
+                        </div>
+                        <button
+                          className="px-btn px-btn-purple"
+                          disabled={(self.inventory['manh_ky_uc_tam_vi'] || 0) <= 0}
+                          style={{ padding: '5px 8px', fontSize: 11, opacity: (self.inventory['manh_ky_uc_tam_vi'] || 0) > 0 ? 1 : 0.45 }}
+                          onClick={() => {
+                            sfx.breakthrough();
+                            onSend({ type: 'use_item', itemId: 'manh_ky_uc_tam_vi' });
+                          }}
+                        >
+                          ✨ Hấp Thụ Mảnh Ký Ức
+                        </button>
+                      </div>
+
+                      <div className="px-box px-box-indigo" style={{ padding: 8, borderColor: '#a855f7', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 13 }}>
+                          <span style={{ color: '#c48bff' }}>🟪 Vật Phẩm Ẩn (?)</span>
+                          <span style={{ fontSize: 11, color: '#ffe27a' }}>Có: {self.inventory['vat_pham_an_ss2'] || 0}</span>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#cbd5e1', flex: 1 }}>
+                          Dấu ấn của [THE ARCHITECT] rơi ra sau khi cắt đứt 6 dây rối Phase Last Breath. Chìa khóa mở Tầng Mã Gốc (SS3)!
+                        </div>
+                        <div style={{ fontSize: 11, fontFamily: 'monospace', color: '#67ffcb', textAlign: 'center', padding: '4px 6px', background: '#0b0414', border: '1px solid #6b21a8' }}>
+                          {(self.inventory['vat_pham_an_ss2'] || 0) > 0 ? '✓ ĐÃ SỞ HỮU · CHỜ SS3' : '🔒 Hạ Boss SS2 để nhận'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* NPC Chưởng Quỹ Chợ Đen — Quầy Thuốc Hồi Máu (Essential for Easter Egg Boss!) */}
                   <div className="px-box" style={{ padding: 10, borderColor: '#52e8b8', background: 'rgba(10, 28, 30, 0.85)' }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#58e396', marginBottom: 6 }}>
@@ -2162,6 +2225,15 @@ export const GameModals: React.FC<Props> = ({
                         🌑 Thử Nghiệm SS2: Tam Nguyệt (Admin)
                       </button>
                     )}
+                    <button
+                      className={`px-btn ${self.ss2GlobalUnlocked ? 'px-btn-jade' : 'px-btn-crimson'}`}
+                      onClick={() => {
+                        sfx.click();
+                        onSend({ type: 'admin_toggle_ss2_unlock' });
+                      }}
+                    >
+                      {self.ss2GlobalUnlocked ? '🔓 SS2 Toàn Server: ĐANG MỞ' : '🔒 SS2 Toàn Server: CHỈ ADMIN'}
+                    </button>
                     <button
                       className="px-btn px-btn-crimson"
                       onClick={() => {

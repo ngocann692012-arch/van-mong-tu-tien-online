@@ -24,10 +24,12 @@ import { GameCanvas, type ChatBubbleEntry, type ForceSyncState, type RemoteMoveP
 import { GameModals } from './components/GameModals';
 import { GlitchDialogueOverlay, NpcDialogueModal } from './components/GlitchAndNpcModal';
 import {
+  LastBreathOverlay,
   Ss2IntroOverlay,
   TamNguyetKernelTerminalOverlay,
   TamNguyetPhaseDialogueModal,
 } from './components/TamNguyetOverlays';
+import { FakeBrickBootOverlay } from './components/FakeBrickBootOverlay';
 import type { TamNguyetNpcId } from '../../shared/tamNguyetEngine';
 import { NativeOsErrorPopups } from './components/NativeOsErrorPopups';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
@@ -71,6 +73,10 @@ export function App() {
   const [glitchPhase, setGlitchPhase] = useState<'none' | 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze' | 'clone_split_flash'>('none');
   const [ss2IntroOpen, setSs2IntroOpen] = useState(false);
   const [ss2PhaseDialogueNpc, setSs2PhaseDialogueNpc] = useState<TamNguyetNpcId | null>(null);
+  const [ss2RitualVanished, setSs2RitualVanished] = useState<('elder' | 'merchant' | 'alchemist')[]>([]);
+  const [lastBreathBanner, setLastBreathBanner] = useState<{ architectName: string; quote: string } | null>(null);
+  const [fakeBrickState, setFakeBrickState] = useState<{ commandText: string } | null>(null);
+  const [architectWarning, setArchitectWarning] = useState<string | null>(null);
   const [kernelLogs, setKernelLogs] = useState<{ id: string; commandText: string; lines: string[]; kind: string; expiresAt: number }[]>([]);
   const [kickedCommandText, setKickedCommandText] = useState<string>('/kick @player');
   const [activeGuide, setActiveGuide] = useState<GuidePayload | null>(null);
@@ -354,10 +360,24 @@ export function App() {
             }, ttl + 200);
             break;
           }
+          case 'ss2_last_breath':
+            sfx.tamNguyetRoar();
+            setLastBreathBanner({ architectName: msg.architectName, quote: msg.quote });
+            break;
+          case 'ss2_fake_brick':
+            setFakeBrickState({ commandText: msg.commandText });
+            break;
           case 'ss2_victory':
             sfx.breakthrough();
             setSs2PhaseDialogueNpc(null);
+            setLastBreathBanner(null);
+            setFakeBrickState(null);
+            setSs2RitualVanished([]);
             setKernelLogs([]);
+            if (msg.architectWarning) {
+              setArchitectWarning(msg.architectWarning);
+              window.setTimeout(() => setArchitectWarning(null), 9500);
+            }
             showToastRef.current(
               `🌕 HOÀN TẤT SS2! Giải cứu 3 NPC & nhận [${msg.titleName}] + ${msg.spiritStones.toLocaleString('en-US')} Đá + ${msg.immortalJade.toLocaleString('en-US')} Ngọc!`,
               'gold'
@@ -517,6 +537,38 @@ export function App() {
     }
   }, [self, sendMsg, showToast]);
 
+  const currentSs2Phase = entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss')?.tamNguyetPhase || 0;
+
+  // Auto-enter true Fullscreen ~20s BEFORE Fake Device Brick triggers (right upon entering Phase 2!)
+  useEffect(() => {
+    if (self?.worldId !== 'ss2' || currentSs2Phase < 2) return;
+    const reqFs = () => {
+      try {
+        const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+        if (!document.fullscreenElement) {
+          if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen().catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    };
+    reqFs();
+    window.addEventListener('pointerdown', reqFs, { once: true });
+    window.addEventListener('keydown', reqFs, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', reqFs);
+      window.removeEventListener('keydown', reqFs);
+    };
+  }, [self?.worldId, currentSs2Phase >= 2]);
+
+  // Reset local 3-NPC ritual state whenever leaving Sect into SS2
+  useEffect(() => {
+    if (self?.worldId === 'ss2') {
+      setSs2RitualVanished([]);
+    }
+  }, [self?.worldId]);
+
   if (!token) {
     return (
       <AuthGate
@@ -617,6 +669,8 @@ export function App() {
           setGlitchPhase('corridor_dialogue');
         }}
         onNearbyNpcChange={setNearbyNpc}
+        ss2RitualVanished={ss2RitualVanished}
+        onEnterSs2Rift={() => setSs2IntroOpen(true)}
       />
 
       {brushDrawActive && self.weaponId === 'hoa' && (
@@ -747,6 +801,32 @@ export function App() {
         <NpcDialogueModal
           npcId={activeNpcDialogue}
           canEnterSs2={self.role === 'admin'}
+          canRitualSs2={
+            self.role === 'admin' ||
+            (Boolean(self.ss2GlobalUnlocked) &&
+              (self.inventory['chia_khoa_ss2'] || 0) > 0 &&
+              self.titleId === 'paradox_eraser')
+          }
+          vanishedNpcs={ss2RitualVanished}
+          witnessedArchitect={(self.claimedAchievements || []).includes('witnessed_architect')}
+          onTriggerNpcVanish={(npc) => {
+            setSs2RitualVanished((prev) => {
+              if (prev.includes(npc)) return prev;
+              const next = [...prev, npc];
+              if (next.length < 3) {
+                showToastRef.current(
+                  `🩸 ${npc === 'elder' ? 'Trưởng Lão' : npc === 'merchant' ? 'Chưởng Quỹ' : 'Thanh Huyền'} đột ngột biến mất để lại vũng dịch tím! (${next.length}/3 NPC)`,
+                  'error'
+                );
+              } else {
+                showToastRef.current(
+                  '🌑 CẢ 3 NPC ĐÃ BIẾN MẤT!! Bầu trời Tông Môn nhuộm máu — [Vết Nứt Tam Nguyệt] đã mở giữa Đại Điện!',
+                  'gold'
+                );
+              }
+              return next;
+            });
+          }}
           onOpenSs2Intro={() => setSs2IntroOpen(true)}
           onClose={() => setActiveNpcDialogue(null)}
           onOpenModal={(target) => {
@@ -790,6 +870,49 @@ export function App() {
             sendMsg({ type: 'ss2_dialogue_choice', npc, choiceId });
           }}
         />
+      )}
+
+      {lastBreathBanner && self.worldId === 'ss2' && (
+        <LastBreathOverlay
+          architectName={lastBreathBanner.architectName}
+          quote={lastBreathBanner.quote}
+          onDone={() => setLastBreathBanner(null)}
+        />
+      )}
+
+      {fakeBrickState && (
+        <FakeBrickBootOverlay
+          commandText={fakeBrickState.commandText}
+          onComplete={() => setFakeBrickState(null)}
+        />
+      )}
+
+      {architectWarning && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 72,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 146,
+            maxWidth: 'min(640px, 94vw)',
+            background: 'rgba(6, 1, 12, 0.96)',
+            border: '2px solid #ff1454',
+            boxShadow: '0 0 36px rgba(255, 20, 84, 0.6), -3px 0 0 #22d3ee, 3px 0 0 #ff1454',
+            padding: '12px 16px',
+            fontFamily: 'monospace',
+            fontSize: 12.5,
+            lineHeight: 1.5,
+            color: '#ffd6e7',
+            cursor: 'pointer',
+          }}
+          onClick={() => setArchitectWarning(null)}
+        >
+          <div style={{ fontSize: 10, color: '#ff5286', fontWeight: 700, marginBottom: 4 }}>
+            [SYSTEM_INTERCEPT // SS3_ARCHITECT_SIGNAL]
+          </div>
+          <div>{architectWarning}</div>
+        </div>
       )}
 
       {glitchPhase !== 'none' && (

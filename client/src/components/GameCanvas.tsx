@@ -403,6 +403,8 @@ interface Props {
   onNearbyNpcChange?: (entity: WorldEntityState | null) => void;
   glitchIntensity?: number;
   freezeFrame?: boolean;
+  ss2RitualVanished?: ('elder' | 'merchant' | 'alchemist')[];
+  onEnterSs2Rift?: () => void;
 }
 
 interface Motes {
@@ -440,6 +442,8 @@ export const GameCanvas: React.FC<Props> = ({
   onNearbyNpcChange,
   glitchIntensity = 0,
   freezeFrame = false,
+  ss2RitualVanished = [],
+  onEnterSs2Rift,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -456,6 +460,7 @@ export const GameCanvas: React.FC<Props> = ({
     inkColor,
     glitchIntensity,
     freezeFrame,
+    ss2RitualVanished,
   });
   stateRef.current = {
     self,
@@ -470,15 +475,18 @@ export const GameCanvas: React.FC<Props> = ({
     inkColor,
     glitchIntensity,
     freezeFrame,
+    ss2RitualVanished,
   };
 
-  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger, onNearbyNpcChange });
-  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger, onNearbyNpcChange };
+  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger, onNearbyNpcChange, onEnterSs2Rift });
+  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger, onNearbyNpcChange, onEnterSs2Rift };
   const lastNearbyNpcIdRef = useRef<string | null>(null);
   const corridorRef = useRef({ wallHit: false, wallHitX: 0, triggered: false, darkness: 0 });
   const glitchBufRef = useRef<HTMLCanvasElement | null>(null);
   const titleGlitchBufRef = useRef<HTMLCanvasElement | null>(null);
   const glitchFreezeUntilRef = useRef(0);
+  const lastGlitchCaptureAtRef = useRef(0);
+  const ss2RiftTriggeredRef = useRef(false);
   const activeStrokeRef = useRef<{ x: number; y: number }[] | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const activeStrokeLenRef = useRef<number>(0);
@@ -539,14 +547,21 @@ export const GameCanvas: React.FC<Props> = ({
   const ringsRef = useRef<ShockRing[]>([]);
   const shakeRef = useRef({ amp: 0, flashAlpha: 0, flashColor: '#b8e8ff' });
 
-  // Clear lingering VFX / texts / screen shake whenever switching worlds (sect <-> pvp <-> trial)
+  // Clear lingering VFX / texts / screen shake whenever switching worlds (sect <-> pvp <-> trial <-> ss2)
   useEffect(() => {
     vfxListRef.current = [];
     textListRef.current = [];
     burstsRef.current = [];
     ringsRef.current = [];
     entityVisRef.current.clear();
+    ss2RiftTriggeredRef.current = false;
     shakeRef.current = { amp: 0, flashAlpha: 0, flashColor: '#b8e8ff' };
+    const isMob = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (self.worldId === 'ss2') {
+      cameraRef.current.zoom = isMob ? 0.56 : 0.72;
+    } else {
+      cameraRef.current.zoom = isMob ? 0.68 : 0.92;
+    }
   }, [self.worldId]);
 
   useEffect(() => {
@@ -1075,6 +1090,7 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       // 1b. Live 60fps NPC / SS2 Key proximity check using actual local player position (zero lag & zero stale server pos!)
+      const vanishedSet = stateRef.current.ss2RitualVanished || [];
       if (callbacksRef.current.onNearbyNpcChange) {
         const curWorld = curSelf.worldId || 'sect';
         let bestNpc: WorldEntityState | null = null;
@@ -1083,6 +1099,9 @@ export const GameCanvas: React.FC<Props> = ({
           if (ent.respawnAt > now) continue;
           if (ent.kind !== 'elder' && ent.kind !== 'alchemist' && ent.kind !== 'merchant' && ent.kind !== 'ss2_key_drop') continue;
           if ((ent.worldId || 'sect') !== curWorld) continue;
+          if (curWorld === 'sect' && (ent.kind === 'elder' || ent.kind === 'alchemist' || ent.kind === 'merchant') && vanishedSet.includes(ent.kind)) {
+            continue;
+          }
           const isKey = ent.kind === 'ss2_key_drop';
           const isAlreadyActive = lastNearbyNpcIdRef.current === ent.id;
           const maxR = isKey ? (isAlreadyActive ? 140 : 125) : (isAlreadyActive ? 125 : 110);
@@ -1096,6 +1115,17 @@ export const GameCanvas: React.FC<Props> = ({
         if (nextId !== lastNearbyNpcIdRef.current) {
           lastNearbyNpcIdRef.current = nextId;
           callbacksRef.current.onNearbyNpcChange(bestNpc);
+        }
+      }
+
+      // 1c. Secret 3-NPC Ritual Rift walk-in trigger at Đại Điện (1920, 960)
+      if ((curSelf.worldId || 'sect') === 'sect' && vanishedSet.length >= 3) {
+        const dRift = Math.hypot(lp.x - 1920, lp.y - 960);
+        if (dRift <= 74 && !ss2RiftTriggeredRef.current) {
+          ss2RiftTriggeredRef.current = true;
+          callbacksRef.current.onEnterSs2Rift?.();
+        } else if (dRift > 145) {
+          ss2RiftTriggeredRef.current = false;
         }
       }
 
@@ -1220,8 +1250,8 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.restore();
       }
 
-      // Draw Teleport Portal (Sect <-> PvP or Trial Exit Portal; NO walk-over trap portal in Glitch!)
-      if (curSelf.worldId !== 'glitch') {
+      // Draw Teleport Portal (Sect <-> PvP or Trial Exit Portal; NO walk-over trap portal in Glitch or SS2!)
+      if (curSelf.worldId !== 'glitch' && curSelf.worldId !== 'ss2') {
         const portal =
           curSelf.worldId === 'trial'
             ? TRIAL_EXIT_PORTAL
@@ -1267,6 +1297,77 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.strokeRect(Math.round(portal.x - lw / 2), Math.round(portal.y - 46), Math.round(lw), 19);
         ctx.fillStyle = '#ffe896';
         ctx.fillText(pLabel, Math.round(portal.x), Math.round(portal.y - 32));
+        ctx.restore();
+      }
+
+      // LAYER 2.15: Secret 3-NPC Disappearance Ritual — Purple Ichor Trails & Vết Nứt Tam Nguyệt Rift at Đại Điện
+      if (curSelf.worldId === 'sect' && vanishedSet.length > 0) {
+        ctx.save();
+        if (vanishedSet.length >= 3) {
+          // 3 dripping purple-crimson ichor trails converging to Đại Điện (1920, 960)
+          const origins: [number, number][] = [
+            [1920, 580],
+            [640, 1210],
+            [3040, 1790],
+          ];
+          ctx.lineWidth = 10;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = 'rgba(134, 25, 143, 0.55)';
+          ctx.setLineDash([18, 12]);
+          ctx.lineDashOffset = -tSec * 42;
+          for (const [ox, oy] of origins) {
+            ctx.beginPath();
+            ctx.moveTo(ox, oy);
+            ctx.quadraticCurveTo((ox + 1920) * 0.5, (oy + 960) * 0.5 - 40, 1920, 960);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+
+          // Vết Nứt Tam Nguyệt Portal at (1920, 960)
+          const rx = 1920;
+          const ry = 960;
+          ctx.save();
+          ctx.translate(rx, ry);
+          const pulse = 1 + Math.sin(tSec * 5) * 0.1;
+          ctx.fillStyle = 'rgba(12, 1, 20, 0.88)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 74 * pulse, 36 * pulse, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ff245b';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 78 * pulse, 38 * pulse, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#d946ef';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([12, 8]);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 54 * pulse, 24 * pulse, tSec * 1.1, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Vertical glowing rift tear
+          ctx.fillStyle = '#ff245b';
+          ctx.beginPath();
+          ctx.ellipse(0, -32, 14 + Math.sin(tSec * 9) * 3, 52, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#07010d';
+          ctx.beginPath();
+          ctx.ellipse(0, -32, 7, 42, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.font = 'bold 14px "Pixelify Sans", monospace';
+          ctx.textAlign = 'center';
+          const rLabel = '🌑 VẾT NỨT TAM NGUYỆT · BƯỚC VÀO SS2';
+          const rw = ctx.measureText(rLabel).width + 20;
+          ctx.fillStyle = 'rgba(14, 2, 22, 0.94)';
+          ctx.fillRect(rx - rw / 2, ry - 106, rw, 24);
+          ctx.strokeStyle = '#ff245b';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(rx - rw / 2, ry - 106, rw, 24);
+          ctx.fillStyle = '#ff9dc4';
+          ctx.fillText(rLabel, rx, ry - 89);
+        }
         ctx.restore();
       }
 
@@ -2168,6 +2269,7 @@ export const GameCanvas: React.FC<Props> = ({
           }
           if (ent.kind === 'tam_nguyet_boss') {
             const phase = ent.tamNguyetPhase || 1;
+            const isLastBreath = Boolean(ent.tamNguyetLastBreath);
             const freed = ent.freedNpcs || [];
             const animMap: Record<string, number> = {
               phase1_idle: 0,
@@ -2179,94 +2281,249 @@ export const GameCanvas: React.FC<Props> = ({
             };
             const row = animMap[ent.tamNguyetAnim || (phase === 3 ? 'phase3_eye' : phase === 2 ? 'phase2_torn' : 'phase1_idle')] ?? 0;
             const frame = Math.floor(tSec * (row === 3 || row === 5 ? 9 : 6)) % 4;
-            const dw = phase === 3 ? 296 : 280;
-            const dh = phase === 3 ? 296 : 280;
-            const breathY = Math.sin(tSec * 3.8) * 5;
-            const jitX = (row === 5 || row === 3) && Math.sin(tSec * 33) > 0.7 ? Math.round(Math.cos(tSec * 49) * 5) : 0;
+            // Colossal 18m boss presence!
+            const dw = isLastBreath ? 570 : phase === 3 ? 550 : 520;
+            const dh = isLastBreath ? 570 : phase === 3 ? 550 : 520;
+            const breathY = Math.sin(tSec * 3.4) * 7;
+            const jitX = (row === 5 || row === 3 || isLastBreath) && Math.sin(tSec * 33) > 0.72 ? Math.round(Math.cos(tSec * 49) * 6) : 0;
 
-            // Dripping violet-crimson ichor particles beneath Tam Nguyet
-            if (Math.random() < 0.45) {
+            // 1) Ngục Lò Tam Vị: Golden Sanctuary Safe Zone + Outer Blood-Alchemy Burn
+            if (ent.tamNguyetSafeZone && ent.tamNguyetSafeZone.expiresAt > now) {
+              const sz = ent.tamNguyetSafeZone;
+              ctx.save();
+              ctx.fillStyle = 'rgba(130, 8, 36, 0.22)';
+              ctx.fillRect(720, 330, 2400, 1500);
+              ctx.globalCompositeOperation = 'lighter';
+              const pulseR = sz.radius + Math.sin(tSec * 8) * 6;
+              ctx.fillStyle = 'rgba(245, 196, 81, 0.16)';
+              ctx.beginPath();
+              ctx.arc(sz.x, sz.y, pulseR, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#ffe27a';
+              ctx.lineWidth = 4;
+              ctx.beginPath();
+              ctx.arc(sz.x, sz.y, pulseR, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.strokeStyle = '#58e396';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([14, 10]);
+              ctx.beginPath();
+              ctx.arc(sz.x, sz.y, Math.max(20, sz.radius - 22), tSec * 1.8, tSec * 1.8 + Math.PI * 2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+              ctx.font = 'bold 14px "Pixelify Sans", monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = '#ffe27a';
+              ctx.fillText('✦ VÙNG AN TOÀN · NGỤC LÒ TAM VỊ ✦', Math.round(sz.x), Math.round(sz.y - sz.radius - 10));
+            }
+
+            // 2) Lọ Dược Giả Chợ Đen (Cursed Fake Healing Potions)
+            if (ent.tamNguyetFakePotions && ent.tamNguyetFakePotions.length > 0) {
+              for (const fp of ent.tamNguyetFakePotions) {
+                if (fp.expiresAt <= now) continue;
+                const bob = Math.sin(tSec * 6 + fp.x) * 4;
+                ctx.save();
+                ctx.fillStyle = 'rgba(192, 38, 211, 0.24)';
+                ctx.beginPath();
+                ctx.arc(fp.x, fp.y, 34 + Math.sin(tSec * 10) * 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = Math.floor(tSec * 12) % 2 === 0 ? '#58e396' : '#ff245b';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(fp.x, fp.y, 26, 0, Math.PI * 2);
+                ctx.stroke();
+                // Pixel potion bottle silhouette
+                ctx.fillStyle = '#58e396';
+                ctx.fillRect(Math.round(fp.x - 10), Math.round(fp.y - 10 + bob), 20, 22);
+                ctx.fillStyle = '#a855f7';
+                ctx.fillRect(Math.round(fp.x - 6), Math.round(fp.y - 18 + bob), 12, 8);
+                ctx.font = 'bold 11px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = Math.floor(tSec * 8) % 2 === 0 ? '#9effd8' : '#ff5286';
+                ctx.fillText('🧪 HP +9999?', Math.round(fp.x), Math.round(fp.y - 26 + bob));
+                ctx.restore();
+              }
+            }
+
+            // 3) Huyết Nguyệt Phán Quyết: 3 Rotating 360° Execution Lasers
+            if (ent.tamNguyetLaser && ent.tamNguyetLaser.activeUntil > now) {
+              const lsr = ent.tamNguyetLaser;
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              for (let bi = 0; bi < 3; bi++) {
+                const ang = lsr.angle + (bi * Math.PI * 2) / 3;
+                const ex = ent.x + Math.cos(ang) * 1180;
+                const ey = ent.y - 90 + Math.sin(ang) * 1180;
+                ctx.strokeStyle = lsr.reversed ? 'rgba(217, 70, 239, 0.58)' : 'rgba(255, 20, 84, 0.58)';
+                ctx.lineWidth = 34 + Math.sin(tSec * 24) * 5;
+                ctx.beginPath();
+                ctx.moveTo(ent.x, ent.y - 90);
+                ctx.lineTo(ex, ey);
+                ctx.stroke();
+                ctx.strokeStyle = '#ff6ea8';
+                ctx.lineWidth = 14;
+                ctx.beginPath();
+                ctx.moveTo(ent.x, ent.y - 90);
+                ctx.lineTo(ex, ey);
+                ctx.stroke();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(ent.x, ent.y - 90);
+                ctx.lineTo(ex, ey);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+
+            // Dripping violet-crimson ichor particles (capped <= 80 to prevent browser lag!)
+            if (burstsRef.current.length < 80 && Math.random() < 0.25) {
               burstsRef.current.push({
-                x: ent.x + (Math.random() - 0.5) * 110,
-                y: ent.y - 20 + (Math.random() - 0.5) * 60,
-                vx: (Math.random() - 0.5) * 28,
-                vy: 14 + Math.random() * 24,
-                size: 5,
+                x: ent.x + (Math.random() - 0.5) * 210,
+                y: ent.y - 40 + (Math.random() - 0.5) * 110,
+                vx: (Math.random() - 0.5) * 32,
+                vy: 16 + Math.random() * 26,
+                size: 6,
                 color: Math.random() < 0.5 ? '#ff245b' : '#c026d3',
                 life: 0,
-                maxLife: 0.65,
+                maxLife: 0.6,
                 gravity: 22,
               });
             }
 
-            // Giant Glowing Triple-Moon Blood Halo behind Tam Nguyet (matches reference sheet!)
+            // 4) SANS LAST BREATH: 2 Giant Shadow Hands of The Architect + 6 Crimson Puppet Strings!
+            if (isLastBreath) {
+              ctx.save();
+              const handFloat = Math.sin(tSec * 2.6) * 18;
+              const leftHx = ent.x - 265;
+              const rightHx = ent.x + 265;
+              const handY = ent.y - dh * 0.88 + handFloat;
+              // 6 glowing puppet strings from Architect fingers to Tam Nguyet
+              ctx.strokeStyle = Math.floor(tSec * 14) % 2 === 0 ? 'rgba(255, 20, 84, 0.85)' : 'rgba(217, 70, 239, 0.85)';
+              ctx.lineWidth = 2.5;
+              for (let s = 0; s < 3; s++) {
+                ctx.beginPath();
+                ctx.moveTo(leftHx + (s - 1) * 26, handY + 46);
+                ctx.lineTo(ent.x - 95 + s * 32, ent.y - dh * 0.48 + s * 22);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(rightHx + (s - 1) * 26, handY + 46);
+                ctx.lineTo(ent.x + 95 - s * 32, ent.y - dh * 0.48 + s * 22);
+                ctx.stroke();
+              }
+              // Draw 2 giant shadowy clawed hands + glowing crimson eye in each palm
+              for (const side of [-1, 1]) {
+                const hx = side === -1 ? leftHx : rightHx;
+                ctx.fillStyle = 'rgba(10, 2, 16, 0.92)';
+                ctx.strokeStyle = '#ff1454';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.ellipse(hx, handY, 54, 42, side * 0.25, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                // 5 spectral claws hanging downward
+                for (let f = -2; f <= 2; f++) {
+                  const fx = hx + f * 20;
+                  const flen = 54 + (2 - Math.abs(f)) * 14;
+                  ctx.beginPath();
+                  ctx.moveTo(fx - 5, handY + 20);
+                  ctx.lineTo(fx, handY + 20 + flen);
+                  ctx.lineTo(fx + 5, handY + 20);
+                  ctx.closePath();
+                  ctx.fill();
+                  ctx.stroke();
+                }
+                // Glowing Architect eye inside palm
+                ctx.fillStyle = '#ff1454';
+                ctx.beginPath();
+                ctx.ellipse(hx, handY, 20, 10, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(hx, handY, 5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+
+            // Giant Glowing Triple-Moon Blood Halo behind Tam Nguyet
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            const haloY = ent.y - dh * 0.72 + breathY;
-            const haloR = phase === 3 ? 98 : 84;
-            ctx.strokeStyle = phase === 3 ? 'rgba(255, 36, 91, 0.88)' : 'rgba(216, 148, 255, 0.75)';
-            ctx.lineWidth = phase === 3 ? 5 : 3.5;
+            const haloY = ent.y - dh * 0.7 + breathY;
+            const haloR = isLastBreath ? 185 : phase === 3 ? 172 : 154;
+            ctx.strokeStyle = isLastBreath ? 'rgba(255, 20, 84, 0.95)' : phase === 3 ? 'rgba(255, 36, 91, 0.88)' : 'rgba(216, 148, 255, 0.75)';
+            ctx.lineWidth = phase === 3 ? 6 : 4;
             ctx.beginPath();
-            ctx.arc(ent.x, haloY, haloR + Math.sin(tSec * 6) * 4, 0, Math.PI * 2);
+            ctx.arc(ent.x, haloY, haloR + Math.sin(tSec * 6) * 6, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.strokeStyle = 'rgba(255, 36, 91, 0.52)';
-            ctx.lineWidth = 2;
-            ctx.setLineDash([12, 8]);
+            ctx.strokeStyle = 'rgba(255, 36, 91, 0.56)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([16, 10]);
             ctx.beginPath();
-            ctx.ellipse(ent.x, ent.y + 12, 112 + Math.sin(tSec * 5) * 6, 40, 0, 0, Math.PI * 2);
+            ctx.ellipse(ent.x, ent.y + 18, 198 + Math.sin(tSec * 5) * 8, 66, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
 
-            ctx.fillStyle = 'rgba(10, 1, 14, 0.78)';
+            ctx.fillStyle = 'rgba(10, 1, 14, 0.80)';
             ctx.beginPath();
-            ctx.ellipse(ent.x, ent.y + 14, 88, 26, 0, 0, Math.PI * 2);
+            ctx.ellipse(ent.x, ent.y + 20, 168, 48, 0, 0, Math.PI * 2);
             ctx.fill();
 
             if (tamNguyetImg && tamNguyetImg.complete) {
               ctx.save();
               ctx.imageSmoothingEnabled = false;
-              ctx.translate(Math.round(ent.x + jitX), Math.round(ent.y - dh / 2 + 16 + breathY));
-              if (ent.hitFlashUntil > Date.now()) {
-                ctx.filter = 'brightness(1.85) saturate(1.8)';
-              }
+              ctx.translate(Math.round(ent.x + jitX), Math.round(ent.y - dh / 2 + 28 + breathY));
               ctx.drawImage(tamNguyetImg, frame * 256, row * 256, 256, 256, -dw / 2, -dh / 2, dw, dh);
+              // Lightweight additive hit-flash (replaces laggy ctx.filter!)
+              if (ent.hitFlashUntil > now) {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.globalAlpha = 0.45;
+                ctx.drawImage(tamNguyetImg, frame * 256, row * 256, 256, 256, -dw / 2, -dh / 2, dw, dh);
+              }
               ctx.restore();
             }
 
-            const labelY = ent.y - dh - 14 + breathY;
+            const labelY = ent.y - dh - 10 + breathY;
             const gSeed = Math.floor(tSec * 8);
             const tName = zalgoify(
-              phase === 3
-                ? '☾ DỊ HỢP THỂ · TAM NGUYỆT [CON MẮT LÕI] ☽'
-                : phase === 2
-                  ? '☾ DỊ HỢP THỂ · TAM NGUYỆT [BIẾN DỊ] ☽'
-                  : '☾ DỊ HỢP THỂ · TAM NGUYỆT [3 NPC HỢP NHẤT] ☽',
+              isLastBreath
+                ? '👁 DỊ HỢP THỂ · TAM NGUYỆT [LAST BREATH · ARCHITECT] 👁'
+                : phase === 3
+                  ? '☾ DỊ HỢP THỂ · TAM NGUYỆT [CON MẮT LÕI] ☽'
+                  : phase === 2
+                    ? '☾ DỊ HỢP THỂ · TAM NGUYỆT [BIẾN DỊ] ☽'
+                    : '☾ DỊ HỢP THỂ · TAM NGUYỆT [3 NPC HỢP NHẤT] ☽',
               phase === 3 ? 2 : 1
             );
-            ctx.font = 'bold 14px "Pixelify Sans", monospace';
+            ctx.font = 'bold 16px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
-            const tw = ctx.measureText(tName).width + 20;
+            const tw = ctx.measureText(tName).width + 24;
             ctx.fillStyle = 'rgba(14, 2, 18, 0.94)';
-            ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 19), Math.round(tw), 23);
-            ctx.strokeStyle = gSeed % 2 === 0 ? '#ff245b' : '#d946ef';
+            ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 22), Math.round(tw), 26);
+            ctx.strokeStyle = isLastBreath ? '#ff1454' : gSeed % 2 === 0 ? '#ff245b' : '#d946ef';
             ctx.lineWidth = 2;
-            ctx.strokeRect(Math.round(ent.x - tw / 2), Math.round(labelY - 19), Math.round(tw), 23);
+            ctx.strokeRect(Math.round(ent.x - tw / 2), Math.round(labelY - 22), Math.round(tw), 26);
             ctx.fillStyle = '#ffe4ef';
-            ctx.fillText(tName, Math.round(ent.x), Math.round(labelY - 3));
+            ctx.fillText(tName, Math.round(ent.x), Math.round(labelY - 4));
 
-            // Glitched NaN HP Bar + Actual Phase Progress Pulse
-            const bw = 186;
+            // Glitched NaN HP Bar + Last Breath indicator
+            const bw = 240;
             ctx.fillStyle = '#08010d';
-            ctx.fillRect(Math.round(ent.x - bw / 2), Math.round(labelY + 7), bw, 14);
-            ctx.strokeStyle = '#ff245b';
-            ctx.lineWidth = 1.5;
-            ctx.strokeRect(Math.round(ent.x - bw / 2), Math.round(labelY + 7), bw, 14);
+            ctx.fillRect(Math.round(ent.x - bw / 2), Math.round(labelY + 9), bw, 16);
+            ctx.strokeStyle = isLastBreath ? '#ff1454' : '#ff245b';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(Math.round(ent.x - bw / 2), Math.round(labelY + 9), bw, 16);
             const hpFill = Math.max(0, Math.min(1, ent.hp / Math.max(1, ent.maxHp)));
-            ctx.fillStyle = phase === 3 ? '#ff245b' : '#c026d3';
-            ctx.fillRect(Math.round(ent.x - bw / 2 + 2), Math.round(labelY + 9), Math.round((bw - 4) * hpFill), 10);
-            ctx.font = 'bold 10px monospace';
+            ctx.fillStyle = isLastBreath ? '#ff1454' : phase === 3 ? '#e11d48' : '#c026d3';
+            ctx.fillRect(Math.round(ent.x - bw / 2 + 2), Math.round(labelY + 11), Math.round((bw - 4) * hpFill), 12);
+            ctx.font = 'bold 11px monospace';
             ctx.fillStyle = '#ffffff';
-            ctx.fillText(`HP: NaN / NaN  [P${phase}/3]`, Math.round(ent.x), Math.round(labelY + 18));
+            ctx.fillText(
+              isLastBreath ? 'HP: 0.0001 / NaN [LAST BREATH]' : `HP: NaN / NaN  [P${phase}/3]`,
+              Math.round(ent.x),
+              Math.round(labelY + 21)
+            );
 
             // 3 NPC Soul Trap Indicators right below HP Bar!
             const npcBadges: { id: 'elder' | 'merchant' | 'alchemist'; label: string }[] = [
@@ -2274,46 +2531,65 @@ export const GameCanvas: React.FC<Props> = ({
               { id: 'merchant', label: 'Chưởng Quỹ' },
               { id: 'alchemist', label: 'Thanh Huyền' },
             ];
-            ctx.font = 'bold 10px "Pixelify Sans", monospace';
+            ctx.font = 'bold 11px "Pixelify Sans", monospace';
             const badgeStr = npcBadges
               .map((nb) => (freed.includes(nb.id) ? `✓ ${nb.label}` : `🩸 ${nb.label}`))
               .join('  ·  ');
             ctx.fillStyle = '#f5d0fe';
-            ctx.fillText(badgeStr, Math.round(ent.x), Math.round(labelY + 34));
+            ctx.fillText(badgeStr, Math.round(ent.x), Math.round(labelY + 40));
 
             // Deep Root Kernel Terminal Box above Tam Nguyet
             if (ent.kernelCmd) {
               const kc = ent.kernelCmd;
-              const prog = Math.max(0, Math.min(1, (Date.now() - kc.startedAt) / Math.max(1, kc.executeAt - kc.startedAt)));
+              const prog = Math.max(0, Math.min(1, (now - kc.startedAt) / Math.max(1, kc.executeAt - kc.startedAt)));
               const charsShown = Math.max(1, Math.floor(kc.commandText.length * Math.min(1, prog * 1.15)));
               const typed = `# ${kc.commandText.slice(0, charsShown)}${Math.floor(tSec * 12) % 2 === 0 ? '█' : ''}`;
-              const boxW = Math.max(250, ctx.measureText(kc.commandText).width + 90);
-              const boxH = 46;
+              const boxW = Math.max(270, ctx.measureText(kc.commandText).width + 96);
+              const boxH = 48;
               const bx = Math.round(ent.x - boxW / 2);
-              const by = Math.round(labelY - 76);
+              const by = Math.round(labelY - 82);
               ctx.fillStyle = '#07010b';
               ctx.fillRect(bx, by, boxW, boxH);
               ctx.strokeStyle = '#ff245b';
               ctx.lineWidth = 2;
               ctx.strokeRect(bx, by, boxW, boxH);
               ctx.fillStyle = '#2d061c';
-              ctx.fillRect(bx + 2, by + 2, boxW - 4, 13);
+              ctx.fillRect(bx + 2, by + 2, boxW - 4, 14);
               ctx.font = 'bold 9px monospace';
               ctx.textAlign = 'left';
               ctx.fillStyle = '#ff6ea8';
-              ctx.fillText('ROOT@TAM_NGUYET_KERNEL // UID=0', bx + 6, by + 11);
+              ctx.fillText('ROOT@TAM_NGUYET_KERNEL // UID=0', bx + 6, by + 12);
               ctx.font = 'bold 11px monospace';
               ctx.fillStyle = '#67ffcb';
-              ctx.fillText(typed, bx + 8, by + 29);
+              ctx.fillText(typed, bx + 8, by + 30);
               ctx.fillStyle = '#380a22';
-              ctx.fillRect(bx + 6, by + 36, boxW - 12, 5);
+              ctx.fillRect(bx + 6, by + 38, boxW - 12, 5);
               ctx.fillStyle = '#ff245b';
-              ctx.fillRect(bx + 6, by + 36, Math.round((boxW - 12) * prog), 5);
+              ctx.fillRect(bx + 6, by + 38, Math.round((boxW - 12) * prog), 5);
             }
             continue;
           }
           // Remade Chibi Pixel NPCs (Trưởng Lão, Đan Sư Thanh Huyền, Chưởng Quỹ Chợ Đen)
           if ((ent.kind === 'elder' || ent.kind === 'alchemist' || ent.kind === 'merchant') && npcRemakeImg && npcRemakeImg.complete) {
+            if (curSelf.worldId === 'sect' && vanishedSet.includes(ent.kind)) {
+              // Secret SS2 Ritual: NPC vanished leaving dark purple ichor puddle + dropped relic!
+              ctx.save();
+              ctx.fillStyle = 'rgba(88, 28, 135, 0.82)';
+              ctx.beginPath();
+              ctx.ellipse(ent.x, ent.y + 4, 34 + Math.sin(tSec * 4) * 3, 13, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#ff245b';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.ellipse(ent.x, ent.y + 4, 24, 8, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.font = 'bold 11px monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = '#f0abfc';
+              ctx.fillText(`🩸 ${ent.name} đã biến mất...`, Math.round(ent.x), Math.round(ent.y - 16));
+              ctx.restore();
+              continue;
+            }
             const npcRow = ent.kind === 'elder' ? 0 : ent.kind === 'alchemist' ? 1 : 2;
             const nFrame = Math.floor(tSec * 4) % 4;
             const dw = 82;
@@ -2861,7 +3137,14 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.globalAlpha = 1;
       }
 
-      // REAL Live Canvas Framebuffer Corruption & Stutter-Freeze Glitch Pass (Corridor Crash / Boss Intro / Kick!)
+      // Screen-space Blood Moon Eclipse tint on Sect when all 3 NPCs vanished in SS2 Ritual
+      if (curSelf.worldId === 'sect' && vanishedSet.length >= 3) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = 'rgba(42, 4, 34, 0.34)';
+        ctx.fillRect(0, 0, cw, ch);
+      }
+
+      // REAL Live Canvas Framebuffer Corruption & Stutter-Freeze Glitch Pass (Optimized 0.45x Buffer + 12fps Throttle — Zero Lag!)
       const gInt = stateRef.current.glitchIntensity || 0;
       if (gInt > 0.01) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2869,61 +3152,61 @@ export const GameCanvas: React.FC<Props> = ({
           glitchBufRef.current = document.createElement('canvas');
         }
         const gBuf = glitchBufRef.current;
-        if (gBuf.width !== cw || gBuf.height !== ch) {
-          gBuf.width = cw;
-          gBuf.height = ch;
+        const gScale = 0.45;
+        const gw = Math.max(1, Math.floor(cw * gScale));
+        const gh = Math.max(1, Math.floor(ch * gScale));
+        if (gBuf.width !== gw || gBuf.height !== gh) {
+          gBuf.width = gw;
+          gBuf.height = gh;
         }
         const gCtx = gBuf.getContext('2d');
-        // Capture real live canvas frame — freeze completely on key pickup (1s), or stutter intermittently during glitch!
         const hardFreeze = Boolean(stateRef.current.freezeFrame);
         const shouldFreeze = hardFreeze ? glitchFreezeUntilRef.current === -1 : now < glitchFreezeUntilRef.current;
+        const needCapture = now - lastGlitchCaptureAtRef.current >= 85;
         if (hardFreeze && glitchFreezeUntilRef.current !== -1 && gCtx) {
-          gCtx.drawImage(canvas, 0, 0);
+          gCtx.drawImage(canvas, 0, 0, gw, gh);
           glitchFreezeUntilRef.current = -1;
+          lastGlitchCaptureAtRef.current = now;
         } else if (!hardFreeze) {
           if (glitchFreezeUntilRef.current === -1) glitchFreezeUntilRef.current = 0;
-          if (!shouldFreeze && gCtx) {
-            gCtx.drawImage(canvas, 0, 0);
-            if (Math.random() < 0.22 * gInt) {
-              glitchFreezeUntilRef.current = now + 70 + Math.random() * 140;
+          if (!shouldFreeze && needCapture && gCtx) {
+            gCtx.drawImage(canvas, 0, 0, gw, gh);
+            lastGlitchCaptureAtRef.current = now;
+            if (Math.random() < 0.14 * gInt) {
+              glitchFreezeUntilRef.current = now + 60 + Math.random() * 110;
             }
           }
         }
         if (shouldFreeze || hardFreeze) {
-          ctx.drawImage(gBuf, 0, 0);
+          ctx.drawImage(gBuf, 0, 0, gw, gh, 0, 0, cw, ch);
         }
-        // Occasional 1-frame signal dropout (pure black stutter blink)
-        if (Math.random() < 0.11 * gInt) {
+        if (Math.random() < 0.06 * gInt) {
           ctx.fillStyle = '#000000';
           ctx.fillRect(0, 0, cw, ch);
-        } else {
-          // 1) Real horizontal framebuffer scanline slice tearing
-          const slices = Math.floor((12 + Math.random() * 16) * gInt);
+        } else if (needCapture || shouldFreeze || hardFreeze) {
+          const slices = Math.min(9, Math.floor((5 + Math.random() * 6) * gInt));
           for (let s = 0; s < slices; s++) {
-            const sy = Math.floor(Math.random() * ch);
-            const sh = Math.max(2, Math.floor(2 + Math.random() * (34 * gInt)));
-            const dx = Math.round((Math.random() * 2 - 1) * 145 * gInt);
-            ctx.drawImage(gBuf, 0, sy, cw, sh, dx, sy, cw, sh);
+            const sy = Math.floor(Math.random() * gh);
+            const sh = Math.max(2, Math.floor(2 + Math.random() * (22 * gInt)));
+            const dx = Math.round((Math.random() * 2 - 1) * 110 * gInt);
+            ctx.drawImage(gBuf, 0, sy, gw, sh, dx, Math.round(sy / gScale), cw, Math.round(sh / gScale));
           }
-          // 2) Real VRAM rectangular heap-block copy corruption
-          const blocks = Math.floor((6 + Math.random() * 10) * gInt);
+          const blocks = Math.min(6, Math.floor((3 + Math.random() * 4) * gInt));
           for (let b = 0; b < blocks; b++) {
-            const bw = Math.floor(36 + Math.random() * 160);
-            const bh = Math.floor(10 + Math.random() * 52);
-            const sx = Math.floor(Math.random() * Math.max(1, cw - bw));
-            const sy = Math.floor(Math.random() * Math.max(1, ch - bh));
-            const tx = Math.floor(Math.random() * Math.max(1, cw - bw));
-            const ty = Math.floor(Math.random() * Math.max(1, ch - bh));
-            ctx.drawImage(gBuf, sx, sy, bw, bh, tx, ty, bw, bh);
+            const bw = Math.floor(20 + Math.random() * 75);
+            const bh = Math.floor(8 + Math.random() * 28);
+            const sx = Math.floor(Math.random() * Math.max(1, gw - bw));
+            const sy = Math.floor(Math.random() * Math.max(1, gh - bh));
+            const tx = Math.floor(Math.random() * Math.max(1, cw - bw / gScale));
+            const ty = Math.floor(Math.random() * Math.max(1, ch - bh / gScale));
+            ctx.drawImage(gBuf, sx, sy, bw, bh, tx, ty, Math.round(bw / gScale), Math.round(bh / gScale));
           }
-          // 3) Brief RGB/Difference framebuffer desync flash (looks like genuine GPU sync conflict)
-          if (Math.random() < 0.35 * gInt) {
+          if (Math.random() < 0.24 * gInt) {
             ctx.save();
-            ctx.globalCompositeOperation = Math.random() < 0.5 ? 'difference' : 'exclusion';
-            ctx.globalAlpha = 0.42 * gInt;
-            const shiftX = Math.round((Math.random() * 2 - 1) * 18);
-            const shiftY = Math.round((Math.random() * 2 - 1) * 6);
-            ctx.drawImage(gBuf, shiftX, shiftY);
+            ctx.globalCompositeOperation = 'difference';
+            ctx.globalAlpha = 0.34 * gInt;
+            const shiftX = Math.round((Math.random() * 2 - 1) * 14);
+            ctx.drawImage(gBuf, 0, 0, gw, gh, shiftX, 0, cw, ch);
             ctx.restore();
           }
         }
@@ -3037,8 +3320,29 @@ export const GameCanvas: React.FC<Props> = ({
     const { x: wx, y: wy } = worldPt;
 
     const now = Date.now();
+    // Click on Secret Vết Nứt Tam Nguyệt rift when all 3 NPCs vanished
+    if (
+      stateRef.current.self.worldId === 'sect' &&
+      (stateRef.current.ss2RitualVanished || []).length >= 3 &&
+      Math.hypot(wx - 1920, wy - 960) <= 95
+    ) {
+      if (Math.hypot(localPosRef.current.x - 1920, localPosRef.current.y - 960) <= 165) {
+        callbacksRef.current.onEnterSs2Rift?.();
+        return;
+      }
+      clickTargetRef.current = { x: 1920, y: 960 };
+      return;
+    }
+
     const clickedEnt = stateRef.current.entities.find((ent) => {
       if (ent.respawnAt > now) return false;
+      if (
+        stateRef.current.self.worldId === 'sect' &&
+        (ent.kind === 'elder' || ent.kind === 'alchemist' || ent.kind === 'merchant') &&
+        (stateRef.current.ss2RitualVanished || []).includes(ent.kind)
+      ) {
+        return false;
+      }
       const isNpcOrKey = ent.kind === 'elder' || ent.kind === 'alchemist' || ent.kind === 'merchant' || ent.kind === 'ss2_key_drop';
       const hitRadius = isNpcOrKey ? 86 : 60;
       const centerY = isNpcOrKey ? ent.y - 36 : ent.y - 25;

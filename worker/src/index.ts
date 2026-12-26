@@ -71,6 +71,7 @@ import {
   type TamNguyetAction,
   type TamNguyetBrain,
   type TamNguyetNpcId,
+  capTamNguyetIncomingDamage,
   checkTamNguyetPhaseThreshold,
   clampToSs2Arena,
   computeTamNguyetMaxHp,
@@ -127,7 +128,9 @@ import {
   forgeEquipmentItem,
   getForgeCost,
   getFreeStatPoints,
+  getTotalStatPoints,
   getTowerFloorDef,
+  normalizeLegacyLevel,
 } from '../../shared/expansion';
 
 export interface Env {
@@ -208,6 +211,7 @@ export class GameWorldDO extends DurableObject<Env> {
   tamNguyetBrains = new Map<string, TamNguyetBrain>();
   tamNguyetLastStepAt = new Map<string, number>();
   ss2ReconnectCache = new Map<string, { x: number; y: number; hp: number; mp: number; bossHp: number; bossMaxHp: number; phase: 1 | 2 | 3; freedNpcs: TamNguyetNpcId[]; expiresAt: number }>();
+  ss2GlobalUnlocked = false;
   lastWorldBossSpawnAt = 0;
   worldBossRotation = 0;
   lastCombatAt = 0;
@@ -357,6 +361,11 @@ export class GameWorldDO extends DurableObject<Env> {
         is_clone INTEGER NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS kv_settings (
+        key TEXT PRIMARY KEY,
+        val TEXT NOT NULL
+      );
     `);
 
     const migrations = [
@@ -453,6 +462,9 @@ export class GameWorldDO extends DurableObject<Env> {
         'c_1', 'system', 'sys', 'Hệ Thống', 'Hệ Thống', '#f5c451', 'Chào mừng đạo hữu bước vào Vân Mộng Tu Tiên Online! Đi xuống cầu thang Cổng Sơn Môn để vào Đấu Trường PvP.', '20:20', now - 60000
       );
     }
+
+    const ss2Flag = sql.exec<{ val: string }>("SELECT val FROM kv_settings WHERE key = 'ss2_global_unlocked'").toArray();
+    this.ss2GlobalUnlocked = ss2Flag.length > 0 && ss2Flag[0].val === '1';
   }
 
   private spawnInitialEntities() {
@@ -878,8 +890,23 @@ export class GameWorldDO extends DurableObject<Env> {
       claimedAchievements = [];
     }
 
-    const level = Math.max(1, Math.min(MAX_LEVEL, Math.floor(row.level || 1)));
-    const exp = Math.max(0, Math.floor(row.exp || 0));
+    const rawLevel = Math.floor(row.level || 1);
+    const level = normalizeLegacyLevel(rawLevel);
+    const exp = rawLevel > MAX_LEVEL ? 0 : Math.max(0, Math.floor(row.exp || 0));
+    const maxPts = getTotalStatPoints(level);
+    const spentPts = statPoints.vit + statPoints.str + statPoints.agi + statPoints.spi;
+    if (spentPts > maxPts) {
+      statPoints = { vit: 0, str: 0, agi: 0, spi: 0 };
+    }
+    if (rawLevel > MAX_LEVEL || spentPts > maxPts) {
+      sql.exec(
+        'UPDATE characters SET level = ?, exp = ?, stat_points_json = ? WHERE account_id = ?',
+        level,
+        exp,
+        JSON.stringify(statPoints),
+        accountId
+      );
+    }
     const partnerId: string | null = row.partner_id || null;
     const partnerName = partnerId ? this.getPlayerDisplayName(partnerId) : null;
 
@@ -1106,8 +1133,8 @@ export class GameWorldDO extends DurableObject<Env> {
               y: p.y,
               hp: p.hp,
               mp: p.mp,
-              bossHp: tb ? tb.hp : computeTamNguyetMaxHp(p.combatPower),
-              bossMaxHp: tb ? tb.maxHp : computeTamNguyetMaxHp(p.combatPower),
+              bossHp: tb ? tb.hp : computeTamNguyetMaxHp(p.combatPower, this.getEffectiveAtk(p)),
+              bossMaxHp: tb ? tb.maxHp : computeTamNguyetMaxHp(p.combatPower, this.getEffectiveAtk(p)),
               phase: tbr ? tbr.phase : 1,
               freedNpcs: tbr ? [...tbr.freedNpcs] : [],
               expiresAt: Date.now() + 600000,
@@ -1203,11 +1230,11 @@ export class GameWorldDO extends DurableObject<Env> {
         ownerId: p.worldId === 'trial' ? p.id : undefined,
         x: p.x,
         y: p.y - 58,
-        text: `⭐ LÊN CẤP Lv.${p.level}! (+${res.levelsGained * 3} Tiềm Năng)`,
+        text: `⭐ LÊN CẤP Lv.${p.level}! (+${res.levelsGained * 10} Tiềm Năng)`,
         color: '#ffe27a',
         kind: 'system',
       });
-      if ([50, 100, 250, 500, 900, 1500, 2000, 2400].includes(p.level)) {
+      if ([10, 25, 45, 65, 80, 90, 100].includes(p.level)) {
         this.pushChat('system', 'sys', 'Thiên Đạo', 'CẤP ĐỘ', '#f5c451', `🌟 ${p.name} (@${p.username}) vừa đột phá mốc Cấp Độ Lv.${p.level}!`);
       }
     }
@@ -1422,6 +1449,8 @@ export class GameWorldDO extends DurableObject<Env> {
       jammedSkillSlot: (p.jammedSkillUntil || 0) > Date.now() ? p.jammedSkillSlot || null : null,
       jammedSkillUntil: (p.jammedSkillUntil || 0) > Date.now() ? p.jammedSkillUntil || 0 : 0,
       controlsInvertedUntil: (p.controlsInvertedUntil || 0) > Date.now() ? p.controlsInvertedUntil || 0 : 0,
+      healLockedUntil: (p.healLockedUntil || 0) > Date.now() ? p.healLockedUntil || 0 : 0,
+      ss2GlobalUnlocked: this.ss2GlobalUnlocked,
       inventory: p.inventory, ownedPets: p.ownedPets, activeQuestId: p.activeQuestId,
       questProgress: p.questProgress, lastCheckinDay: p.lastCheckinDay, checkinStreak: p.checkinStreak, muted: p.muted,
       cooldowns: p.cooldowns,
@@ -2027,6 +2056,11 @@ export class GameWorldDO extends DurableObject<Env> {
         break;
       }
       case 'quick_heal': {
+        if ((p.healLockedUntil || 0) > now && !p.godMode) {
+          const leftLock = Math.ceil(((p.healLockedUntil || 0) - now) / 1000);
+          this.sendToPlayer(p.id, { type: 'toast', text: `🧪 Dược lực bị Lọ Dược Giả phong ấn (${leftLock}s)!`, tone: 'error' });
+          return;
+        }
         const readyAt = p.cooldowns['quick_heal'] || 0;
         if (readyAt > now && !p.godMode) {
           const left = Math.ceil((readyAt - now) / 1000);
@@ -2077,7 +2111,7 @@ export class GameWorldDO extends DurableObject<Env> {
       case 'allocate_stat': {
         const branch = msg.branch;
         if (!['vit', 'str', 'agi', 'spi'].includes(branch)) return;
-        const amt = Math.max(1, Math.min(2400, Math.floor(Number(msg.amount) || 1)));
+        const amt = Math.max(1, Math.min(1000, Math.floor(Number(msg.amount) || 1)));
         const free = getFreeStatPoints(p.level || 1, p.statPoints);
         if (free <= 0) {
           this.sendToPlayer(p.id, { type: 'toast', text: 'Bạn chưa có Điểm Tiềm Năng trống! Hãy lên Level để nhận thêm.', tone: 'error' });
@@ -3071,6 +3105,20 @@ export class GameWorldDO extends DurableObject<Env> {
         this.persistPlayer(p);
         this.sendToPlayer(p.id, { type: 'toast', text: p.godMode ? 'ADMIN: Đã bật Kim Thân Bất Tử!' : 'ADMIN: Đã tắt Bất Tử.', tone: 'gold' });
         break;
+      case 'admin_toggle_ss2_unlock': {
+        if (p.role !== 'admin') return;
+        this.ss2GlobalUnlocked = !this.ss2GlobalUnlocked;
+        sql.exec(
+          "INSERT INTO kv_settings (key, val) VALUES ('ss2_global_unlocked', ?) ON CONFLICT(key) DO UPDATE SET val = excluded.val",
+          this.ss2GlobalUnlocked ? '1' : '0'
+        );
+        const notice = this.ss2GlobalUnlocked
+          ? `🌕 Đạo Tổ ${p.name} đã MỞ KHÓA Bí Cảnh Ẩn SS2 [Dị Hợp Thể · Tam Nguyệt] cho toàn server! Ai sở hữu Chìa Khóa SS2 + Danh Hiệu [Kẻ Xóa Sổ Nghịch Lí] đã có thể tiến hành Nghi Thức 3 NPC!`
+          : `🔒 Đạo Tổ ${p.name} đã tạm KHÓA Bí Cảnh Ẩn SS2 về chế độ riêng tư Admin.`;
+        this.pushChat('system', 'sys', 'Huyết Nguyệt SS2', 'ADMIN', '#ff4d8d', notice);
+        this.broadcast({ type: 'toast', text: notice, tone: this.ss2GlobalUnlocked ? 'gold' : 'info' });
+        break;
+      }
       case 'admin_heal_all':
         if (p.role !== 'admin') return;
         for (const op of this.players.values()) {
@@ -3904,11 +3952,12 @@ export class GameWorldDO extends DurableObject<Env> {
       }
     } else if (ent.kind === 'tam_nguyet_boss') {
       const brain = this.tamNguyetBrains.get(ent.ownerId || p.id);
-      if (brain?.pendingDialogueNpc) {
-        return; // Invulnerable during 17+ NPC rescue dialogue decision
+      if (brain?.pendingDialogueNpc || (brain && brain.brickPauseUntil > now)) {
+        return; // Invulnerable during 17+ NPC rescue dialogue or Fake Brick sequence
       }
-      // High eldritch resistance (scales slightly by phase)
-      finalAmt = Math.max(25, Math.round(finalAmt * (brain?.phase === 3 ? 0.68 : 0.78)));
+      finalAmt = brain
+        ? capTamNguyetIncomingDamage(finalAmt, ent.maxHp, brain, now)
+        : Math.max(25, Math.round(finalAmt * 0.72));
     }
     ent.hp = Math.max(0, ent.hp - finalAmt);
     if (ent.kind === 'tam_nguyet_boss') {
@@ -3921,6 +3970,42 @@ export class GameWorldDO extends DurableObject<Env> {
           brain.pendingDialogueNpc = thresholdNpc;
           brain.dialogueOpenedAt = now;
           this.sendToPlayer(ownerId, { type: 'ss2_phase_dialogue', npc: thresholdNpc });
+        } else if (ent.hp <= 0 && !brain.lastBreathTriggered) {
+          // SANS LAST BREATH PHASE: The Hidden Architect seizes Tam Nguyệt's strings!
+          brain.lastBreathTriggered = true;
+          brain.lastBreath = true;
+          brain.phase = 3;
+          brain.animState = 'phase3_overdrive';
+          brain.animUntil = now + 2600;
+          ent.hp = Math.max(1, Math.round(ent.maxHp * 0.28));
+          ent.tamNguyetPhase = 3;
+          ent.tamNguyetLastBreath = true;
+          ent.tamNguyetAnim = 'phase3_overdrive';
+          this.pendingVfx.push({
+            id: crypto.randomUUID(),
+            worldId: 'ss2',
+            ownerId,
+            kind: 'tam_nguyet_last_breath',
+            x: ent.x,
+            y: ent.y,
+            color: '#ff1454',
+            radius: 520,
+          });
+          this.pendingTexts.push({
+            id: crypto.randomUUID(),
+            worldId: 'ss2',
+            ownerId,
+            x: ent.x,
+            y: ent.y - 160,
+            text: '👁 LAST BREATH · THE ARCHITECT NẮM DÂY RỐI!!',
+            color: '#ff1454',
+            kind: 'crit',
+          });
+          this.sendToPlayer(ownerId, {
+            type: 'ss2_last_breath',
+            quote: 'Thật đáng tiếc... con rối này vẫn còn giá trị. Để ta trực tiếp cầm lái màn cuối.',
+            architectName: '[KẺ BIÊN DỊCH · THE ARCHITECT]',
+          });
         } else if (ent.hp <= 0 && !brain.resolvedDialogues.includes('alchemist')) {
           ent.hp = 1;
           brain.pendingDialogueNpc = 'alchemist';
@@ -4862,7 +4947,19 @@ export class GameWorldDO extends DurableObject<Env> {
       tEnt.vy = bossPos.vy;
       tEnt.tamNguyetAnim = tBrain.animState;
       tEnt.tamNguyetPhase = tBrain.phase;
+      tEnt.tamNguyetLastBreath = tBrain.lastBreath;
       tEnt.freedNpcs = [...tBrain.freedNpcs];
+      tEnt.tamNguyetLaser =
+        tBrain.laserActiveUntil > now
+          ? {
+              angle: tBrain.laserAngle,
+              activeUntil: tBrain.laserActiveUntil,
+              reversed: tBrain.laserReversed,
+            }
+          : null;
+      tEnt.tamNguyetSafeZone =
+        tBrain.safeZone && tBrain.safeZone.expiresAt > now ? tBrain.safeZone : null;
+      tEnt.tamNguyetFakePotions = tBrain.fakePotions.filter((fp) => fp.expiresAt > now);
       tEnt.kernelCmd = tBrain.activeKernelCmd
         ? {
             commandText: tBrain.activeKernelCmd.commandText,
@@ -5169,10 +5266,13 @@ export class GameWorldDO extends DurableObject<Env> {
     savedFreed: TamNguyetNpcId[] = []
   ) {
     this.entities = this.entities.filter((e) => !(e.worldId === 'ss2' && e.ownerId === p.id));
-    const maxHp = savedMaxHp ? Math.max(100_000, savedMaxHp) : computeTamNguyetMaxHp(p.combatPower);
+    const maxHp = savedMaxHp
+      ? Math.max(100_000, savedMaxHp)
+      : computeTamNguyetMaxHp(p.combatPower, this.getEffectiveAtk(p));
     const hp = savedHp ? Math.max(1, Math.min(maxHp, savedHp)) : maxHp;
     const brain = createTamNguyetBrain(now, p.combatPower);
     brain.phase = savedPhase;
+    if (savedPhase >= 2) brain.phase2EnteredAt = now;
     brain.freedNpcs = [...savedFreed];
     brain.resolvedDialogues = [...savedFreed];
     this.tamNguyetBrains.set(p.id, brain);
@@ -5195,6 +5295,10 @@ export class GameWorldDO extends DurableObject<Env> {
       aggro: true,
       tamNguyetAnim: savedPhase === 3 ? 'phase3_eye' : savedPhase === 2 ? 'phase2_torn' : 'phase1_idle',
       tamNguyetPhase: savedPhase,
+      tamNguyetLastBreath: false,
+      tamNguyetLaser: null,
+      tamNguyetSafeZone: null,
+      tamNguyetFakePotions: [],
       freedNpcs: [...savedFreed],
       kernelCmd: null,
     });
@@ -5202,12 +5306,22 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private enterSs2World(p: OnlinePlayer, now: number) {
     if (p.role !== 'admin') {
-      this.sendToPlayer(p.id, {
-        type: 'toast',
-        text: '🔒 Bí Cảnh SS2 [Dị Hợp Thể · Tam Nguyệt] đang trong giai đoạn khóa thử nghiệm — tạm thời chỉ Đạo Tổ Admin mới có thể bước vào!',
-        tone: 'error',
-      });
-      return;
+      if (!this.ss2GlobalUnlocked) {
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: '🔒 Bí Cảnh SS2 [Dị Hợp Thể · Tam Nguyệt] hiện đang khóa riêng cho Đạo Tổ Admin — hãy chờ Admin mở khóa toàn server!',
+          tone: 'error',
+        });
+        return;
+      }
+      if ((p.inventory['chia_khoa_ss2'] || 0) <= 0 || p.titleId !== 'paradox_eraser') {
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: '🔑 Cần giữ [Chìa Khóa SS2] trong túi và đang đeo danh hiệu [Kẻ Xóa Sổ Nghịch Lí] để bước vào Vết Nứt Tam Nguyệt!',
+          tone: 'error',
+        });
+        return;
+      }
     }
     this.clearPlayerTrialBoss(p.id);
     this.ss2ReconnectCache.delete(p.id);
@@ -5223,6 +5337,7 @@ export class GameWorldDO extends DurableObject<Env> {
     p.hp = p.maxHp;
     p.mp = p.maxMp;
     p.controlsInvertedUntil = 0;
+    p.healLockedUntil = 0;
     p.lastTeleportAt = now;
     p.moveSeq += 1;
     this.spawnTamNguyetBoss(p, now);
@@ -5254,6 +5369,7 @@ export class GameWorldDO extends DurableObject<Env> {
     p.jammedSkillSlot = null;
     p.jammedSkillUntil = 0;
     p.controlsInvertedUntil = 0;
+    p.healLockedUntil = 0;
     p.hp = p.maxHp;
     p.mp = p.maxMp;
     p.lastTeleportAt = now;
@@ -5282,6 +5398,7 @@ export class GameWorldDO extends DurableObject<Env> {
 
     if (npc === 'elder') {
       brain.phase = 2;
+      brain.phase2EnteredAt = now;
       boss.tamNguyetPhase = 2;
       boss.tamNguyetAnim = 'phase2_torn';
       boss.freedNpcs = [...brain.freedNpcs];
@@ -5329,6 +5446,7 @@ export class GameWorldDO extends DurableObject<Env> {
     p.inventory['vat_pham_an_ss2'] = (p.inventory['vat_pham_an_ss2'] || 0) + 1;
     if (!p.claimedAchievements) p.claimedAchievements = [];
     if (!p.claimedAchievements.includes('tam_nguyet_slayer')) p.claimedAchievements.push('tam_nguyet_slayer');
+    if (!p.claimedAchievements.includes('witnessed_architect')) p.claimedAchievements.push('witnessed_architect');
     p.titleId = 'tam_nguyet_slayer';
     this.grantExp(p, 950_000, now);
     this.sendToPlayer(p.id, {
@@ -5341,6 +5459,7 @@ export class GameWorldDO extends DurableObject<Env> {
       spiritStones: SS2_CLEAR_STONES,
       immortalJade: SS2_CLEAR_JADE,
       titleName: 'Kẻ Phá Xiềng Tam Nguyệt',
+      architectWarning: `> [THE_ARCHITECT]: "Ấn tượng đấy, @${p.username || p.name}. Ta đã ghi mã linh hồn ngươi vào hàng đợi. Hẹn gặp tại Tầng Mã Gốc (SS3)..."`,
     });
     this.pushChat(
       'system',
@@ -5415,6 +5534,11 @@ export class GameWorldDO extends DurableObject<Env> {
         } else if (act.kind === 'sutra_gravity') {
           p.cdHackUntil = Math.max(p.cdHackUntil || 0, now + act.durationMs);
         }
+      } else if (act.type === 'trigger_fake_brick') {
+        this.sendToPlayer(p.id, {
+          type: 'ss2_fake_brick',
+          commandText: act.commandText,
+        });
       } else if (act.type === 'damage_player') {
         if (act.pullStrength && !p.godMode) {
           const dx = act.x - p.x;
@@ -5426,12 +5550,21 @@ export class GameWorldDO extends DurableObject<Env> {
           p.moveSeq += 1;
           this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'ss2', x: p.x, y: p.y });
         }
+        if (act.lockHealMs && !p.godMode) {
+          p.healLockedUntil = Math.max(p.healLockedUntil || 0, now + act.lockHealMs);
+        }
         if (p.godMode) continue;
-        if ((p.glitchHitIFrameUntil || 0) > now && !act.pullStrength) continue;
-        if (!act.pullStrength) p.glitchHitIFrameUntil = now + 520;
+        if ((p.glitchHitIFrameUntil || 0) > now && !act.pullStrength && !act.lockHealMs) continue;
+        if (!act.pullStrength && !act.lockHealMs) p.glitchHitIFrameUntil = now + 480;
         let finalDmg = act.damage;
-        if (p.shieldUntil > now) finalDmg = Math.round(finalDmg * 0.55);
+        if (p.shieldUntil > now) finalDmg = Math.round(finalDmg * (act.pierceShield ? 0.78 : 0.55));
         p.hp = Math.max(0, p.hp - finalDmg);
+        if (act.lifestealPct) {
+          const bossEnt = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === p.id);
+          if (bossEnt && bossEnt.hp > 0) {
+            bossEnt.hp = Math.min(bossEnt.maxHp, bossEnt.hp + Math.round(bossEnt.maxHp * act.lifestealPct));
+          }
+        }
         this.pendingVfx.push({
           id: crypto.randomUUID(),
           worldId: 'ss2',

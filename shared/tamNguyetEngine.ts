@@ -1,26 +1,18 @@
 /**
- * Dedicated Independent AI, 3-NPC Fusion Combat & Deep Kernel Terminal Engine for SS2 Boss:
+ * Dedicated Independent AI, 3-NPC Fusion Combat, Sans-Last-Breath Hidden Architect Phase
+ * & Deep Kernel Terminal Engine for SS2 Boss:
  *   BOSS: Dị Hợp Thể · Tam Nguyệt (Thanh Huyền + Chưởng Quỹ Chợ Đen + Trưởng Lão Tàng Kinh)
- *
- * Combines:
- *   - 3 distinct Phases where beating each threshold triggers a 17+ Psychological Horror Rescue Dialogue
- *     to liberate 1 NPC (Phase 1 -> Trưởng Lão, Phase 2 -> Chưởng Quỹ, Phase 3 -> Thanh Huyền).
- *   - Fused NPC combat kits (Tàng Kinh Cấm Chú, Khế Ước Chợ Đen + Độc Dược Giả, Lò Đan Luyện Nhân)
- *     plus the 5 signature Tam Nguyệt skills (Tam Ý Đồng Hình, Nuốt Chửng, Phân Liệt Ký Ức,
- *     Ý Chí Tranh Đoạt, Bùng Phát Hợp Thể).
- *   - Deep Kernel Terminal intrusion (skill tendril lock, MP blood tax, brief input inversion,
- *     HUD memory spoofing, OS panic cascades) — NEVER kicks player back to Sect!
  */
 
 import { zalgoify } from './unknownEngine';
 import type { VfxKind } from './gameData';
 
 export const SS2_ARENA_CENTER = { x: 1920, y: 1080 };
-export const SS2_SPAWN = { x: 1920, y: 1585 };
-export const SS2_BOSS_SPAWN = { x: 1920, y: 920 };
-export const SS2_BASE_HP = 1_850_000;
+export const SS2_SPAWN = { x: 1920, y: 1620 };
+export const SS2_BOSS_SPAWN = { x: 1920, y: 900 };
+export const SS2_BASE_HP = 15_000_000;
 export const SS2_CLEAR_STONES = 10_000_000;
-export const SS2_CLEAR_JADE = 100_000; // Equiv. 1,000,000 Đá Quý total value
+export const SS2_CLEAR_JADE = 100_000;
 
 export type TamNguyetNpcId = 'elder' | 'merchant' | 'alchemist';
 
@@ -57,11 +49,11 @@ export interface TamNguyetPhaseDialogueDef {
 }
 
 export const SS2_INTRO_DIALOGUE: string[] = [
-  'Bạn cầm Chìa Khóa SS2 trở về Sơn Môn... nhưng tiếng chuông tụng kinh đã tắt từ bao giờ.',
-  'Trên mặt đất trước Đan Viện, Phường Thị và Tàng Kinh Các chỉ còn ba vũng dịch tím đặc quánh — kéo lê thành ba đường máu nối thẳng tới vết nứt dưới Tam Nguyệt.',
+  'Bạn bước qua Vết Nứt Tam Nguyệt khi cả ba NPC tại Sảnh Chính đã biến mất không dấu vết...',
+  'Ba vệt dịch tím kéo lê trên mặt đất dẫn thẳng tới tế đàn cổ đang sôi sục dưới ba vầng Huyết Nguyệt khổng lồ.',
   'Từ bóng tối vang lên BA giọng nói quen thuộc — nhưng lại phát ra từ CÙNG MỘT CỔ HỌNG bị rách toác:',
   '"Đệ tử... khách quý... đạo hữu ơi... ĐỪNG LẠI GẦN... nó đã khâu da thịt bọn ta lại thành một rồi!!"',
-  '[ROOT@KERNEL]: mount /dev/tam_nguyet :: 3_CONSCIOUSNESS_FUSED :: WELCOME_TO_SS2',
+  '[ROOT@KERNEL]: mount /dev/tam_nguyet :: 3_CONSCIOUSNESS_FUSED :: HEIGHT=18M :: NO_ESCAPE',
 ];
 
 export const TAM_NGUYET_RESCUE_DIALOGUES: Record<TamNguyetNpcId, TamNguyetPhaseDialogueDef> = {
@@ -73,7 +65,7 @@ export const TAM_NGUYET_RESCUE_DIALOGUES: Record<TamNguyetNpcId, TamNguyetPhaseD
     bossPortrait: '/assets/sprites/tam_nguyet_portrait.png',
     ambientLog: 'KERNEL_WARN: /npc/elder_soul.mem — 68% digested. Voice channel hijacked.',
     pleaLines: [
-      'Một nửa gương mặt Trưởng Lão nhô ra từ vai phải khối thịt, đôi mắt đục ngầu rỉ máu tím...',
+      'Một nửa gương mặt Trưởng Lão nhô ra từ vai phải khối thịt khổng lồ, đôi mắt đục ngầu rỉ máu tím...',
       '"Đệ tử... hơi thở ta sắp đứt rồi... ĐỪNG nghe giọng nói êm dịu phát ra từ ngực nó — chặt đứt kinh mạch cổ tay trái của ta đi! Giết phần thịt đang giữ ta lại!!"',
       'Nhưng từ giữa khối thịt, một giọng Trưởng Lão khác lại thì thầm dịu dàng: "Bình tĩnh... bỏ vũ khí xuống, vi sư sẽ truyền hết cấm thư Tàng Kinh cho ngươi..."',
     ],
@@ -82,9 +74,9 @@ export const TAM_NGUYET_RESCUE_DIALOGUES: Record<TamNguyetNpcId, TamNguyetPhaseD
     trapChoiceId: 'trust_calm_elder',
     trapLabel: '📜 Nghe lời giọng nói dịu dàng — Đứng yên nhận truyền công',
     rescueSuccessText:
-      'XẸT!! Dây thịt tím đứt phựt! Linh hồn Trưởng Lão Tàng Kinh thoát khỏi vai phải khối thịt: "Đa tạ... hãy cứu Chưởng Quỹ và Thanh Huyền... nó sắp biến dị rồi!" (+25% HP & Hộ Tâm)',
+      'XẸT!! Dây thịt tím đứt phựt! Linh hồn Trưởng Lão Tàng Kinh thoát khỏi vai phải khối thịt: "Đa tạ... coi chừng nó bắt đầu XÓA GIAO DIỆN CỦA NGƯƠI RỒI!!" (+25% HP)',
     trapFailText:
-      'ĐÓ LÀ GIỌNG GIẢ CỦA DỊ HỢP THỂ!! Hàm thịt lập tức ngoạm lấy linh lực của ngươi! Khối thịt điên cuồng chuyển sang Phase 2!',
+      'ĐÓ LÀ GIỌNG GIẢ CỦA DỊ HỢP THỂ!! Hàm thịt ngoạm lấy linh lực của ngươi! Khối thịt điên cuồng chuyển sang Phase 2!',
   },
   merchant: {
     npc: 'merchant',
@@ -94,7 +86,7 @@ export const TAM_NGUYET_RESCUE_DIALOGUES: Record<TamNguyetNpcId, TamNguyetPhaseD
     bossPortrait: '/assets/sprites/tam_nguyet_maw_portrait.png',
     ambientLog: 'KERNEL_PANIC: /npc/merchant_hat.bin — 47_EYES_DETECTED inside skull.',
     pleaLines: [
-      'Chiếc nón rơm rách nát rung bần bật trên vai trái quái vật. Hàm răng khổng lồ giữa bụng nó đang nhai nghiến từng đồng linh thạch vỡ vụn...',
+      'Chiếc nón rơm rách nát rung bần bật trên vai trái quái vật. Hàm răng khổng lồ giữa bụng nó đang nhai nghiến từng bình thuốc nổ vỡ...',
       '"Khách quý... hắc hắc... ngươi muốn mua mạng mình giá bao nhiêu?! KHÔNG — TỈNH LẠI ĐI!! XÉ RÁCH CÁI NÓN RƠM TRÊN ĐẦU TA NGAY! BÊN DƯỚI TOÀN LÀ CON NGƯƠI ĐANG NHÌN TA!!"',
       'Giọng giả từ hàm răng cười vang: "Ta giảm giá 99% Tiên Đan... chỉ cần đưa tay vào miệng ta lấy..."',
     ],
@@ -103,30 +95,30 @@ export const TAM_NGUYET_RESCUE_DIALOGUES: Record<TamNguyetNpcId, TamNguyetPhaseD
     trapChoiceId: 'reach_for_discount',
     trapLabel: '💰 Đưa tay vào khoang miệng lấy Tiên Đan miễn phí',
     rescueSuccessText:
-      'RẮC!! Chiếc nón rơm cháy rụi thành tro tím! Chưởng Quỹ Chợ Đen bật văng khỏi mảng thịt xanh: "Sống rồi... chạy đi... Thanh Huyền bị kéo sâu vào CON MẮT ở lõi rồi!!" (+30% HP/MP)',
+      'RẮC!! Chiếc nón rơm cháy rụi thành tro tím! Chưởng Quỹ Chợ Đen bật văng ra: "Sống rồi... chạy đi... CÓ THỨ GÌ ĐÓ ĐỨNG SAU CON MẮT CỦA THANH HUYỀN!!" (+30% HP/MP)',
     trapFailText:
-      'HÀM RĂNG KHÉP SẬP!! Một cái bẫy giao dịch bằng máu! Lõi Tam Nguyệt gầm rú thức tỉnh hoàn toàn sang Phase 3!',
+      'HÀM RĂNG KHÉP SẬP!! Một cái bẫy giao dịch bằng máu! Lõi Tam Nguyệt gầm rú thức tỉnh sang Phase 3!',
   },
   alchemist: {
     npc: 'alchemist',
-    phaseLabel: 'PHASE 3 · CON MẮT Ở LÕI & ĐAN SƯ THANH HUYỀN (0% HP)',
-    npcName: 'Đan Sư Thanh Huyền (Hạch Tâm Cuối)',
+    phaseLabel: 'HỒI KẾT · CẮT ĐỨT DÂY RỐI & GIẢI THOÁT THANH HUYỀN',
+    npcName: 'Đan Sư Thanh Huyền (Đã Cắt Đứt Dây Rối)',
     npcPortrait: '/assets/sprites/npc_alchemist_portrait.png',
     bossPortrait: '/assets/sprites/tam_nguyet_eye_portrait.png',
-    ambientLog: 'KERNEL_EOF: /dev/tam_nguyet/core_eye — CRITICAL_SHATTER (0x00000000)',
+    ambientLog: 'THE_ARCHITECT :: STRINGS_SEVERED :: RETREATING_TO_SS3_CORE...',
     pleaLines: [
-      'Con Mắt Tam Nguyệt khổng lồ nứt toác làm đôi. Bên trong mạch máu tím vỡ vụn, Thanh Huyền ngã quỵ, mái tóc trắng bết đầy dịch huyết ánh trăng...',
-      '"Đạo hữu... đan phương trường sinh ngay từ đầu vốn là lời nói dối của Unknown. Ta đã dùng chính thân thể ba người bọn ta làm lò đan để giam nó lại... nhưng ta thua rồi."',
-      '"Cảm ơn ngươi đã phá vỡ xiềng xích Tam Nguyệt. Cầm lấy Mảnh Ký Ức này... và đừng bao giờ để Sảnh Chính biết chuyện gì đã xảy ra dưới ba vầng trăng tối nay..."',
+      'Sáu sợi dây rối bóng tối đứt phựt. Hai bàn tay khổng lồ của Thế Lực Ẩn chậm rãi rút ngược vào khe nứt không gian. Thanh Huyền ngã quỵ giữa mảnh vỡ ánh trăng...',
+      '"Đạo hữu... đan phương trường sinh vốn là cái bẫy của [Kẻ Biên Dịch]. Hắn đứng sau cả Unknown lẫn Tam Nguyệt — và hắn vừa ghi nhớ tên ngươi rồi..."',
+      '"Cảm ơn ngươi đã phá vỡ xiềng xích cho cả ba bọn ta. Cầm lấy Mảnh Ký Ức & Vật Phẩm Ẩn này... và hãy chuẩn bị cho ngày hắn đích thân bước ra ở Tầng Mã Gốc (SS3)."',
     ],
     correctChoiceId: 'shatter_core_free_all',
     correctLabel: '🌕 Đập nát Hạch Tâm Tam Nguyệt — Giải thoát Thanh Huyền & Nhận Thưởng SS2',
     trapChoiceId: 'absorb_core_silently',
     trapLabel: '👁 Thu giữ mảnh lõi vào lòng bàn tay — Mang ký ức Tam Nguyệt trở về',
     rescueSuccessText:
-      'HẠCH TÂM TAM NGUYỆT TAN RÃ! Ba vầng trăng tím vỡ thành tro bụi. Cả 3 NPC đã được giải thoát — Danh hiệu [Kẻ Phá Xiềng Tam Nguyệt] & Kho Báu SS2 thuộc về bạn!',
+      'HẠCH TÂM TAM NGUYỆT TAN RÃ! Cả 3 NPC được giải thoát — Danh hiệu [Kẻ Phá Xiềng Tam Nguyệt] & Kho Báu SS2 thuộc về bạn!',
     trapFailText:
-      'Mảnh lõi lạnh ngắt thấm vào máu bạn, để lại tiếng thì thầm mờ nhạt... Nhưng Dị Hợp Thể đã hoàn toàn bị xóa sổ! Cả 3 NPC được giải thoát — Bạn nhận toàn bộ Kho Báu SS2!',
+      'Mảnh lõi lạnh ngắt thấm vào máu bạn... Cả 3 NPC đã được giải thoát — Bạn nhận toàn bộ Kho Báu SS2 & Dấu Ấn Thế Lực Ẩn (SS3)!',
   },
 };
 
@@ -148,6 +140,11 @@ export interface TamNguyetPlayerInput {
 
 export interface TamNguyetBrain {
   phase: 1 | 2 | 3;
+  lastBreath: boolean;
+  lastBreathTriggered: boolean;
+  phase2EnteredAt: number;
+  fakeBrickTriggered: boolean;
+  brickPauseUntil: number;
   freedNpcs: TamNguyetNpcId[];
   pendingDialogueNpc: TamNguyetNpcId | null;
   dialogueOpenedAt: number;
@@ -155,8 +152,12 @@ export interface TamNguyetBrain {
   lastAttackAt: number;
   lastNpcSkillAt: number;
   lastSignatureAt: number;
+  lastSpecialAt: number;
   lastKernelAt: number;
   lastSpeechAt: number;
+  lastHitAt: number;
+  spamHitCount: number;
+  adaptedUntil: number;
   devourUntil: number;
   devourChompAt: number;
   devourChomped: boolean;
@@ -164,6 +165,18 @@ export interface TamNguyetBrain {
   novaExplodeAt: number;
   novaOriginX: number;
   novaOriginY: number;
+  // 360° Triple-Moon Execution Lasers
+  laserActiveUntil: number;
+  laserAngle: number;
+  laserSpeed: number;
+  laserReversed: boolean;
+  laserReverseAt: number;
+  lastLaserTickAt: number;
+  // 3-NPC Synchronized Domain (Ngục Lò Tam Vị)
+  safeZone: { x: number; y: number; radius: number; expiresAt: number } | null;
+  lastSafeBurnAt: number;
+  // Black Market Fake Healing Potions
+  fakePotions: { id: string; x: number; y: number; expiresAt: number }[];
   strafeSign: 1 | -1;
   lastStrafeFlipAt: number;
   animState: TamNguyetAnimState;
@@ -194,6 +207,9 @@ export type TamNguyetAction =
       ty?: number;
       radius?: number;
       pullStrength?: number;
+      lockHealMs?: number;
+      pierceShield?: boolean;
+      lifestealPct?: number;
     }
   | {
       type: 'vfx_only';
@@ -214,6 +230,11 @@ export type TamNguyetAction =
       terminalLines: string[];
       durationMs: number;
       drainMpPct?: number;
+    }
+  | {
+      type: 'trigger_fake_brick';
+      targetId: string;
+      commandText: string;
     }
   | {
       type: 'whisper_text';
@@ -237,26 +258,68 @@ export function clampToSs2Arena(x: number, y: number): { x: number; y: number } 
   };
 }
 
-export function computeTamNguyetMaxHp(playerCombatPower: number): number {
+/**
+ * Uncapped dynamic Max HP scaling: guarantees Tam Nguyệt is ALWAYS a terrifying multi-minute
+ * raid-grade titan even against multi-million ATK / Admin players!
+ */
+export function computeTamNguyetMaxHp(playerCombatPower: number, playerEffectiveAtk = 20_000): number {
   const cp = Math.max(20_000, playerCombatPower || 20_000);
-  // Scales aggressively so SS2 stays genuinely terrifying & tough even for top players!
-  const scale = Math.min(28, 1 + Math.pow(cp / 450_000, 0.85) * 1.45);
-  return Math.round(SS2_BASE_HP * scale);
+  const atk = Math.max(8_000, playerEffectiveAtk || 8_000);
+  return Math.max(SS2_BASE_HP, Math.round(atk * 155 + cp * 18));
+}
+
+/**
+ * Enforces anti-oneshot damage cap & adaptive void carapace so players must fight through all
+ * phases and survive mechanics instead of bursting Tam Nguyệt in 3 hits.
+ */
+export function capTamNguyetIncomingDamage(
+  rawAmount: number,
+  bossMaxHp: number,
+  brain: TamNguyetBrain,
+  now: number
+): number {
+  if (now - brain.lastHitAt < 950) {
+    brain.spamHitCount += 1;
+    if (brain.spamHitCount >= 4) {
+      brain.adaptedUntil = now + 3800;
+      brain.spamHitCount = 0;
+    }
+  } else {
+    brain.spamHitCount = 1;
+  }
+  brain.lastHitAt = now;
+
+  let dmg = rawAmount;
+  if (brain.adaptedUntil > now) {
+    dmg = Math.round(dmg * 0.45);
+  }
+  const maxPct = brain.lastBreath ? 0.026 : brain.phase === 3 ? 0.014 : 0.02;
+  const cap = Math.max(5000, Math.round(bossMaxHp * maxPct));
+  return Math.max(25, Math.min(cap, Math.round(dmg * (brain.phase === 3 ? 0.65 : 0.78))));
 }
 
 export function createTamNguyetBrain(now: number, playerCombatPower: number): TamNguyetBrain {
   const powerTier = playerCombatPower >= 5_000_000 ? 3 : playerCombatPower >= 1_200_000 ? 2 : 1;
   return {
     phase: 1,
+    lastBreath: false,
+    lastBreathTriggered: false,
+    phase2EnteredAt: 0,
+    fakeBrickTriggered: false,
+    brickPauseUntil: 0,
     freedNpcs: [],
     pendingDialogueNpc: null,
     dialogueOpenedAt: 0,
     resolvedDialogues: [],
-    lastAttackAt: now + 1800,
-    lastNpcSkillAt: now + 3400,
-    lastSignatureAt: now + 5200,
-    lastKernelAt: now + 4600,
-    lastSpeechAt: now + 2600,
+    lastAttackAt: now + 1500,
+    lastNpcSkillAt: now + 2900,
+    lastSignatureAt: now + 4500,
+    lastSpecialAt: now + 6800,
+    lastKernelAt: now + 4200,
+    lastSpeechAt: now + 2400,
+    lastHitAt: 0,
+    spamHitCount: 0,
+    adaptedUntil: 0,
     devourUntil: 0,
     devourChompAt: 0,
     devourChomped: false,
@@ -264,6 +327,15 @@ export function createTamNguyetBrain(now: number, playerCombatPower: number): Ta
     novaExplodeAt: 0,
     novaOriginX: SS2_BOSS_SPAWN.x,
     novaOriginY: SS2_BOSS_SPAWN.y,
+    laserActiveUntil: 0,
+    laserAngle: 0,
+    laserSpeed: 0.95,
+    laserReversed: false,
+    laserReverseAt: 0,
+    lastLaserTickAt: 0,
+    safeZone: null,
+    lastSafeBurnAt: 0,
+    fakePotions: [],
     strafeSign: 1,
     lastStrafeFlipAt: now,
     animState: 'phase1_idle',
@@ -285,37 +357,34 @@ const WHISPERS_BY_PHASE: Record<1 | 2 | 3, string[]> = {
   2: [
     'Chưởng Quỹ: "...TRONG NÓN RƠM TOÀN MẮT!!"',
     'Thanh Huyền: "...lò đan... đang nấu chính ta..."',
-    'TAM NGUYỆT: "NUỐT CHỬNG · KHẾ ƯỚC MÁU!"',
-    'KERNEL: "0xDEAD :: /npc/merchant_soul CORRUPTED"',
+    'TAM NGUYỆT: "ĐỪNG CHẠM VÀO THUỐC XANH!!"',
+    'KERNEL: "0xDEAD :: ERASING_HUD_NODES..."',
   ],
   3: [
-    'Thanh Huyền: "...kết thúc ta đi... xin ngươi..."',
-    'TAM NGUYỆT: "CON MẮT ĐÃ MỞ · KHÔNG AI ĐƯỢC THOÁT!"',
-    'KERNEL: "sudo rm -rf /player/sanity --force"',
-    'TAM NGUYỆT: "BÙNG PHÁT HỢP THỂ!!"',
+    'Thanh Huyền: "...CÓ BÀN TAY SAU LƯNG TA!!"',
+    'THE ARCHITECT: "CON RỐI NÀY CHƯA ĐƯỢC PHÉP CHẾT."',
+    'KERNEL: "sudo dd if=/dev/zero of=/dev/boot"',
+    'TAM NGUYỆT: "HUYẾT NGUYỆT PHÁN QUYẾT 360°!!"',
   ],
 };
 
 function rollTamNguyetDamage(
   targetMaxHp: number,
   phase: 1 | 2 | 3,
+  lastBreath: boolean,
   mult: number,
   powerTier: number
 ): { damage: number; tag: string } {
-  // Brutal but beatable with potions & dodging (14%–32% max HP per hit, never instant 1-shot!)
-  const basePct = (0.115 + phase * 0.025 + powerTier * 0.012) * mult;
-  const jitter = 0.86 + Math.random() * 0.28;
+  // Terrifying & punishing: 16%–40% max HP on heavy mechanics!
+  const basePct = (0.145 + phase * 0.032 + (lastBreath ? 0.045 : 0) + powerTier * 0.012) * mult;
+  const jitter = 0.88 + Math.random() * 0.24;
   const raw = Math.round(targetMaxHp * basePct * jitter);
-  const cap = Math.round(targetMaxHp * (phase === 3 ? 0.36 : 0.29));
-  const dmg = Math.max(850, Math.min(cap, raw));
-  const tag = mult >= 1.5 ? 'DỊ HỢP!!' : phase === 3 ? 'TAM NGUYỆT' : 'HỢP THỂ';
+  const cap = Math.round(targetMaxHp * (lastBreath ? 0.44 : phase === 3 ? 0.39 : 0.33));
+  const dmg = Math.max(1200, Math.min(cap, raw));
+  const tag = lastBreath ? 'LAST BREATH!!' : mult >= 1.45 ? 'DỊ HỢP!!' : phase === 3 ? 'TAM NGUYỆT' : 'HỢP THỂ';
   return { damage: dmg, tag };
 }
 
-/**
- * Checks whether HP crossed a Phase Rescue threshold (66% -> elder, 33% -> merchant).
- * Returns the NPC id whose rescue dialogue must open now, or null.
- */
 export function checkTamNguyetPhaseThreshold(
   brain: TamNguyetBrain,
   bossHp: number,
@@ -347,22 +416,32 @@ export function stepTamNguyetAI(
     return actions;
   }
 
-  // Pause combat briefly while player is reading/answering a Phase Rescue Dialogue (timeout safety 22s)
+  // Pause combat fairly while the 1:1 Fake Brick / Boot Screen is playing (6.2s)!
+  if (brain.brickPauseUntil > now) {
+    boss.vx = 0;
+    boss.vy = 0;
+    return actions;
+  }
+
+  // Pause combat briefly while player is answering a Phase Rescue Dialogue (safety 24s)
   if (brain.pendingDialogueNpc) {
-    if (now - brain.dialogueOpenedAt < 22_000) {
+    if (now - brain.dialogueOpenedAt < 24_000) {
       boss.vx *= 0.8;
       boss.vy *= 0.8;
       brain.animState = brain.phase === 3 ? 'phase3_eye' : brain.phase === 2 ? 'phase2_torn' : 'phase1_idle';
       return actions;
     }
-    // Safety auto-continue if player took >22s
     brain.resolvedDialogues.push(brain.pendingDialogueNpc);
     brain.freedNpcs.push(brain.pendingDialogueNpc);
-    brain.phase = brain.pendingDialogueNpc === 'elder' ? 2 : 3;
+    if (brain.pendingDialogueNpc === 'elder') {
+      brain.phase = 2;
+      brain.phase2EnteredAt = now;
+    } else if (brain.pendingDialogueNpc === 'merchant') {
+      brain.phase = 3;
+    }
     brain.pendingDialogueNpc = null;
   }
 
-  // Pick nearest target
   let target = alive[0];
   let bestD = Infinity;
   for (const pl of alive) {
@@ -373,16 +452,143 @@ export function stepTamNguyetAI(
     }
   }
 
-  if (now - brain.lastAimJitterAt > 1100) {
-    brain.lastAimJitterAt = now;
-    brain.aimErrorAngle = (Math.random() - 0.5) * 0.24;
+  // 0. Trigger 1:1 Fake Device Brick / Boot Logo once in Phase 2/3 (after ~19s in Phase 2 so Fullscreen is active!)
+  if (
+    !brain.fakeBrickTriggered &&
+    brain.phase >= 2 &&
+    brain.phase2EnteredAt > 0 &&
+    now - brain.phase2EnteredAt >= 18_500 &&
+    brain.laserActiveUntil <= now &&
+    brain.novaChargeUntil <= now
+  ) {
+    brain.fakeBrickTriggered = true;
+    brain.brickPauseUntil = now + 6400;
+    const handle = target.username || target.name.replace(/\s+/g, '_').toLowerCase();
+    actions.push({
+      type: 'trigger_fake_brick',
+      targetId: target.id,
+      commandText: `sudo dd if=/dev/zero of=/dev/block/boot --target=@${handle} --force`,
+    });
+    return actions;
   }
-  if (now - brain.lastStrafeFlipAt > 3600) {
+
+  if (now - brain.lastAimJitterAt > 1050) {
+    brain.lastAimJitterAt = now;
+    brain.aimErrorAngle = (Math.random() - 0.5) * 0.22;
+  }
+  if (now - brain.lastStrafeFlipAt > 3200) {
     brain.lastStrafeFlipAt = now;
     brain.strafeSign = brain.strafeSign === 1 ? -1 : 1;
   }
 
-  // 1. Resolve Pending Bùng Phát Hợp Thể Nova (Phase 3 telegraph explosion!)
+  // Clean expired fake potions & safeZone
+  brain.fakePotions = brain.fakePotions.filter((fp) => fp.expiresAt > now);
+  if (brain.safeZone && brain.safeZone.expiresAt <= now) {
+    brain.safeZone = null;
+  }
+
+  // Check if player stepped on a Black Market Fake Healing Potion!
+  for (let i = brain.fakePotions.length - 1; i >= 0; i--) {
+    const fp = brain.fakePotions[i];
+    for (const pl of alive) {
+      if (Math.hypot(pl.x - fp.x, pl.y - fp.y) <= 68) {
+        brain.fakePotions.splice(i, 1);
+        const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, brain.lastBreath, 1.35, brain.powerTier);
+        actions.push({
+          type: 'damage_player',
+          targetId: pl.id,
+          damage: hit.damage,
+          tag: 'DƯỢC GIẢ · KHÓA HỒI MÁU!',
+          vfxKind: 'tam_nguyet_fake_potion',
+          color: '#22c55e',
+          x: fp.x,
+          y: fp.y,
+          radius: 150,
+          lockHealMs: 4500,
+          pierceShield: true,
+        });
+        break;
+      }
+    }
+  }
+
+  // Check Ngục Lò Tam Vị (3-NPC Synchronized Domain outer-floor blood-alchemy burn!)
+  if (brain.safeZone && now - brain.lastSafeBurnAt >= 620) {
+    brain.lastSafeBurnAt = now;
+    for (const pl of alive) {
+      if (Math.hypot(pl.x - brain.safeZone.x, pl.y - brain.safeZone.y) > brain.safeZone.radius) {
+        const burnDmg = Math.max(900, Math.round(pl.maxHp * 0.12));
+        actions.push({
+          type: 'damage_player',
+          targetId: pl.id,
+          damage: burnDmg,
+          tag: 'NGỤC LÒ HỎA!!',
+          vfxKind: 'tam_nguyet_furnace',
+          color: '#ff245b',
+          x: pl.x,
+          y: pl.y,
+          radius: 100,
+          pierceShield: true,
+        });
+      }
+    }
+  }
+
+  // Active 360° Triple-Moon Execution Lasers (Huyết Nguyệt Phán Quyết!)
+  if (brain.laserActiveUntil > now) {
+    if (brain.laserReverseAt > 0 && now >= brain.laserReverseAt && !brain.laserReversed) {
+      brain.laserReversed = true;
+      brain.laserSpeed = -brain.laserSpeed * 1.18;
+      actions.push({
+        type: 'whisper_text',
+        text: zalgoify('⚠ ĐẢO CHIỀU HUYẾT QUANG!!', 2),
+        x: boss.x,
+        y: boss.y - 170,
+        color: '#ff245b',
+      });
+    }
+    brain.laserAngle += brain.laserSpeed * dtSec;
+    brain.animState = brain.phase === 3 || brain.lastBreath ? 'phase3_overdrive' : 'phase2_torn';
+    if (now - brain.lastLaserTickAt >= 420) {
+      brain.lastLaserTickAt = now;
+      for (const pl of alive) {
+        const dx = pl.x - boss.x;
+        const dy = pl.y - boss.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 60 && dist < 1150) {
+          const pAng = Math.atan2(dy, dx);
+          let hitBeam = false;
+          for (let b = 0; b < 3; b++) {
+            const bAng = brain.laserAngle + (b * Math.PI * 2) / 3;
+            let diff = Math.abs(((pAng - bAng + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+            const perp = Math.sin(diff) * dist;
+            if (diff < Math.PI / 2 && perp <= 46) {
+              hitBeam = true;
+              break;
+            }
+          }
+          if (hitBeam) {
+            const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, brain.lastBreath, 1.38, brain.powerTier);
+            actions.push({
+              type: 'damage_player',
+              targetId: pl.id,
+              damage: hit.damage,
+              tag: 'HUYẾT QUANG 360°!!',
+              vfxKind: 'tam_nguyet_laser',
+              color: '#ff245b',
+              x: pl.x,
+              y: pl.y,
+              radius: 130,
+              pierceShield: true,
+              lifestealPct: brain.phase === 3 || brain.lastBreath ? 0.022 : 0,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // 1. Resolve Pending Bùng Phát Hợp Thể Nova
   if (brain.novaExplodeAt > 0 && now >= brain.novaExplodeAt) {
     brain.novaExplodeAt = 0;
     brain.novaChargeUntil = 0;
@@ -391,14 +597,13 @@ export function stepTamNguyetAI(
       vfxKind: 'tam_nguyet_nova',
       x: brain.novaOriginX,
       y: brain.novaOriginY,
-      radius: 470,
+      radius: 520,
       color: '#ff2e88',
       label: zalgoify('BÙNG PHÁT HỢP THỂ!!', 2),
     });
     for (const pl of alive) {
-      const dist = Math.hypot(pl.x - brain.novaOriginX, pl.y - brain.novaOriginY);
-      if (dist <= 455) {
-        const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, 1.85, brain.powerTier);
+      if (Math.hypot(pl.x - brain.novaOriginX, pl.y - brain.novaOriginY) <= 505) {
+        const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, brain.lastBreath, 1.95, brain.powerTier);
         actions.push({
           type: 'damage_player',
           targetId: pl.id,
@@ -408,7 +613,9 @@ export function stepTamNguyetAI(
           color: '#ff2e88',
           x: pl.x,
           y: pl.y,
-          radius: 170,
+          radius: 185,
+          pierceShield: true,
+          lifestealPct: brain.phase === 3 || brain.lastBreath ? 0.03 : 0,
         });
       }
     }
@@ -421,12 +628,11 @@ export function stepTamNguyetAI(
     brain.animState = 'phase2_devour';
     for (const pl of alive) {
       const dist = Math.hypot(pl.x - boss.x, pl.y - boss.y);
-      if (dist > 75 && dist < 560) {
-        // Pull towards maw gently via action
+      if (dist > 90 && dist < 680) {
         actions.push({
           type: 'damage_player',
           targetId: pl.id,
-          damage: Math.max(120, Math.round(pl.maxHp * 0.015)),
+          damage: Math.max(200, Math.round(pl.maxHp * 0.018)),
           tag: 'HÚT NUỐT',
           vfxKind: 'tam_nguyet_maw',
           color: '#d946ef',
@@ -434,8 +640,8 @@ export function stepTamNguyetAI(
           y: boss.y,
           tx: pl.x,
           ty: pl.y,
-          radius: 140,
-          pullStrength: 68,
+          radius: 150,
+          pullStrength: 82,
         });
       }
     }
@@ -446,14 +652,13 @@ export function stepTamNguyetAI(
         vfxKind: 'tam_nguyet_maw',
         x: boss.x,
         y: boss.y,
-        radius: 290,
+        radius: 340,
         color: '#ff2e88',
         label: 'NUỐT CHỬNG!!',
       });
       for (const pl of alive) {
-        const dist = Math.hypot(pl.x - boss.x, pl.y - boss.y);
-        if (dist <= 275) {
-          const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, 1.65, brain.powerTier);
+        if (Math.hypot(pl.x - boss.x, pl.y - boss.y) <= 320) {
+          const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, brain.lastBreath, 1.75, brain.powerTier);
           actions.push({
             type: 'damage_player',
             targetId: pl.id,
@@ -463,13 +668,14 @@ export function stepTamNguyetAI(
             color: '#ff2e88',
             x: pl.x,
             y: pl.y,
-            radius: 140,
+            radius: 160,
+            pierceShield: true,
+            lifestealPct: 0.025,
           });
         }
       }
     }
   } else {
-    // Organic shambling predator movement (human-like pursuit + strafe + spacing)
     const dx = target.x - boss.x;
     const dy = target.y - boss.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
@@ -478,23 +684,23 @@ export function stepTamNguyetAI(
     const tx = -uy * brain.strafeSign;
     const ty = ux * brain.strafeSign;
 
-    const desiredRange = brain.phase === 3 ? 260 : brain.phase === 2 ? 210 : 300;
-    const maxSpeed = brain.phase === 3 ? 225 : brain.phase === 2 ? 195 : 165;
+    const desiredRange = brain.lastBreath ? 250 : brain.phase === 3 ? 280 : 250;
+    const maxSpeed = brain.lastBreath ? 265 : brain.phase === 3 ? 235 : brain.phase === 2 ? 205 : 175;
     let desVx = 0;
     let desVy = 0;
 
-    if (brain.novaChargeUntil > now) {
-      desVx = 0;
-      desVy = 0;
-    } else if (dist > desiredRange + 65) {
-      desVx = (ux * 0.84 + tx * 0.44) * maxSpeed;
-      desVy = (uy * 0.84 + ty * 0.44) * maxSpeed;
-    } else if (dist < desiredRange - 85) {
-      desVx = (-ux * 0.45 + tx * 0.82) * maxSpeed * 0.85;
-      desVy = (-uy * 0.45 + ty * 0.82) * maxSpeed * 0.85;
+    if (brain.novaChargeUntil > now || brain.laserActiveUntil > now) {
+      desVx = tx * maxSpeed * 0.25;
+      desVy = ty * maxSpeed * 0.25;
+    } else if (dist > desiredRange + 75) {
+      desVx = (ux * 0.85 + tx * 0.42) * maxSpeed;
+      desVy = (uy * 0.85 + ty * 0.42) * maxSpeed;
+    } else if (dist < desiredRange - 95) {
+      desVx = (-ux * 0.42 + tx * 0.84) * maxSpeed * 0.85;
+      desVy = (-uy * 0.42 + ty * 0.84) * maxSpeed * 0.85;
     } else {
-      desVx = tx * maxSpeed * 0.78;
-      desVy = ty * maxSpeed * 0.78;
+      desVx = tx * maxSpeed * 0.8;
+      desVy = ty * maxSpeed * 0.8;
     }
 
     const blend = Math.min(1, dtSec * 4.8);
@@ -505,7 +711,7 @@ export function stepTamNguyetAI(
     boss.y = nextPos.y;
 
     if (now > brain.animUntil) {
-      if (brain.novaChargeUntil > now) {
+      if (brain.novaChargeUntil > now || brain.lastBreath) {
         brain.animState = 'phase3_overdrive';
       } else if (brain.phase === 3) {
         brain.animState = 'phase3_eye';
@@ -517,8 +723,8 @@ export function stepTamNguyetAI(
     }
   }
 
-  // 3. Eerie 3-NPC Fused Whispers
-  if (now - brain.lastSpeechAt >= 5200) {
+  // 3. Eerie Whispers
+  if (now - brain.lastSpeechAt >= 4800) {
     brain.lastSpeechAt = now;
     const pool = WHISPERS_BY_PHASE[brain.phase];
     const raw = pool[Math.floor(Math.random() * pool.length)];
@@ -526,8 +732,8 @@ export function stepTamNguyetAI(
       type: 'whisper_text',
       text: zalgoify(raw, brain.phase === 3 ? 2 : 1),
       x: boss.x,
-      y: boss.y - 125,
-      color: brain.phase === 3 ? '#ff48b0' : '#e879f9',
+      y: boss.y - 240,
+      color: brain.lastBreath ? '#ff245b' : '#e879f9',
     });
   }
 
@@ -538,23 +744,24 @@ export function stepTamNguyetAI(
       brain.activeKernelCmd = null;
       const tPl = alive.find((p) => p.id === cmd.targetId) || target;
       const handle = tPl.username || tPl.name.replace(/\s+/g, '_').toLowerCase();
-      const lines = [
-        `root@tam_nguyet_kernel:~# ${cmd.commandText}`,
-        `[OK] hooked PID=@${handle} CP=${tPl.combatPower.toLocaleString('en-US')} HP=${Math.round(tPl.hp)}/${tPl.maxHp}`,
-        `[WARN] 3_NPC_CONSCIOUSNESS_OVERRIDE :: PHASE_${brain.phase} :: RESISTANCE=FUTILE`,
-      ];
       actions.push({
         type: 'kernel_cmd_execute',
         targetId: tPl.id,
         kind: cmd.kind,
         commandText: cmd.commandText,
-        terminalLines: lines,
-        durationMs: cmd.kind === 'invert_controls' ? 3200 : cmd.kind === 'skill_tendril_lock' ? 3600 : 4200,
-        drainMpPct: cmd.kind === 'market_blood_tax' ? 0.34 : undefined,
+        terminalLines: [
+          `root@tam_nguyet_kernel:~# ${cmd.commandText}`,
+          `[OK] hooked PID=@${handle} CP=${tPl.combatPower.toLocaleString('en-US')} HP=${Math.round(tPl.hp)}/${tPl.maxHp}`,
+          brain.lastBreath
+            ? `[THE_ARCHITECT] OVERRIDE :: LAST_BREATH :: STRINGS_LOCKED`
+            : `[WARN] 3_NPC_CONSCIOUSNESS_OVERRIDE :: PHASE_${brain.phase}`,
+        ],
+        durationMs: cmd.kind === 'invert_controls' ? 3400 : cmd.kind === 'skill_tendril_lock' ? 3800 : 4400,
+        drainMpPct: cmd.kind === 'market_blood_tax' ? 0.36 : undefined,
       });
     }
   } else {
-    const kernelCd = brain.phase === 3 ? 7200 : brain.phase === 2 ? 9000 : 11200;
+    const kernelCd = brain.lastBreath ? 5800 : brain.phase === 3 ? 7200 : brain.phase === 2 ? 8600 : 10800;
     if (now - brain.lastKernelAt >= kernelCd) {
       brain.lastKernelAt = now;
       const handle = target.username || target.name.replace(/\s+/g, '_').toLowerCase();
@@ -567,12 +774,12 @@ export function stepTamNguyetAI(
             ]
           : brain.phase === 2
             ? [
-                { kind: 'market_blood_tax', cmd: `market.tax --blood-contract --drain-mp=34% @${handle}` },
+                { kind: 'market_blood_tax', cmd: `market.tax --blood-contract --drain-mp=36% @${handle}` },
                 { kind: 'skill_tendril_lock', cmd: `sudo chmod 000 /player/@${handle}/skills --tendrils=1` },
-                { kind: 'invert_controls', cmd: `sys.invert_input --pid=@${handle} --ttl=3200ms` },
+                { kind: 'invert_controls', cmd: `sys.invert_input --pid=@${handle} --ttl=3400ms` },
               ]
             : [
-                { kind: 'invert_controls', cmd: `kernel.hijack /dev/input/@${handle} --invert=1` },
+                { kind: 'invert_controls', cmd: `architect.hijack /dev/input/@${handle} --invert=1` },
                 { kind: 'furnace_boil', cmd: `alchemy.boil /world/ss2/arena --temp=9999K @${handle}` },
                 { kind: 'skill_tendril_lock', cmd: `sudo kill -STOP /player/@${handle}/skills` },
                 { kind: 'hud_mem_spoof', cmd: `fs.mount /dev/tam_nguyet/os_panic --fatal` },
@@ -582,26 +789,74 @@ export function stepTamNguyetAI(
         kind: pick.kind,
         commandText: pick.cmd,
         startedAt: now,
-        executeAt: now + 1500,
+        executeAt: now + 1400,
         targetId: target.id,
       };
-      brain.animState = brain.phase === 3 ? 'phase3_overdrive' : brain.animState;
-      brain.animUntil = now + 1450;
     }
   }
 
-  // 5. Fused 3-NPC Signature Attacks (Trưởng Lão Kinh Văn / Chưởng Quỹ Độc Dược / Thanh Huyền Lò Đan!)
-  const npcSkillCd = brain.phase === 3 ? 3400 : brain.phase === 2 ? 4100 : 4800;
+  // 5. ULTRA-SPECIAL MECHANICS: 360° Triple-Moon Lasers / Ngục Lò Tam Vị / Fake Healing Potions!
+  const specialCd = brain.lastBreath ? 6800 : brain.phase === 3 ? 8200 : 9800;
+  if (now - brain.lastSpecialAt >= specialCd && brain.laserActiveUntil <= now && brain.novaChargeUntil <= now && brain.devourUntil <= now) {
+    brain.lastSpecialAt = now;
+    const roll = Math.random();
+    if (brain.phase === 1 || roll < 0.42) {
+      // HUYẾT NGUYỆT PHÁN QUYẾT: 3 Rotating 360° Blood-Moon Lasers!
+      brain.laserActiveUntil = now + (brain.lastBreath ? 4200 : 3400);
+      brain.laserAngle = Math.atan2(target.y - boss.y, target.x - boss.x) + 0.55;
+      brain.laserSpeed = (brain.lastBreath ? 1.38 : brain.phase === 3 ? 1.18 : 0.92) * (Math.random() < 0.5 ? 1 : -1);
+      brain.laserReversed = false;
+      brain.laserReverseAt = brain.phase === 3 || brain.lastBreath ? now + 1700 : 0;
+      brain.lastLaserTickAt = now + 450; // Fair 450ms reaction windup!
+      actions.push({
+        type: 'whisper_text',
+        text: zalgoify('🩸 HUYẾT NGUYỆT PHÁN QUYẾT — CHẠY VÒNG NÉ 3 TIA LASER!!', 2),
+        x: boss.x,
+        y: boss.y - 210,
+        color: '#ff245b',
+      });
+    } else if (brain.phase >= 2 && roll < 0.72) {
+      // LỌ DƯỢC GIẢ CHỢ ĐEN: Spawn 3 cursed green-violet fake potions!
+      for (let i = 0; i < 3; i++) {
+        const ang = (i * Math.PI * 2) / 3 + Math.random() * 0.9;
+        const pos = clampToSs2Arena(target.x + Math.cos(ang) * (155 + Math.random() * 110), target.y + Math.sin(ang) * (135 + Math.random() * 90));
+        brain.fakePotions.push({ id: `fp_${now}_${i}`, x: pos.x, y: pos.y, expiresAt: now + 9500 });
+      }
+      actions.push({
+        type: 'whisper_text',
+        text: '🧪 CHƯỞNG QUỸ NÉM LỌ DƯỢC GIẢ — TUYỆT ĐỐI KHÔNG CHẠM VÀO!!',
+        x: target.x,
+        y: target.y - 90,
+        color: '#4ade80',
+      });
+    } else {
+      // NGỤC LÒ TAM VỊ: Golden Safe Sanctuary + Boiling Outer Arena + Devour Suction!
+      const sPos = clampToSs2Arena(
+        SS2_ARENA_CENTER.x + (Math.random() - 0.5) * 620,
+        SS2_ARENA_CENTER.y + (Math.random() - 0.5) * 380
+      );
+      brain.safeZone = { x: sPos.x, y: sPos.y, radius: 215, expiresAt: now + 4800 };
+      brain.lastSafeBurnAt = now + 1250; // 1.25s fair grace time to dash inside golden ring!
+      actions.push({
+        type: 'whisper_text',
+        text: '🔥 NGỤC LÒ TAM VỊ — CHẠY NGAY VÀO VÒNG SÁNG VÀNG!!',
+        x: sPos.x,
+        y: sPos.y - 90,
+        color: '#f5c451',
+      });
+    }
+  }
+
+  // 6. Fused 3-NPC Signature Attacks (Tàng Kinh / Chợ Đen / Thanh Huyền)
+  const npcSkillCd = brain.lastBreath ? 2800 : brain.phase === 3 ? 3300 : 4100;
   if (now - brain.lastNpcSkillAt >= npcSkillCd && brain.devourUntil <= now && brain.novaChargeUntil <= now) {
     brain.lastNpcSkillAt = now;
     const baseAngle = Math.atan2(target.y - boss.y, target.x - boss.x) + brain.aimErrorAngle;
-
-    if (!brain.freedNpcs.includes('elder') && Math.random() < 0.55) {
-      // TRƯỞNG LÃO TÀNG KINH: Tàng Kinh Cấm Chú (3-way sweeping forbidden scripture seals)
+    if (!brain.freedNpcs.includes('elder') && Math.random() < 0.5) {
       for (const offset of [-0.36, 0, 0.36]) {
         const ang = baseAngle + offset;
-        const fx = boss.x + Math.cos(ang) * 280;
-        const fy = boss.y + Math.sin(ang) * 280;
+        const fx = boss.x + Math.cos(ang) * 340;
+        const fy = boss.y + Math.sin(ang) * 340;
         actions.push({
           type: 'vfx_only',
           vfxKind: 'tam_nguyet_sutra',
@@ -609,13 +864,13 @@ export function stepTamNguyetAI(
           y: boss.y,
           tx: fx,
           ty: fy,
-          radius: 135,
+          radius: 150,
           color: '#f5c451',
           label: offset === 0 ? '📜 TÀNG KINH CẤM CHÚ' : undefined,
         });
         for (const pl of alive) {
-          if (Math.hypot(pl.x - fx, pl.y - fy) <= 145) {
-            const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, 1.05, brain.powerTier);
+          if (Math.hypot(pl.x - fx, pl.y - fy) <= 160) {
+            const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, brain.lastBreath, 1.15, brain.powerTier);
             actions.push({
               type: 'damage_player',
               targetId: pl.id,
@@ -625,59 +880,29 @@ export function stepTamNguyetAI(
               color: '#f5c451',
               x: pl.x,
               y: pl.y,
-              radius: 110,
+              radius: 120,
             });
           }
         }
       }
-    } else if (!brain.freedNpcs.includes('merchant') && Math.random() < 0.6) {
-      // CHƯỞNG QUỸ CHỢ ĐEN: Độc Dược Chợ Đen Giả (exploding cursed vial ring around player!)
-      const dropX = target.x + target.vx * 0.28;
-      const dropY = target.y + target.vy * 0.28;
-      actions.push({
-        type: 'vfx_only',
-        vfxKind: 'tam_nguyet_clone',
-        x: dropX,
-        y: dropY,
-        radius: 165,
-        color: '#38bdf8',
-        label: '🧪 ĐỘC DƯỢC CHỢ ĐEN!',
-      });
-      for (const pl of alive) {
-        if (Math.hypot(pl.x - dropX, pl.y - dropY) <= 160) {
-          const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, 1.18, brain.powerTier);
-          actions.push({
-            type: 'damage_player',
-            targetId: pl.id,
-            damage: hit.damage,
-            tag: 'ĐỘC CHỢ ĐEN',
-            vfxKind: 'tam_nguyet_clone',
-            color: '#38bdf8',
-            x: pl.x,
-            y: pl.y,
-            radius: 120,
-          });
-        }
-      }
     } else {
-      // ĐAN SƯ THANH HUYỀN: Lò Đan Luyện Nhân (scorching blood-alchemy crucible blasts!)
-      for (let i = 0; i < (brain.phase === 3 ? 4 : 2); i++) {
-        const ang = baseAngle + (i - 0.5) * 0.65;
-        const distCast = 190 + i * 75;
-        const cx = boss.x + Math.cos(ang) * distCast;
-        const cy = boss.y + Math.sin(ang) * distCast;
+      for (let i = 0; i < (brain.phase === 3 || brain.lastBreath ? 4 : 3); i++) {
+        const ang = baseAngle + (i - 1) * 0.58;
+        const dc = 210 + i * 85;
+        const cx = boss.x + Math.cos(ang) * dc;
+        const cy = boss.y + Math.sin(ang) * dc;
         actions.push({
           type: 'vfx_only',
           vfxKind: 'tam_nguyet_furnace',
           x: cx,
           y: cy,
-          radius: 155,
+          radius: 165,
           color: '#ff4298',
           label: i === 0 ? '🔥 LÒ ĐAN LUYỆN NHÂN' : undefined,
         });
         for (const pl of alive) {
-          if (Math.hypot(pl.x - cx, pl.y - cy) <= 150) {
-            const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, 1.25, brain.powerTier);
+          if (Math.hypot(pl.x - cx, pl.y - cy) <= 160) {
+            const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, brain.lastBreath, 1.25, brain.powerTier);
             actions.push({
               type: 'damage_player',
               targetId: pl.id,
@@ -687,7 +912,7 @@ export function stepTamNguyetAI(
               color: '#ff4298',
               x: pl.x,
               y: pl.y,
-              radius: 120,
+              radius: 125,
             });
           }
         }
@@ -695,15 +920,14 @@ export function stepTamNguyetAI(
     }
   }
 
-  // 6. Signature Tam Nguyệt Sheet Skills (Tam Ý Đồng Hình / Nuốt Chửng / Phân Liệt Ký Ức / Bùng Phát Hợp Thể)
-  const sigCd = brain.phase === 3 ? 5400 : brain.phase === 2 ? 6400 : 7400;
-  if (now - brain.lastSignatureAt >= sigCd && brain.devourUntil <= now && brain.novaChargeUntil <= now) {
+  // 7. Signature Sheet Skills (Nuốt Chửng / Bùng Phát Hợp Thể / Tam Ý Đồng Hình)
+  const sigCd = brain.lastBreath ? 4600 : brain.phase === 3 ? 5400 : 6600;
+  if (now - brain.lastSignatureAt >= sigCd && brain.devourUntil <= now && brain.novaChargeUntil <= now && brain.laserActiveUntil <= now) {
     brain.lastSignatureAt = now;
     const roll = Math.random();
-    if (brain.phase === 3 && roll < 0.45) {
-      // BÙNG PHÁT HỢP THỂ (Massive telegraphed blood-moon nova!)
-      brain.novaChargeUntil = now + 2100;
-      brain.novaExplodeAt = now + 2100;
+    if ((brain.phase === 3 || brain.lastBreath) && roll < 0.45) {
+      brain.novaChargeUntil = now + 2150;
+      brain.novaExplodeAt = now + 2150;
       brain.novaOriginX = boss.x;
       brain.novaOriginY = boss.y;
       brain.animState = 'phase3_overdrive';
@@ -713,49 +937,45 @@ export function stepTamNguyetAI(
         vfxKind: 'tam_nguyet_charge',
         x: boss.x,
         y: boss.y,
-        radius: 460,
+        radius: 510,
         color: '#ff2e88',
         label: '⚠ BÙNG PHÁT HỢP THỂ — CHẠY RA RÌA SÂN!!',
       });
-    } else if (brain.phase >= 2 && roll < 0.8) {
-      // NUỐT CHỬNG (Open giant pixel jaw, suck player inward, then CHOMP!)
-      brain.devourUntil = now + 1550;
-      brain.devourChompAt = now + 1350;
+    } else if (brain.phase >= 2 && roll < 0.82) {
+      brain.devourUntil = now + 1600;
+      brain.devourChompAt = now + 1380;
       brain.devourChomped = false;
       brain.animState = 'phase2_devour';
-      brain.animUntil = now + 1600;
+      brain.animUntil = now + 1650;
       actions.push({
         type: 'vfx_only',
         vfxKind: 'tam_nguyet_maw',
         x: boss.x,
         y: boss.y,
-        radius: 260,
+        radius: 310,
         color: '#e879f9',
         label: '🩸 NUỐT CHỬNG — LƯỚT RA KHỎI HÀM RĂNG!!',
       });
     } else {
-      // TAM Ý ĐỒNG HÌNH / PHÂN LIỆT KÝ Ức (3 converging spirit slashes!)
       brain.animState = brain.phase === 3 ? 'phase3_overdrive' : brain.phase === 2 ? 'phase2_torn' : 'phase1_move';
       brain.animUntil = now + 950;
       for (let i = 0; i < 3; i++) {
-        const ang = (i * Math.PI * 2) / 3 + (now * 0.001) % 6.28;
-        const sx = target.x + Math.cos(ang) * 240;
-        const sy = target.y + Math.sin(ang) * 240;
+        const ang = (i * Math.PI * 2) / 3 + ((now * 0.001) % 6.28);
         actions.push({
           type: 'vfx_only',
           vfxKind: 'tam_nguyet_trinity',
-          x: sx,
-          y: sy,
+          x: target.x + Math.cos(ang) * 260,
+          y: target.y + Math.sin(ang) * 260,
           tx: target.x,
           ty: target.y,
-          radius: 150,
+          radius: 165,
           color: i === 0 ? '#f5c451' : i === 1 ? '#38bdf8' : '#e879f9',
           label: i === 0 ? '👁 TAM Ý ĐỒNG HÌNH!!' : undefined,
         });
       }
       for (const pl of alive) {
-        if (Math.hypot(pl.x - target.x, pl.y - target.y) <= 135) {
-          const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, 1.32, brain.powerTier);
+        if (Math.hypot(pl.x - target.x, pl.y - target.y) <= 155) {
+          const hit = rollTamNguyetDamage(pl.maxHp, brain.phase, brain.lastBreath, 1.38, brain.powerTier);
           actions.push({
             type: 'damage_player',
             targetId: pl.id,
@@ -765,20 +985,19 @@ export function stepTamNguyetAI(
             color: '#d946ef',
             x: pl.x,
             y: pl.y,
-            radius: 135,
+            radius: 145,
           });
         }
       }
     }
   }
 
-  // 7. Basic Tendril Lash / Blood Beam Attack
-  const atkCd = brain.phase === 3 ? 1650 : brain.phase === 2 ? 1950 : 2250;
-  if (now - brain.lastAttackAt >= atkCd && brain.devourUntil <= now && brain.novaChargeUntil <= now) {
+  // 8. Basic Heavy Tendril Lash
+  const atkCd = brain.lastBreath ? 1350 : brain.phase === 3 ? 1550 : 1950;
+  if (now - brain.lastAttackAt >= atkCd && brain.devourUntil <= now && brain.novaChargeUntil <= now && brain.laserActiveUntil <= now) {
     brain.lastAttackAt = now;
-    const dist = Math.hypot(target.x - boss.x, target.y - boss.y);
-    if (dist <= 560) {
-      const hit = rollTamNguyetDamage(target.maxHp, brain.phase, 0.85, brain.powerTier);
+    if (Math.hypot(target.x - boss.x, target.y - boss.y) <= 620) {
+      const hit = rollTamNguyetDamage(target.maxHp, brain.phase, brain.lastBreath, 0.92, brain.powerTier);
       actions.push({
         type: 'damage_player',
         targetId: target.id,
@@ -790,7 +1009,7 @@ export function stepTamNguyetAI(
         y: boss.y,
         tx: target.x,
         ty: target.y,
-        radius: 115,
+        radius: 130,
       });
     }
   }

@@ -163,6 +163,7 @@ export const HudOverlay: React.FC<Props> = ({
             : ZONES.filter((z) => !z.hidden);
   const totalHealPotions = MARKET_POTION_IDS.reduce((sum, id) => sum + (self.inventory[id] || 0), 0);
   const healCdLeftMs = Math.max(0, (self.cooldowns?.['quick_heal'] || 0) - nowTick);
+  const healLockedLeftMs = Math.max(0, (self.healLockedUntil || 0) - nowTick);
   const activeQuest = QUESTS.find((q) => q.id === self.activeQuestId) || QUESTS[0];
   const questDone = self.questProgress >= activeQuest.targetCount;
 
@@ -441,7 +442,7 @@ export const HudOverlay: React.FC<Props> = ({
               Đột Phá
             </button>
           </div>
-          {/* EXP Bar (Level 1 -> 2400) */}
+          {/* EXP Bar (Level 1 -> 100) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 3 }}>
             <span style={{ width: 18, fontSize: 9, color: '#ffe27a', fontWeight: 700 }}>LV</span>
             <div className="px-bar-track" style={{ flex: 1, height: isMobile ? 6 : 8, borderColor: '#6d5724' }}>
@@ -1571,29 +1572,37 @@ export const HudOverlay: React.FC<Props> = ({
                 padding: 3,
                 gap: 1,
                 borderColor:
-                  totalHealPotions <= 0
-                    ? '#475569'
-                    : hpPct <= 45
-                      ? '#ff4260'
-                      : '#52e8b8',
-                borderWidth: hpPct <= 45 && totalHealPotions > 0 ? 3 : 2,
+                  healLockedLeftMs > 0
+                    ? '#d946ef'
+                    : totalHealPotions <= 0
+                      ? '#475569'
+                      : hpPct <= 45
+                        ? '#ff4260'
+                        : '#52e8b8',
+                borderWidth: healLockedLeftMs > 0 || (hpPct <= 45 && totalHealPotions > 0) ? 3 : 2,
                 boxShadow:
-                  hpPct <= 45 && totalHealPotions > 0 && healCdLeftMs === 0
-                    ? '0 0 14px rgba(255, 66, 96, 0.85)'
-                    : '0 4px 10px rgba(0, 0, 0, 0.65)',
+                  healLockedLeftMs > 0
+                    ? '0 0 14px rgba(217, 70, 239, 0.85)'
+                    : hpPct <= 45 && totalHealPotions > 0 && healCdLeftMs === 0
+                      ? '0 0 14px rgba(255, 66, 96, 0.85)'
+                      : '0 4px 10px rgba(0, 0, 0, 0.65)',
                 pointerEvents: 'auto',
                 zIndex: 22,
               }}
             >
-              <span style={{ fontSize: isShortLandscape ? 15 : isMobile ? 17 : 20, lineHeight: 1 }}>🧪</span>
+              <span style={{ fontSize: isShortLandscape ? 15 : isMobile ? 17 : 20, lineHeight: 1 }}>
+                {healLockedLeftMs > 0 ? '☠️' : '🧪'}
+              </span>
               <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 9 : 10, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                {totalHealPotions > 0 ? `Hồi x${totalHealPotions}` : 'Hết'}
+                {healLockedLeftMs > 0 ? 'Bị Khóa' : totalHealPotions > 0 ? `Hồi x${totalHealPotions}` : 'Hết'}
               </span>
               {!isMobile && (
                 <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#d1fae5' }}>Q</span>
               )}
-              {healCdLeftMs > 0 && (
-                <div className="skill-cd-overlay">{Math.ceil(healCdLeftMs / 1000)}s</div>
+              {(healLockedLeftMs > 0 || healCdLeftMs > 0) && (
+                <div className="skill-cd-overlay" style={healLockedLeftMs > 0 ? { background: 'rgba(88, 12, 92, 0.88)', color: '#ff85b3' } : undefined}>
+                  {healLockedLeftMs > 0 ? `🔒${Math.ceil(healLockedLeftMs / 1000)}s` : `${Math.ceil(healCdLeftMs / 1000)}s`}
+                </div>
               )}
             </button>
 
