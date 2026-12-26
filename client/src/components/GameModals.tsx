@@ -182,6 +182,7 @@ export const GameModals: React.FC<Props> = ({
   const [broadcastText, setBroadcastText] = useState<string>('');
   const [banReason, setBanReason] = useState<string>('Vi phạm quy tắc Sơn Môn');
   const [permaConfirm, setPermaConfirm] = useState<{ id: string; step: 1 | 2 } | null>(null);
+  const [acBanConfirm, setAcBanConfirm] = useState<{ logId: string; step: 1 | 2 } | null>(null);
   const [showBannedList, setShowBannedList] = useState(false);
   const [lockedTalentSlots, setLockedTalentSlots] = useState<number[]>([]);
   const [recAccountMap, setRecAccountMap] = useState<Record<string, string>>({});
@@ -2451,14 +2452,73 @@ export const GameModals: React.FC<Props> = ({
                                     className="px-btn px-btn-crimson"
                                     style={{ fontSize: 10, padding: '3px 8px' }}
                                     onClick={() => {
-                                      if (!window.confirm(`Xác nhận DUYỆT BAN VĨNH VIỄN + IP tài khoản @${lg.username} vì [${lg.reason}]?`)) return;
-                                      sfx.error();
-                                      onSend({ type: 'admin_resolve_anticheat', logId: lg.id, action: 'ban', reason: `Anti-Cheat: ${lg.reason}` });
+                                      sfx.click();
+                                      setAcBanConfirm({ logId: lg.id, step: 1 });
                                     }}
                                   >
-                                    ☠ Duyệt Ban IP
+                                    ☠ Duyệt Ban IP (2 Bước)
                                   </button>
                                 </div>
+                                {acBanConfirm?.logId === lg.id && (
+                                  <div
+                                    style={{
+                                      marginTop: 4,
+                                      padding: '7px 9px',
+                                      background: acBanConfirm.step === 2 ? '#2b0914' : '#1e0b1a',
+                                      border: `2px solid ${acBanConfirm.step === 2 ? '#ff245b' : '#f59e0b'}`,
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
+                                    <div style={{ fontSize: 10.5, color: acBanConfirm.step === 2 ? '#ffb3c1' : '#ffe29e', flex: 1, minWidth: 200 }}>
+                                      {acBanConfirm.step === 1
+                                        ? `⚠ Xác nhận Bước 1/2: Bạn đã kiểm tra bằng chứng của ${lg.name} (@${lg.username} · IP: ${lg.ip || '?'}) và muốn tiến hành Ban Vĩnh Viễn?`
+                                        : `🚨 Xác nhận Bước 2/2 (CUỐI CÙNG): Bấm chấp nhận để PHONG ẤN VĨNH VIỄN + KHÓA IP @${lg.username} ngay bây giờ!`}
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 5 }}>
+                                      <button
+                                        className="px-btn"
+                                        style={{ fontSize: 10, padding: '3px 8px' }}
+                                        onClick={() => setAcBanConfirm(null)}
+                                      >
+                                        Hủy
+                                      </button>
+                                      {acBanConfirm.step === 1 ? (
+                                        <button
+                                          className="px-btn px-btn-gold"
+                                          style={{ fontSize: 10, padding: '3px 9px' }}
+                                          onClick={() => {
+                                            sfx.click();
+                                            setAcBanConfirm({ logId: lg.id, step: 2 });
+                                          }}
+                                        >
+                                          Tiếp Tục Bước 1/2 ➔
+                                        </button>
+                                      ) : (
+                                        <button
+                                          className="px-btn px-btn-crimson"
+                                          style={{ fontSize: 10, padding: '3px 9px', borderColor: '#ff245b' }}
+                                          onClick={() => {
+                                            sfx.error();
+                                            onSend({
+                                              type: 'admin_resolve_anticheat',
+                                              logId: lg.id,
+                                              action: 'ban',
+                                              confirmStep: 2,
+                                              reason: `Anti-Cheat: ${lg.reason}`,
+                                            });
+                                            setAcBanConfirm(null);
+                                          }}
+                                        >
+                                          ☠ CHẤP NHẬN BAN VĨNH VIỄN (2/2)
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
                             ))}
                           </div>

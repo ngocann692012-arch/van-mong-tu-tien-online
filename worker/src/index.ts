@@ -447,9 +447,9 @@ export class GameWorldDO extends DurableObject<Env> {
     }
 
     // One-time cleanup: unban anyone falsely auto-banned by v1 Anti-Cheat
-    if (sql.exec<{ val: string }>("SELECT val FROM kv_settings WHERE key = 'unban_false_ac_v1'").toArray().length === 0) {
+    if (sql.exec<{ val: string }>("SELECT val FROM kv_settings WHERE key = 'unban_false_ac_v2'").toArray().length === 0) {
       this.unbanAllAntiCheatAccounts();
-      sql.exec("INSERT OR REPLACE INTO kv_settings (key, val) VALUES ('unban_false_ac_v1', '1')");
+      sql.exec("INSERT OR REPLACE INTO kv_settings (key, val) VALUES ('unban_false_ac_v2', '1')");
     }
 
     const sc = sql.exec<{ c: number }>('SELECT COUNT(*) as c FROM sects').one().c;
@@ -3556,15 +3556,19 @@ export class GameWorldDO extends DurableObject<Env> {
       }
       case 'ac_violation': {
         if (p.role === 'admin') return;
-        const kind = String(msg.kind || 'client_tamper').slice(0, 48);
+        const kind = String(msg.kind || '').slice(0, 48);
+        // Completely ignore noisy legacy v1 client kinds from unrefreshed cached tabs!
+        if (kind === 'devtools_console_open' || kind === 'console_prototype_tamper' || kind === 'devtools_panel_open' || !kind) {
+          return;
+        }
         const detail = String(msg.detail || '').slice(0, 140);
         const labelMap: Record<string, { label: string; sev: 'low' | 'medium' | 'high' }> = {
-          devtools_shortcut: { label: 'Mở Console / DevTools (Phím tắt)', sev: 'low' },
-          devtools_panel_open: { label: 'Đang Mở Khung DevTools / Console', sev: 'medium' },
+          devtools_shortcut: { label: 'Mở Console / DevTools (Xác thực 2 lớp)', sev: 'medium' },
           console_script_inject: { label: 'Can Thiệp Script Console Khi Đang Chơi', sev: 'high' },
           clock_speedhack: { label: 'Nghi Vấn Tăng Tốc Đồng Hồ (Speedhack)', sev: 'high' },
         };
-        const mapped = labelMap[kind] || { label: `Cảnh Báo Client (${kind})`, sev: 'low' as const };
+        const mapped = labelMap[kind];
+        if (!mapped) return;
         this.recordAntiCheatViolation(p, mapped.label, mapped.sev, detail, now);
         break;
       }
@@ -3602,6 +3606,10 @@ export class GameWorldDO extends DurableObject<Env> {
           this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
           this.sendToPlayer(p.id, { type: 'toast', text: `⚖ Đã Nerf chuẩn hóa chỉ số @${row.username}!`, tone: 'gold' });
         } else if (act === 'ban') {
+          if (msg.confirmStep !== 2) {
+            this.sendToPlayer(p.id, { type: 'toast', text: '⚠ Cần xác nhận đủ 2 bước trước khi duyệt Ban Vĩnh Viễn!', tone: 'error' });
+            return;
+          }
           const targetInfo = sql.exec<{ role: string; last_ip: string }>('SELECT role, last_ip FROM accounts WHERE id = ?', row.account_id).toArray()[0];
           if (targetInfo && targetInfo.role !== 'admin') {
             const ip = targetInfo.last_ip || row.ip || '';
