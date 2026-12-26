@@ -42,6 +42,7 @@ import {
   rollBreakthroughFailureTier,
   rollTalentSlots,
 } from '../../shared/gameData';
+import { getSeaMapDef, isSeaWorld, type SeaWorldId } from '../../shared/seaMaps';
 import {
   GLITCH_BOSS_SPAWN,
   GLITCH_EXIT_PORTAL,
@@ -829,7 +830,10 @@ export class GameWorldDO extends DurableObject<Env> {
       }
     }
 
-    const worldId: WorldId = row.world_id === 'pvp' ? 'pvp' : 'sect';
+    const worldId: WorldId = row.world_id === 'pvp' ? 'pvp' : isSeaWorld(row.world_id) ? row.world_id : 'sect';
+    if (isSeaWorld(worldId)) {
+      this.ensureSeaWorldEntities(worldId);
+    }
     const role: UserRole = acc.role === 'admin' ? 'admin' : 'player';
     let unlockedSkins: SkinId[] = [];
     try {
@@ -1237,7 +1241,7 @@ export class GameWorldDO extends DurableObject<Env> {
         color: '#ffe27a',
         kind: 'system',
       });
-      if ([10, 25, 45, 65, 80, 90, 100].includes(p.level)) {
+      if ([15, 25, 36, 48, 60, 74, 88, 104, 122, 142, 165, 192, 220, 250].includes(p.level)) {
         this.pushChat('system', 'sys', 'Thiên Đạo', 'CẤP ĐỘ', '#f5c451', `🌟 ${p.name} (@${p.username}) vừa đột phá mốc Cấp Độ Lv.${p.level}!`);
       }
     }
@@ -1935,10 +1939,64 @@ export class GameWorldDO extends DurableObject<Env> {
     this.persistPlayer(p);
   }
 
+  private ensureSeaWorldEntities(seaId: SeaWorldId) {
+    if (this.entities.some((e) => e.worldId === seaId)) return;
+    const def = getSeaMapDef(seaId);
+    if (!def) return;
+    const mobCoords: [number, number][] = [
+      [1040, 1460],
+      [2800, 1460],
+      [1160, 780],
+      [2680, 780],
+      [1920, 1480],
+    ];
+    mobCoords.forEach(([mx, my], idx) => {
+      this.entities.push({
+        id: `sea_mob_${seaId}_${idx + 1}`,
+        worldId: seaId,
+        kind: 'demon_beast',
+        name: def.mobName,
+        zoneId: seaId,
+        x: mx,
+        y: my,
+        hp: def.mobHp,
+        maxHp: def.mobHp,
+        respawnAt: 0,
+        hitFlashUntil: 0,
+      });
+    });
+    this.entities.push({
+      id: `sea_boss_${seaId}`,
+      worldId: seaId,
+      kind: 'world_boss',
+      name: def.bossName,
+      zoneId: seaId,
+      x: 1920,
+      y: 680,
+      hp: def.bossHp,
+      maxHp: def.bossHp,
+      respawnAt: 0,
+      hitFlashUntil: 0,
+      bossRealmId: def.bossSpriteRow,
+    });
+  }
+
   private teleportToWorld(p: OnlinePlayer, target: WorldId, now = Date.now()) {
     if (target === 'trial') {
       this.enterBreakthroughTrial(p, now);
       return;
+    }
+    const seaDef = getSeaMapDef(target);
+    if (seaDef) {
+      if (p.role !== 'admin' && ((p.level || 1) < seaDef.minLevel || p.realmId < seaDef.minRealmId)) {
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: `🔒 Cần đạt Lv.${seaDef.minLevel} và cảnh giới ${seaDef.minRealmName} để vào ${seaDef.name}!`,
+          tone: 'error',
+        });
+        return;
+      }
+      this.ensureSeaWorldEntities(seaDef.id);
     }
     if (p.worldId === 'trial') {
       this.clearPlayerTrialBoss(p.id);
@@ -1949,7 +2007,16 @@ export class GameWorldDO extends DurableObject<Env> {
     p.vy = 0;
     p.flying = false;
     p.meditating = false;
-    if (target === 'pvp') {
+    if (seaDef) {
+      p.x = seaDef.spawn.x;
+      p.y = seaDef.spawn.y;
+      p.facing = 'up';
+      this.sendToPlayer(p.id, {
+        type: 'toast',
+        text: `🌊 Đã truyền tống tới ${seaDef.name} (Linh Khí ×${seaDef.qiMultiplier})!`,
+        tone: 'gold',
+      });
+    } else if (target === 'pvp') {
       p.x = PVP_SPAWN.x;
       p.y = PVP_SPAWN.y;
       p.facing = 'up';
@@ -2006,6 +2073,11 @@ export class GameWorldDO extends DurableObject<Env> {
             this.teleportToWorld(p, 'sect', now);
           } else if (p.worldId === 'trial' && Math.hypot(p.x - TRIAL_EXIT_PORTAL.x, p.y - TRIAL_EXIT_PORTAL.y) <= TRIAL_EXIT_PORTAL.radius) {
             this.leaveBreakthroughTrial(p, now, 'retreat');
+          } else {
+            const curSea = getSeaMapDef(p.worldId);
+            if (curSea && Math.hypot(p.x - curSea.exitPortal.x, p.y - curSea.exitPortal.y) <= curSea.exitPortal.radius) {
+              this.teleportToWorld(p, 'sect', now);
+            }
           }
         }
         break;
@@ -4240,6 +4312,60 @@ export class GameWorldDO extends DurableObject<Env> {
         return;
       }
       if (ent.kind === 'world_boss') {
+        const seaBossDef = getSeaMapDef(ent.worldId);
+        if (seaBossDef) {
+          const deadBossAi = this.entityAi.get(ent.id);
+          if (deadBossAi) {
+            ent.aggro = false;
+            ent.enraged = false;
+            deadBossAi.aggroTargetId = undefined;
+            deadBossAi.telegraph = undefined;
+            ent.x = deadBossAi.homeX;
+            ent.y = deadBossAi.homeY;
+          }
+          ent.respawnAt = now + 45_000;
+          const nearbyParty = Array.from(this.players.values()).filter(
+            (pp) => pp.worldId === seaBossDef.id && (pp.id === p.id || Math.hypot(pp.x - ent.x, pp.y - ent.y) <= 1250)
+          );
+          const winners = nearbyParty.length > 0 ? nearbyParty : [p];
+          for (const part of winners) {
+            part.spiritStones += seaBossDef.bossStones;
+            part.immortalJade += seaBossDef.bossJade;
+            part.beastsKilled += 1;
+            const tuViGain = Math.max(800, Math.round(part.maxTuVi * 0.14));
+            part.tuVi = Math.min(part.maxTuVi, part.tuVi + tuViGain);
+            part.inventory[seaBossDef.dropItemId] = (part.inventory[seaBossDef.dropItemId] || 0) + seaBossDef.bossDropQty;
+            part.inventory['yeu_dan'] = (part.inventory['yeu_dan'] || 0) + 4;
+            part.inventory['ho_kiep_dan'] = (part.inventory['ho_kiep_dan'] || 0) + 1;
+            this.grantExp(part, seaBossDef.bossExp, now);
+            this.advanceQuest(part, 'kill_beast', 1);
+            this.persistPlayer(part);
+            this.sendToPlayer(part.id, {
+              type: 'toast',
+              text: `👑 Trảm Boss Linh Vực [${seaBossDef.bossName}]! +${seaBossDef.bossExp.toLocaleString('en-US')} EXP, +${seaBossDef.bossJade} Ngọc & +${seaBossDef.bossDropQty} ${seaBossDef.dropItemName}!`,
+              tone: 'gold',
+            });
+          }
+          this.pendingTexts.push({
+            id: crypto.randomUUID(),
+            worldId: seaBossDef.id,
+            x: ent.x,
+            y: ent.y - 72,
+            text: `+${seaBossDef.bossDropQty} ${seaBossDef.dropItemName}!`,
+            color: '#f472b6',
+            kind: 'system',
+          });
+          this.pushChat(
+            'system',
+            'sys',
+            seaBossDef.name,
+            'BOSS LINH VỰC',
+            seaBossDef.color,
+            `👑 ${p.name} đã hạ gục [${seaBossDef.bossName}] tại ${seaBossDef.name} (+${seaBossDef.bossDropQty} ${seaBossDef.dropItemName})!`
+          );
+          this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard(), sectLeaderboard: this.getSectLeaderboard() });
+          return;
+        }
         this.entityAi.delete(ent.id);
         this.entities = this.entities.filter((e) => e.id !== ent.id);
         const wbDef = WORLD_BOSS_ROSTER.find((w) => w.name === ent.name) || WORLD_BOSS_ROSTER[0];
@@ -4323,7 +4449,7 @@ export class GameWorldDO extends DurableObject<Env> {
           }
           p.spiritStones += 400 + p.realmId * 180;
           p.beastsKilled += 1;
-          this.grantExp(p, Math.max(240, Math.round(expForLevel(p.level || 1) * 0.45)), now);
+          this.grantExp(p, Math.max(160, Math.round(expForLevel(p.level || 1) * 0.15)), now);
           this.computeStats(p, now);
           p.hp = p.maxHp;
           p.mp = p.maxMp;
@@ -4387,6 +4513,32 @@ export class GameWorldDO extends DurableObject<Env> {
       } else {
         ent.respawnAt = now + (ent.kind === 'dummy' ? 5000 : 12000);
       }
+      const seaKillDef = getSeaMapDef(ent.worldId);
+      if (seaKillDef && ent.kind === 'demon_beast') {
+        ent.respawnAt = now + 14_000;
+        p.killStreak = (p.killStreakUntil || 0) > now ? Math.min(5, (p.killStreak || 0) + 1) : 1;
+        p.killStreakUntil = now + 30_000;
+        const streakMult = 1 + (p.killStreak - 1) * 0.1;
+        const stones = Math.round(seaKillDef.mobStones * streakMult);
+        const tuVi = Math.max(180, Math.round(p.maxTuVi * 0.022 * streakMult));
+        const killExp = Math.round(seaKillDef.mobExp * streakMult);
+        p.spiritStones += stones;
+        p.tuVi = Math.min(p.maxTuVi, p.tuVi + tuVi);
+        this.grantExp(p, killExp, now);
+        const tDrop = computeTalentSummary(p.talents);
+        const dropBoost = 1 + tDrop.rareDropPct / 100;
+        p.beastsKilled += 1;
+        p.inventory['yeu_dan'] = (p.inventory['yeu_dan'] || 0) + 2;
+        let bonusNote = `+${killExp.toLocaleString('en-US')} EXP · +2 Yêu Đan`;
+        if (Math.random() <= seaKillDef.mobDropChance * dropBoost) {
+          p.inventory[seaKillDef.dropItemId] = (p.inventory[seaKillDef.dropItemId] || 0) + 1;
+          bonusNote += ` · 💎 +1 ${seaKillDef.dropItemName}`;
+        }
+        this.advanceQuest(p, 'kill_beast', 1);
+        this.sendToPlayer(p.id, { type: 'toast', text: `Hạ ${ent.name}! ${bonusNote}`, tone: 'gold' });
+        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: ent.worldId, x: ent.x, y: ent.y - 56, text: `+${tuVi} Tu Vi +${stones} Đá`, color: seaKillDef.color, kind: 'qi' });
+        return;
+      }
       const isBoss = ent.maxHp >= 100000;
       const isAncientBoss = ent.maxHp >= 500000;
       let streakMult = 1;
@@ -4406,26 +4558,30 @@ export class GameWorldDO extends DurableObject<Env> {
           });
         }
       }
-      const stones = Math.round((ent.kind === 'dummy' ? 65 : isAncientBoss ? 1400 : isBoss ? 680 : 240) * streakMult);
+      const stones = Math.round((ent.kind === 'dummy' ? 45 : isAncientBoss ? 1200 : isBoss ? 520 : 190) * streakMult);
       const tuVi = Math.round(
         (ent.kind === 'dummy'
-          ? Math.max(45, Math.min(12000, Math.round(p.maxTuVi * 0.015)))
+          ? Math.max(25, Math.min(3500, Math.round(p.maxTuVi * 0.006)))
           : isAncientBoss
-          ? Math.max(700, Math.round(p.maxTuVi * 0.12))
+          ? Math.max(450, Math.min(95000, Math.round(p.maxTuVi * 0.055)))
           : isBoss
-          ? Math.max(360, Math.round(p.maxTuVi * 0.08))
-          : Math.max(120, Math.round(p.maxTuVi * 0.035))) * streakMult
+          ? Math.max(240, Math.min(42000, Math.round(p.maxTuVi * 0.035)))
+          : Math.max(85, Math.min(14000, Math.round(p.maxTuVi * 0.018)))) * streakMult
       );
       p.spiritStones += stones;
       p.tuVi = Math.min(p.maxTuVi, p.tuVi + tuVi);
       const killExp = Math.round(
         (ent.kind === 'dummy'
-          ? Math.max(25, Math.round(expForLevel(p.level || 1) * 0.035))
+          ? Math.min(420, Math.max(18, Math.round(expForLevel(p.level || 1) * 0.008)))
           : isAncientBoss
-          ? Math.max(360, Math.round(expForLevel(p.level || 1) * 0.38))
+          ? 11_500
           : isBoss
-          ? Math.max(180, Math.round(expForLevel(p.level || 1) * 0.22))
-          : Math.max(70, Math.round(expForLevel(p.level || 1) * 0.11))) * streakMult
+          ? ent.worldId === 'pvp'
+            ? 6_500
+            : 3_600
+          : ent.maxHp >= 50000
+          ? 1_400
+          : 650) * streakMult
       );
       this.grantExp(p, killExp, now);
       if (ent.kind === 'demon_beast') {
@@ -4516,7 +4672,13 @@ export class GameWorldDO extends DurableObject<Env> {
           p.tuVi = Math.min(p.maxTuVi, p.tuVi + gained);
           if (p.worldId === 'sect' && getZoneAtPoint(p.x, p.y, 'sect').id === 'dai-dien') this.advanceQuest(p, 'meditate', Math.max(1, Math.round(dtSec)));
           if (dtSec >= 1.5 || Math.floor(now / 1000) % 2 === 0) {
-            this.grantExp(p, Math.max(4, Math.round(expForLevel(p.level || 1) * 0.0025 * Math.max(1, dtSec / 2))), now);
+            const curSeaMed = getSeaMapDef(p.worldId);
+            const medExpCap = curSeaMed ? Math.round(curSeaMed.mobExp * 0.12) : 260;
+            this.grantExp(
+              p,
+              Math.max(4, Math.min(medExpCap, Math.round(expForLevel(p.level || 1) * 0.0008 * Math.max(1, dtSec / 2)))),
+              now
+            );
             this.pendingTexts.push({ id: crypto.randomUUID(), worldId: p.worldId, ownerId: p.worldId === 'trial' ? p.id : undefined, x: p.x, y: p.y - 44, text: `+${gained} Linh Khí`, color: '#58e396', kind: 'qi' });
           }
         }
@@ -4538,15 +4700,19 @@ export class GameWorldDO extends DurableObject<Env> {
       }
     }
 
-    // Co-op World Boss removed: purge any lingering world_boss entity immediately
-    if (this.entities.some((e) => e.kind === 'world_boss')) {
-      this.entities = this.entities.filter((e) => e.kind !== 'world_boss');
+    // Co-op Sect World Boss removed: purge any lingering non-Sea world_boss entity immediately
+    if (this.entities.some((e) => e.kind === 'world_boss' && !isSeaWorld(e.worldId))) {
+      this.entities = this.entities.filter((e) => e.kind !== 'world_boss' || isSeaWorld(e.worldId));
       this.worldBossDps.clear();
     }
+
+    const activeWorlds = new Set<WorldId>();
+    for (const pl of this.players.values()) activeWorlds.add(pl.worldId);
 
     // Active Monster & Boss AI: aggro, chase, telegraphed AoE slams, dodge-counter rewards, and balanced counter-attacks
     for (const ent of this.entities) {
       if ((ent.kind !== 'demon_beast' && ent.kind !== 'trial_boss' && ent.kind !== 'tower_boss' && ent.kind !== 'world_boss') || ent.respawnAt > now || ent.hp <= 0) continue;
+      if (!activeWorlds.has(ent.worldId)) continue;
       const ai = this.getEntityAi(ent, now);
       const isTrialBoss = ent.kind === 'trial_boss' || ent.kind === 'tower_boss';
       const isWorldBoss = ent.kind === 'world_boss' || (!isTrialBoss && ent.maxHp >= 15000);
@@ -4592,12 +4758,13 @@ export class GameWorldDO extends DurableObject<Env> {
                 } else {
                   tgt.hp = Math.max(120, Math.round(tgt.maxHp * 0.4));
                   tgt.mp = Math.round(tgt.maxMp * 0.6);
-                  tgt.x = 1920;
-                  tgt.y = 1270;
+                  const seaRespawn = getSeaMapDef(tgt.worldId);
+                  tgt.x = seaRespawn ? seaRespawn.spawn.x : 1920;
+                  tgt.y = seaRespawn ? seaRespawn.spawn.y : 1270;
                   tgt.vx = 0;
                   tgt.vy = 0;
                   this.sendToPlayer(tgt.id, { type: 'force_sync', x: tgt.x, y: tgt.y, worldId: tgt.worldId });
-                  this.sendToPlayer(tgt.id, { type: 'toast', text: `Trúng trọng kích từ ${ent.name}! Đã truyền tống về Đại Điện dưỡng thương.`, tone: 'error' });
+                  this.sendToPlayer(tgt.id, { type: 'toast', text: `Trúng trọng kích từ ${ent.name}! Đã hồi sinh tại điểm xuất phát.`, tone: 'error' });
                 }
               }
             }
@@ -4799,13 +4966,14 @@ export class GameWorldDO extends DurableObject<Env> {
           } else {
             tgt.hp = Math.max(120, Math.round(tgt.maxHp * 0.4));
             tgt.mp = Math.round(tgt.maxMp * 0.6);
-            if (tgt.worldId === 'sect') {
-              tgt.x = 1920;
-              tgt.y = 1270;
+            const seaRespawn = getSeaMapDef(tgt.worldId);
+            if (tgt.worldId === 'sect' || seaRespawn) {
+              tgt.x = seaRespawn ? seaRespawn.spawn.x : 1920;
+              tgt.y = seaRespawn ? seaRespawn.spawn.y : 1270;
               tgt.vx = 0;
               tgt.vy = 0;
               this.sendToPlayer(tgt.id, { type: 'force_sync', x: tgt.x, y: tgt.y, worldId: tgt.worldId });
-              this.sendToPlayer(tgt.id, { type: 'toast', text: `Thương nặng do ${ent.name}! Đã truyền tống về Đại Điện dưỡng thương.`, tone: 'error' });
+              this.sendToPlayer(tgt.id, { type: 'toast', text: `Thương nặng do ${ent.name}! Đã hồi sinh dưỡng thương.`, tone: 'error' });
             }
           }
         }
@@ -5821,6 +5989,7 @@ export class GameWorldDO extends DurableObject<Env> {
         const isTrial = p.worldId === 'trial';
         const isGlitch = p.worldId === 'glitch';
         const isSs2 = p.worldId === 'ss2';
+        const isSea = isSeaWorld(p.worldId);
         const gInst = p.glitchInstId || p.id;
         const pVfx = vfx.filter((v) => {
           if (v.worldId && v.worldId !== p.worldId) return false;
@@ -5841,26 +6010,30 @@ export class GameWorldDO extends DurableObject<Env> {
           self: this.toPrivate(p),
           players: isTrial
             ? [this.toPublic(p)]
-            : isSs2
-              ? Array.from(this.players.values())
-                  .filter((sp) => sp.worldId === 'ss2' && (sp.glitchInstId || sp.id) === gInst)
-                  .map((sp) => this.toPublic(sp))
-              : p.worldId === 'pvp'
-                ? pvpPlayers
-                : isGlitch
-                  ? Array.from(this.players.values())
-                      .filter((gp) => gp.worldId === 'glitch' && (gp.glitchInstId || gp.id) === gInst)
-                      .map((gp) => this.toPublic(gp))
-                  : sectPlayers,
+            : isSea
+              ? this.getPublicPlayers(p.worldId)
+              : isSs2
+                ? Array.from(this.players.values())
+                    .filter((sp) => sp.worldId === 'ss2' && (sp.glitchInstId || sp.id) === gInst)
+                    .map((sp) => this.toPublic(sp))
+                : p.worldId === 'pvp'
+                  ? pvpPlayers
+                  : isGlitch
+                    ? Array.from(this.players.values())
+                        .filter((gp) => gp.worldId === 'glitch' && (gp.glitchInstId || gp.id) === gInst)
+                        .map((gp) => this.toPublic(gp))
+                    : sectPlayers,
           entities: isTrial
             ? this.entities.filter((e) => e.worldId === 'trial' && e.ownerId === p.id)
-            : isSs2
-              ? this.entities.filter((e) => e.worldId === 'ss2' && e.ownerId === gInst)
-              : p.worldId === 'pvp'
-                ? pvpEnts
-                : isGlitch
-                  ? glitchEnts.filter((e) => !e.ownerId || e.ownerId === gInst)
-                  : sectEnts,
+            : isSea
+              ? this.entities.filter((e) => e.worldId === p.worldId)
+              : isSs2
+                ? this.entities.filter((e) => e.worldId === 'ss2' && e.ownerId === gInst)
+                : p.worldId === 'pvp'
+                  ? pvpEnts
+                  : isGlitch
+                    ? glitchEnts.filter((e) => !e.ownerId || e.ownerId === gInst)
+                    : sectEnts,
           vfx: pVfx.length ? pVfx : undefined,
           floatingTexts: pTexts.length ? pTexts : undefined,
         });

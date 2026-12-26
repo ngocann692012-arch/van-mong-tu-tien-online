@@ -57,6 +57,8 @@ import type {
 } from '../../../shared/protocol';
 import type { ModalId } from './HudOverlay';
 import { BreakthroughTrialModal } from './BreakthroughTrialModal';
+import { SeaWorldPanel } from './SeaWorldPanel';
+import { isSeaWorld } from '../../../shared/seaMaps';
 import { sfx } from '../utils/sfx';
 
 interface Props {
@@ -280,6 +282,7 @@ export const GameModals: React.FC<Props> = ({
     leaderboard: 'BẢNG PHONG THẦN (BXH)',
     admin: '👑 THẦN QUYỀN ADMIN · ĐẠO TỔ',
     map: self.worldId === 'pvp' ? 'BẢN ĐỒ ĐẤU TRƯỜNG PVP' : 'BẢN ĐỒ VÂN MỘNG SƠN',
+    sea: '🌊 THIÊN QUYẾT HẢI ĐỒ · 13 LINH VỰC',
     settings: 'CÀI ĐẶT HỆ THỐNG',
   };
 
@@ -301,7 +304,7 @@ export const GameModals: React.FC<Props> = ({
           top: '50%',
           left: '50%',
           transform: 'translate(-50%, -50%)',
-          width: modal === 'map' ? 'min(780px, 94vw)' : 'min(580px, 94vw)',
+          width: modal === 'map' || modal === 'sea' ? 'min(820px, 95vw)' : 'min(580px, 94vw)',
           maxHeight: '82vh',
           display: 'flex',
           flexDirection: 'column',
@@ -645,7 +648,7 @@ export const GameModals: React.FC<Props> = ({
                       <div
                         style={{
                           width: 56, height: 56, transform: 'scale(1.4)', transformOrigin: 'top center', marginLeft: 8,
-                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)', backgroundRepeat: 'no-repeat',
+                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=6)', backgroundRepeat: 'no-repeat',
                           backgroundPosition: `0px -${skinRow * 56}px`, imageRendering: 'pixelated',
                         }}
                       />
@@ -834,7 +837,7 @@ export const GameModals: React.FC<Props> = ({
                         <div
                           style={{
                             width: 56, height: 56, transform: 'scale(1.35)', transformOrigin: 'top center', marginLeft: 6,
-                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)', backgroundRepeat: 'no-repeat',
+                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=6)', backgroundRepeat: 'no-repeat',
                             backgroundPosition: `0px -${pSkinRow * 56}px`, imageRendering: 'pixelated',
                           }}
                         />
@@ -1454,7 +1457,9 @@ export const GameModals: React.FC<Props> = ({
                                   ? 'linear-gradient(180deg, rgba(22,52,110,0.88), rgba(44,18,38,0.92))'
                                   : sk.id === 'special_mio'
                                     ? 'linear-gradient(180deg, rgba(58,34,108,0.88), rgba(22,18,46,0.92))'
-                                    : 'linear-gradient(180deg, rgba(84,26,58,0.85), rgba(34,18,46,0.9))'
+                                    : sk.id === 'special_huyetnhan'
+                                      ? 'linear-gradient(180deg, rgba(102,12,34,0.92), rgba(26,6,18,0.96))'
+                                      : 'linear-gradient(180deg, rgba(84,26,58,0.85), rgba(34,18,46,0.9))'
                               : undefined,
                           gridColumn: isSpecial ? 'span 3' : undefined,
                         }}
@@ -1473,7 +1478,7 @@ export const GameModals: React.FC<Props> = ({
                                 width: 56,
                                 height: 56,
                                 transform: 'scale(0.95)',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=6)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',
@@ -1481,7 +1486,15 @@ export const GameModals: React.FC<Props> = ({
                             />
                             <div style={{ textAlign: 'left' }}>
                               <div style={{ fontSize: 12, fontWeight: 700, color: active ? '#1a1204' : sk.accent }}>
-                                {sk.id === 'special_thanhhuyen' ? '🐉 ' : sk.id === 'special_ultraman' ? '⚡ ' : sk.id === 'special_mio' ? '🎵 ' : '🎸 '}
+                                {sk.id === 'special_thanhhuyen'
+                                  ? '🐉 '
+                                  : sk.id === 'special_ultraman'
+                                    ? '⚡ '
+                                    : sk.id === 'special_mio'
+                                      ? '🎵 '
+                                      : sk.id === 'special_huyetnhan'
+                                        ? '🩸 '
+                                        : '🎸 '}
                                 {sk.label}
                               </div>
                               <div style={{ fontSize: 10, opacity: 0.9 }}>
@@ -1497,7 +1510,7 @@ export const GameModals: React.FC<Props> = ({
                                 height: 56,
                                 transform: 'scale(0.85)',
                                 margin: '-4px 0',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=6)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',
@@ -3054,25 +3067,47 @@ export const GameModals: React.FC<Props> = ({
             );
           })()}
 
+          {modal === 'sea' && (
+            <SeaWorldPanel self={self} players={players} onSend={onSend} onClose={onClose} />
+          )}
+
           {modal === 'map' && (
             <div>
+              {isSeaWorld(self.worldId) ? (
+                <SeaWorldPanel self={self} players={players} onSend={onSend} onClose={onClose} />
+              ) : (
+              <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                 <span style={{ fontSize: 12, color: '#9aa8c7' }}>
                   {self.worldId === 'pvp'
                     ? 'Đang ở Đấu Trường PvP! Đi xuống cầu thang nam hoặc bấm nút bên cạnh để về Sơn Môn.'
-                    : 'Bấm vào đảo để Ngự Kiếm bay tới, hoặc đi xuống cuối cầu thang Cổng Sơn Môn để vào Đấu Trường PvP!'}
+                    : 'Bấm vào đảo để Ngự Kiếm bay tới, hoặc bấm Hải Đồ 13 Linh Vực để ra Thiên Quyết Đại Lục!'}
                 </span>
-                <button
-                  className={`px-btn ${self.worldId === 'pvp' ? 'px-btn-jade' : 'px-btn-crimson'}`}
-                  style={{ padding: '4px 10px', fontSize: 12 }}
-                  onClick={() => {
-                    sfx.ngukiem();
-                    onSend({ type: 'teleport_world', target: self.worldId === 'pvp' ? 'sect' : 'pvp' });
-                    onClose();
-                  }}
-                >
-                  {self.worldId === 'pvp' ? '⛩ Về Cổng Sơn Môn' : '⚔ Tới Đấu Trường PvP'}
-                </button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    className="px-btn px-btn-gold"
+                    style={{ padding: '4px 10px', fontSize: 12 }}
+                    onClick={() => {
+                      sfx.click();
+                      onSend({ type: 'teleport_world', target: 'sea_thai_duong' });
+                      onClose();
+                    }}
+                    title="Truyền tống nhanh tới Thái Dương Tiên Đô hoặc mở Hải Đồ trên thanh công cụ"
+                  >
+                    🌊 Tới Thái Dương Đô
+                  </button>
+                  <button
+                    className={`px-btn ${self.worldId === 'pvp' ? 'px-btn-jade' : 'px-btn-crimson'}`}
+                    style={{ padding: '4px 10px', fontSize: 12 }}
+                    onClick={() => {
+                      sfx.ngukiem();
+                      onSend({ type: 'teleport_world', target: self.worldId === 'pvp' ? 'sect' : 'pvp' });
+                      onClose();
+                    }}
+                  >
+                    {self.worldId === 'pvp' ? '⛩ Về Cổng Sơn Môn' : '⚔ Tới Đấu Trường PvP'}
+                  </button>
+                </div>
               </div>
               <div
                 style={{
@@ -3123,6 +3158,8 @@ export const GameModals: React.FC<Props> = ({
                   );
                 })}
               </div>
+              </>
+              )}
             </div>
           )}
 

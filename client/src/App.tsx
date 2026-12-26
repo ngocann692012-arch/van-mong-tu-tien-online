@@ -266,6 +266,15 @@ export function App() {
                   sfx.ultramanBeam(v.skillId || v.kind);
                 } else if (v.casterSkinId === 'special_mio' || v.kind === 'mio_bass_wave' || v.kind === 'mio_amp_drop') {
                   sfx.mioBass(v.skillId || v.kind);
+                } else if (
+                  v.casterSkinId === 'special_huyetnhan' ||
+                  v.kind === 'huyet_trao' ||
+                  v.kind === 'huyet_lien' ||
+                  v.kind === 'huyet_an' ||
+                  v.kind === 'vuc_huyet' ||
+                  v.kind === 'than_long'
+                ) {
+                  sfx.huyetNhan(v.skillId || v.kind);
                 } else if (v.kind === 'unknown_slash' || v.kind === 'unknown_beam' || v.kind === 'unknown_pillar' || v.kind === 'unknown_vortex') {
                   sfx.unknownAttack();
                 } else if (v.kind === 'unknown_halo') {

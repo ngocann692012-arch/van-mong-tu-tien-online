@@ -1,0 +1,37 @@
+{
+  "standard": {
+    "frameWidth": 128,
+    "frameHeight": 128,
+    "frames": 8
+  },
+  "effects": {
+    "huyet_trao": {
+      "row": 0,
+      "frames": 8,
+      "fps": 18
+    },
+    "huyet_lien": {
+      "row": 1,
+      "frames": 8,
+      "fps": 16
+    },
+    "huyet_an": {
+      "row": 2,
+      "frames": 8,
+      "fps": 14
+    },
+    "vuc_huyet": {
+      "row": 3,
+      "frames": 8,
+      "fps": 16
+    },
+    "than_long": {
+      "gridY": 512,
+      "cols": 4,
+      "frameWidth": 256,
+      "frameHeight": 160,
+      "frames": 8,
+      "fps": 12
+    }
+  }
+}

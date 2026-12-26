@@ -41,23 +41,35 @@ export function getVfxDuration(v: ActiveVfx): number {
     v.kind === 'ngoclong_ulti' ||
     v.kind === 'ultraman_beam' ||
     v.kind === 'mio_amp_drop' ||
+    v.kind === 'than_long' ||
     sid === 'fuwa_fuwa_encore' ||
     sid === 'cuu_thien_thanh_long' ||
     sid === 'spacium_beam' ||
     sid === 'mio_bass_solo' ||
+    sid === 'than_long_huyet_anh' ||
     sid === 'giang_son_nhu_hoa';
-  if (sid === 'basic_guitar_chord3' || sid === 'basic_spacium_beam' || sid === 'basic_bass_amp3') return 0.78;
+  if (
+    sid === 'basic_guitar_chord3' ||
+    sid === 'basic_spacium_beam' ||
+    sid === 'basic_bass_amp3' ||
+    sid === 'basic_huyet_combo3'
+  )
+    return 0.78;
   if (
     v.casterSkinId === 'admin_yui' ||
     v.casterSkinId === 'special_thanhhuyen' ||
     v.casterSkinId === 'special_ultraman' ||
     v.casterSkinId === 'special_mio' ||
+    v.casterSkinId === 'special_huyetnhan' ||
     sid.includes('guitar') ||
     sid.includes('ngoclong') ||
     sid.includes('spacium') ||
     sid.includes('ultra_') ||
     sid.includes('mio_') ||
     sid.includes('bass') ||
+    sid.includes('huyet_') ||
+    sid === 'bai_huyet_vuc' ||
+    sid === 'than_long_huyet_anh' ||
     sid === 'color_timer_surge' ||
     sid === 'nhip_dieu_khien' ||
     sid === 'khuong_nhac_phao' ||
@@ -210,6 +222,7 @@ function drawGroundRuneArray(
   ctx.restore();
 }
 
+
 function drawSkyBeam(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -279,6 +292,7 @@ export interface SpecialVfxSheets {
   thanhHuyen?: HTMLImageElement;
   ultraman?: HTMLImageElement;
   mio?: HTMLImageElement;
+  huyetNhan?: HTMLImageElement;
 }
 
 const ANIM_FRAMES = 8;
@@ -1186,6 +1200,7 @@ function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
   ctx.restore();
 }
 
+
 function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, mioImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
@@ -1269,6 +1284,293 @@ function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number,
   ctx.restore();
 }
 
+function drawHuyetNhanInterpFrame(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | undefined,
+  row: number,
+  frameFloat: number,
+  x: number,
+  y: number,
+  size: number,
+  rot = 0,
+  additive = true,
+  scaleX = 1,
+  scaleY = 1,
+  alphaMul = 1
+) {
+  if (!img || !img.complete || img.naturalWidth === 0 || alphaMul <= 0.01) return;
+  const f0 = ((Math.floor(frameFloat) % 8) + 8) % 8;
+  const f1 = (f0 + 1) % 8;
+  const frac = frameFloat - Math.floor(frameFloat);
+  const drawOne = (col: number, a: number) => {
+    if (a <= 0.02) return;
+    ctx.save();
+    ctx.globalAlpha *= a * alphaMul;
+    if (additive) ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(x), Math.round(y));
+    if (rot !== 0) ctx.rotate(rot);
+    if (scaleX !== 1 || scaleY !== 1) ctx.scale(scaleX, scaleY);
+    ctx.drawImage(img, col * 128, row * 128, 128, 128, Math.round(-size / 2), Math.round(-size / 2), Math.round(size), Math.round(size));
+    ctx.restore();
+  };
+  drawOne(f0, 1 - frac);
+  if (frac > 0.04) drawOne(f1, frac);
+}
+
+function drawThanLongInterpFrame(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | undefined,
+  frameFloat: number,
+  x: number,
+  y: number,
+  drawW: number,
+  drawH: number,
+  flipX = false,
+  alphaMul = 1
+) {
+  if (!img || !img.complete || img.naturalWidth === 0 || alphaMul <= 0.01) return;
+  const clamped = Math.max(0, Math.min(7, frameFloat));
+  const f0 = Math.floor(clamped);
+  const f1 = Math.min(7, f0 + 1);
+  const frac = clamped - f0;
+  const drawOne = (idx: number, a: number) => {
+    if (a <= 0.02) return;
+    const col = idx % 4;
+    const row = Math.floor(idx / 4);
+    const sx = col * 256;
+    const sy = 512 + row * 160;
+    ctx.save();
+    ctx.globalAlpha *= a * alphaMul;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(x), Math.round(y));
+    if (flipX) ctx.scale(-1, 1);
+    ctx.drawImage(img, sx, sy, 256, 160, Math.round(-drawW / 2), Math.round(-drawH / 2), Math.round(drawW), Math.round(drawH));
+    ctx.restore();
+  };
+  drawOne(f0, 1 - frac);
+  if (frac > 0.04 && f1 !== f0) drawOne(f1, frac);
+}
+
+function drawMahjongTileToken(ctx: CanvasRenderingContext2D, x: number, y: number, rot: number, glyph: string, scale = 1) {
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.rotate(rot);
+  const w = Math.round(16 * scale);
+  const h = Math.round(22 * scale);
+  ctx.fillStyle = '#3a0a18';
+  ctx.fillRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4);
+  ctx.fillStyle = '#fff0ea';
+  ctx.fillRect(-w / 2, -h / 2, w, h);
+  ctx.fillStyle = '#d91642';
+  ctx.fillRect(-w / 2, h / 2 - 3, w, 3);
+  ctx.font = `bold ${Math.round(12 * scale)}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#c81038';
+  ctx.fillText(glyph, 0, -1);
+  ctx.restore();
+}
+
+function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, hnImg?: HTMLImageElement) {
+  const sid = v.skillId || '';
+  const alpha = prog < 0.8 ? 1 : Math.max(0.05, (1 - prog) / 0.2);
+  const CRIMSON = '#ff1c4b';
+  const SCARLET = '#ff5a7d';
+  const GOLD = '#ffd466';
+  const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // 1) ULTIMATE: Thần Long · Huyết Ảnh (Row 4-5 Wide 256×160 Smooth Interpolated Blood Dragon + Blood Eye + Mahjong Storm!)
+  if (v.kind === 'than_long' || sid === 'than_long_huyet_anh' || v.kind === 'vankiem') {
+    const rad = Math.min(460, v.radius || 440);
+    if (prog < 0.2) {
+      drawTelegraphRing(ctx, v.x, v.y, rad * 0.85, CRIMSON, prog / 0.2);
+    }
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.86, prog * Math.PI * 3.0, CRIMSON, 10, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.54, -prog * Math.PI * 4.2, GOLD, 8, alpha * 0.9);
+
+    // Smoothly interpolated swirling Blood Vortex at base
+    drawHuyetNhanInterpFrame(ctx, hnImg, 3, prog * 14, v.x, v.y + 8, rad * 0.95, prog * 2.4, true, 1.25, 0.56, 0.85);
+    // Ascending Blood Eye above caster
+    drawHuyetNhanInterpFrame(ctx, hnImg, 2, prog * 10, v.x, v.y - 108, 175 + Math.sin(prog * Math.PI) * 36, 0, true, 1, 1, 0.95);
+
+    if (prog > 0.1) {
+      const s2 = clamp01((prog - 0.1) / 0.9);
+      if (s2 < 0.18) {
+        drawImpactFlashBurst(ctx, v.x, v.y - 36, 165, SCARLET, s2 / 0.18);
+      }
+      drawSkyBeam(ctx, v.x, v.y, 88, 410, CRIMSON, s2);
+      drawCounterRotatingHalos(ctx, v.x, v.y, 128, 300, 3, CRIMSON, GOLD, s2);
+
+      // Colossal 8-frame Smoothly Interpolated Thần Long · Huyết Ảnh!
+      const dragFrame = s2 * 7.0;
+      const surgeScale = 0.72 + Math.sin(s2 * Math.PI) * 0.42;
+      drawThanLongInterpFrame(ctx, hnImg, dragFrame, v.x + 18, v.y - 98, 480 * surgeScale, 300 * surgeScale, false, 0.98);
+      // Mirror echo Blood Dragon silhouette swirling opposite side for epic full-arena coverage
+      drawThanLongInterpFrame(ctx, hnImg, Math.max(0, dragFrame - 1.2), v.x - 42, v.y - 68, 360 * surgeScale, 225 * surgeScale, true, 0.62);
+
+      // 4 Erupting Blood Spike Pillars (Huyết Liên) around the perimeter
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + s2 * 1.4;
+        const px = v.x + Math.cos(a) * rad * 0.44;
+        const py = v.y + Math.sin(a) * rad * 0.24 - 24;
+        drawHuyetNhanInterpFrame(ctx, hnImg, 1, s2 * 10 + i * 2, px, py, 165, 0, true, 1, 1, 0.88);
+      }
+
+      // 8 Orbiting Crimson Mahjong Tiles ("南", "中", "發", "白")
+      const glyphs = ['南', '中', '發', '東', '西', '北', '萬', '中'];
+      for (let m = 0; m < 8; m++) {
+        const ma = s2 * Math.PI * 3.8 + (m * Math.PI) / 4;
+        const mr = rad * (0.28 + 0.36 * Math.sin(s2 * Math.PI));
+        const mx = v.x + Math.cos(ma) * mr;
+        const my = v.y - 54 + Math.sin(ma) * mr * 0.42 - s2 * 24;
+        drawMahjongTileToken(ctx, mx, my, ma + prog * 4, glyphs[m], 1.15);
+      }
+    }
+    drawLingeringEmbers(ctx, v.x, v.y, rad * 0.82, 16, [SCARLET, CRIMSON, GOLD, '#ffffff'], prog, 7.1);
+    ctx.restore();
+    return;
+  }
+
+  // 2) SKILL 2: Huyết Ấn · Nhãn Giới (Row 2 — Blooming Giant Blood Eye + Crimson Vein Lightning + 6 Mahjong Seal Tiles)
+  if (v.kind === 'huyet_an' || sid === 'huyet_an_nhan_gioi' || v.kind === 'loiphap') {
+    const cx = v.x;
+    const cy = v.y;
+    const rad = Math.min(240, v.radius || 205);
+    if (prog < 0.2) {
+      drawTelegraphRing(ctx, cx, cy, rad, CRIMSON, prog / 0.2);
+    }
+    drawGroundRuneArray(ctx, cx, cy, rad * 0.9, prog * Math.PI * 3.2, CRIMSON, 8, alpha);
+    drawSkyBeam(ctx, cx, cy, 62, 320, CRIMSON, prog);
+    drawCounterRotatingHalos(ctx, cx, cy, rad * 0.56, 220, 2, CRIMSON, GOLD, prog);
+
+    // Smooth 8-frame Blood Eye Domain centerpiece
+    const eyeSize = rad * (0.9 + Math.sin(prog * Math.PI) * 0.42);
+    drawHuyetNhanInterpFrame(ctx, hnImg, 2, prog * 10, cx, cy - 58, eyeSize, 0, true, 1, 1, 0.98);
+    // Secondary ground blood spike erupting beneath eye
+    drawHuyetNhanInterpFrame(ctx, hnImg, 1, prog * 9, cx, cy - 16, rad * 1.05, 0, true, 1.1, 0.9, 0.78);
+
+    // Crimson lightning veins radiating from the eye
+    for (let b = 0; b < 4; b++) {
+      const ba = (b * Math.PI) / 2 + prog * 2.2;
+      drawJaggedLightning(ctx, cx, cy - 58, cx + Math.cos(ba) * rad * 0.82, cy - 12 + Math.sin(ba) * rad * 0.35, CRIMSON, prog * 14 + b, 6, 4);
+    }
+    const glyphs = ['南', '中', '發', '萬', '中', '南'];
+    for (let m = 0; m < 6; m++) {
+      const ma = prog * Math.PI * 4.2 + (m * Math.PI) / 3;
+      drawMahjongTileToken(ctx, cx + Math.cos(ma) * rad * 0.62, cy - 42 + Math.sin(ma) * rad * 0.26, ma, glyphs[m], 1.0);
+    }
+    if (prog > 0.24 && prog < 0.48) {
+      drawImpactFlashBurst(ctx, cx, cy - 56, 98, SCARLET, (prog - 0.24) / 0.24);
+    }
+    drawLingeringEmbers(ctx, cx, cy, rad * 0.85, 10, [SCARLET, GOLD, '#ffffff'], prog, 2.8);
+    ctx.restore();
+    return;
+  }
+
+  // 3) SKILL 1: Huyết Xé · Huyết Liên (Row 1 — Crimson Dash Trail + Cross Slash + Rising Blood Spikes & Shield)
+  if (v.kind === 'huyet_lien' || sid === 'huyet_xe_lien' || v.kind === 'hothe') {
+    if (v.tx !== undefined && v.ty !== undefined && Math.hypot(v.x - v.tx, v.y - v.ty) > 20) {
+      const dashAng = Math.atan2(v.y - v.ty, v.x - v.tx);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = CRIMSON;
+      ctx.lineWidth = 14 * (1 - prog * 0.6);
+      ctx.beginPath();
+      ctx.moveTo(v.tx, v.ty - 24);
+      ctx.lineTo(v.x, v.y - 24);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4 * (1 - prog * 0.6);
+      ctx.stroke();
+      ctx.restore();
+      drawHuyetNhanInterpFrame(ctx, hnImg, 0, prog * 11, (v.x + v.tx) / 2, (v.y + v.ty) / 2 - 22, 138, dashAng, true, 1.25, 0.9, 0.88);
+    }
+    drawGroundRuneArray(ctx, v.x, v.y, 128, prog * Math.PI * 3, CRIMSON, 8, alpha);
+    drawHuyetNhanInterpFrame(ctx, hnImg, 1, prog * 11, v.x, v.y - 32, 196 + prog * 28, 0, true, 1.1, 1.05, 0.96);
+
+    // Razor "Thập Tự Huyết" Crimson Cross Slash flash
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const crossLen = 96 * Math.sin(clamp01(prog * 1.4) * Math.PI);
+    ctx.strokeStyle = SCARLET;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(v.x - crossLen, v.y - 34);
+    ctx.lineTo(v.x + crossLen, v.y - 34);
+    ctx.moveTo(v.x, v.y - 34 - crossLen * 0.9);
+    ctx.lineTo(v.x, v.y - 34 + crossLen * 0.9);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+
+    drawLingeringEmbers(ctx, v.x, v.y, 92, 8, [SCARLET, GOLD, '#ffffff'], prog, 5.1);
+    ctx.restore();
+    return;
+  }
+
+  // 4) SKILL 3 & 3rd-Hit Combo: Bài Huyết · Vực Huyết / Dòng Huyết (Row 3 — Swirling Blood Vortex + Orbiting Mahjong Circle)
+  if (v.kind === 'vuc_huyet' || sid === 'bai_huyet_vuc' || sid === 'basic_huyet_combo3' || v.kind === 'danhoi') {
+    const isCombo3 = sid === 'basic_huyet_combo3';
+    const cx = isCombo3 ? v.tx ?? v.x : v.x;
+    const cy = isCombo3 ? v.ty ?? v.y : v.y;
+    const rad = isCombo3 ? v.radius || 165 : 148;
+    drawGroundRuneArray(ctx, cx, cy, rad * 0.85, prog * Math.PI * 4.5, isCombo3 ? CRIMSON : GOLD, 8, alpha);
+    drawHuyetNhanInterpFrame(ctx, hnImg, 3, prog * 15, cx, cy - 8, rad * 1.55, prog * 3.8, true, 1.15, 0.72, 0.96);
+    if (!isCombo3) {
+      drawSkyBeam(ctx, cx, cy, 48, 220, GOLD, prog);
+      drawHuyetNhanInterpFrame(ctx, hnImg, 2, prog * 8, cx, cy - 56, 120, 0, true, 1, 1, 0.8);
+    } else {
+      drawHuyetNhanInterpFrame(ctx, hnImg, 0, prog * 12, cx, cy - 22, 165, ang, true, 1.15, 1.15, 0.92);
+    }
+    const glyphs = ['南', '中', '發', '東', '西', '北'];
+    for (let m = 0; m < 6; m++) {
+      const ma = -prog * Math.PI * 4.5 + (m * Math.PI) / 3;
+      const rr = rad * (0.45 + 0.28 * Math.sin(prog * Math.PI));
+      drawMahjongTileToken(ctx, cx + Math.cos(ma) * rr, cy - 28 + Math.sin(ma) * rr * 0.42, ma, glyphs[m], 0.95);
+    }
+    drawLingeringEmbers(ctx, cx, cy, rad * 0.75, 9, [SCARLET, GOLD, '#ffffff'], prog, 3.9);
+    ctx.restore();
+    return;
+  }
+
+  // 5) BASIC ATTACK: Huyết Trảo (Row 0 — Smooth 8-frame Interpolated Crimson Crescent Claw + Flying Mahjong Seal)
+  const fly = clamp01(prog * 1.48);
+  const tx = v.tx ?? v.x + Math.cos(ang) * 245;
+  const ty = v.ty ?? v.y + Math.sin(ang) * 245;
+  const cx = v.x + (tx - v.x) * fly;
+  const cy = v.y - 22 + (ty - v.y) * fly;
+
+  // Dual-layer smooth interpolated Huyết Trảo crescent!
+  drawHuyetNhanInterpFrame(ctx, hnImg, 0, prog * 10.5, cx, cy, 128 + prog * 36, ang, true, 1.18, 1.12, 0.98);
+  // Crisp crimson motion ribbon behind claw
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = CRIMSON;
+  ctx.lineWidth = 7 * (1 - prog * 0.55);
+  ctx.beginPath();
+  ctx.moveTo(v.x, v.y - 22);
+  ctx.lineTo(cx, cy);
+  ctx.stroke();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.5 * (1 - prog * 0.6);
+  ctx.stroke();
+  ctx.restore();
+
+  drawMahjongTileToken(ctx, cx - Math.cos(ang) * 28, cy - Math.sin(ang) * 28, prog * 10, '南', 0.85);
+  if (prog > 0.42 && prog < 0.82) {
+    drawImpactFlashBurst(ctx, tx, ty - 22, 48, SCARLET, (prog - 0.42) / 0.4);
+  }
+  drawLingeringEmbers(ctx, cx, cy + 8, 42, 5, [SCARLET, GOLD, '#ffffff'], prog, 1.6);
+  ctx.restore();
+}
+
 export function renderUniqueSkillVfx(
   ctx: CanvasRenderingContext2D,
   v: ActiveVfx,
@@ -1326,6 +1628,22 @@ export function renderUniqueSkillVfx(
 
   // Special Skins & Signature Weapons exclusive animations across every skill & basic attack!
   const sidCheck = v.skillId || '';
+  if (
+    v.kind !== 'thien_kiep' &&
+    v.kind !== 'dotpha' &&
+    (v.casterSkinId === 'special_huyetnhan' ||
+      v.kind === 'huyet_trao' ||
+      v.kind === 'huyet_lien' ||
+      v.kind === 'huyet_an' ||
+      v.kind === 'vuc_huyet' ||
+      v.kind === 'than_long' ||
+      sidCheck.includes('huyet_') ||
+      sidCheck === 'bai_huyet_vuc' ||
+      sidCheck === 'than_long_huyet_anh')
+  ) {
+    renderHuyetNhanVfx(ctx, v, prog, sheets?.huyetNhan);
+    return true;
+  }
   if (
     v.kind !== 'thien_kiep' &&
     v.kind !== 'dotpha' &&

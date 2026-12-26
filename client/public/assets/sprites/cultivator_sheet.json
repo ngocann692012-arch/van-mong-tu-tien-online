@@ -55,6 +55,12 @@
       "label": "K-ON! · Mio Akiyama",
       "gender": "female",
       "adminOnly": true
+    },
+    {
+      "id": "special_huyetnhan",
+      "label": "Thần Toán · Huyết Nhãn [SSS]",
+      "gender": "male",
+      "adminOnly": true
     }
   ],
   "animations": {

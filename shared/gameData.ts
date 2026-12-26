@@ -1,7 +1,9 @@
+import { type SeaWorldId, isSeaWorld, getSeaMapDef } from './seaMaps.js';
+
 export const WORLD_WIDTH = 3840;
 export const WORLD_HEIGHT = 2160;
 
-export type WeaponId = 'kiem' | 'dao' | 'thuong' | 'phap' | 'hoa' | 'cung' | 'quat' | 'guitar' | 'ngoclong' | 'spacium' | 'bass';
+export type WeaponId = 'kiem' | 'dao' | 'thuong' | 'phap' | 'hoa' | 'cung' | 'quat' | 'guitar' | 'ngoclong' | 'spacium' | 'bass' | 'huyet_bai';
 export type SkillSlotId = 's1' | 's2' | 's3' | 's4';
 
 export type VfxKind =
@@ -32,6 +34,11 @@ export type VfxKind =
   | 'ultraman_pillar'
   | 'mio_bass_wave'
   | 'mio_amp_drop'
+  | 'huyet_trao'
+  | 'huyet_lien'
+  | 'huyet_an'
+  | 'vuc_huyet'
+  | 'than_long'
   | 'unknown_slash'
   | 'unknown_beam'
   | 'unknown_pillar'
@@ -1049,6 +1056,96 @@ export const WEAPONS: WeaponDef[] = [
       },
     ],
   },
+  {
+    id: 'huyet_bai',
+    name: 'Huyết Bài',
+    weaponLabel: 'Huyết Bài · Thiên Cơ [SSS]',
+    sectName: 'Thần Toán · Huyết Nhãn [SSS]',
+    title: 'Chiêm Đoán · Huyết Mạch · Thần Long',
+    color: '#ff385c',
+    accent: '#ffd466',
+    requiredSkinId: 'special_huyetnhan',
+    mechanicTitle: 'Độc Quyền SSS · Huyết Trảo · Bài Thiên Cơ & Thần Long Huyết Ảnh',
+    mechanicDesc: 'Vũ khí tối thượng độc quyền Skin Thần Toán · Huyết Nhãn [SSS]. Đánh thường phóng Huyết Trảo liên kích; đòn thứ 3 xoay Dòng Huyết nổ vùng + hút 12% máu!',
+    stats: { atk: 100, range: 94, control: 96, sustain: 94 },
+    basicAttack: {
+      name: 'HUYẾT TRẢO',
+      desc: 'Triệu hồi Huyết Trảo xé gió tầm 395px; đòn thứ 3 bùng Dòng Huyết lưỡi liềm xoay bạo kích & hút 12% KH.',
+      cooldownMs: 240,
+      range: 395,
+      damageMult: 1.18,
+      vfx: 'huyet_trao',
+      critChance: 0.34,
+      critMult: 1.9,
+      aoeRadius: 120,
+      lifestealPct: 0.12,
+      comboEvery: 3,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'huyet_xe_lien',
+        name: 'Huyết Xé',
+        hotkey: '1',
+        mpCost: 50,
+        cooldownMs: 6500,
+        damageMult: 1.65,
+        color: '#ff385c',
+        vfx: 'huyet_lien',
+        behavior: 'dash_shield',
+        range: 280,
+        dashPx: 195,
+        aoeRadius: 170,
+        description: 'Lướt Huyết Xé 195px triệu hồi Gai Huyết Liên + Thập Tự Huyết & dựng Hộ Thể Huyết Mạch giảm 50% sát thương 6s.',
+      },
+      {
+        slot: 's2',
+        id: 'huyet_an_nhan_gioi',
+        name: 'Nhãn Giới',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 3600,
+        damageMult: 3.1,
+        color: '#ff245b',
+        vfx: 'huyet_an',
+        behavior: 'aoe_targeted',
+        range: 490,
+        aoeRadius: 210,
+        description: 'Mở Huyết Ấn · Nhãn Giới khổng lồ với 8 quân bài Mạt Chược trấn áp diện rộng 210px.',
+      },
+      {
+        slot: 's3',
+        id: 'bai_huyet_vuc',
+        name: 'Vực Huyết',
+        hotkey: '3',
+        mpCost: 40,
+        cooldownMs: 5500,
+        damageMult: 0,
+        color: '#ffd466',
+        vfx: 'vuc_huyet',
+        behavior: 'heal',
+        range: 0,
+        description: 'Kích hoạt Bài Huyết Thiên Cơ & Vực Huyết hồi 44% Khí Huyết và 40% Linh Lực tức thì.',
+      },
+      {
+        slot: 's4',
+        id: 'than_long_huyet_anh',
+        name: 'Thần Long',
+        hotkey: '4',
+        mpCost: 140,
+        cooldownMs: 6800,
+        damageMult: 4.55,
+        color: '#ff1446',
+        vfx: 'than_long',
+        behavior: 'aoe_self',
+        range: 480,
+        aoeRadius: 480,
+        lifestealPct: 0.16,
+        knockbackPx: 110,
+        description: 'TUYỆT KỸ: Triệu hồi Thần Long Huyết Ảnh khổng lồ quét sạch 480px chiến trường + hút 16% máu!',
+      },
+    ],
+  },
 ];
 
 export const WEAPON_MAP: Record<WeaponId, WeaponDef> = Object.fromEntries(
@@ -1084,7 +1181,8 @@ export type SkinId =
   | 'admin_yui'
   | 'special_thanhhuyen'
   | 'special_ultraman'
-  | 'special_mio';
+  | 'special_mio'
+  | 'special_huyetnhan';
 
 export interface SkinDef {
   id: SkinId;
@@ -1148,6 +1246,17 @@ export const SKINS: SkinDef[] = [
     signatureWeaponId: 'bass',
     portraitUrl: '/assets/sprites/mio_portrait.png?v=4',
     tagline: 'Vũ khí riêng: Bass Elizabass · Sóng Trầm Equalizer & Loa Amp Bass Solo',
+  },
+  {
+    id: 'special_huyetnhan',
+    label: 'Thần Toán · Huyết Nhãn [SSS]',
+    gender: 'male',
+    row: 10,
+    accent: '#ff385c',
+    adminOnly: true,
+    signatureWeaponId: 'huyet_bai',
+    portraitUrl: '/assets/sprites/huyetnhan_portrait.png?v=1',
+    tagline: 'Vũ khí riêng: Huyết Bài Thiên Cơ · Nhãn Giới & Tuyệt Kỹ Thần Long Huyết Ảnh',
   },
 ];
 
@@ -1272,7 +1381,12 @@ export interface RealmDef {
     | 'Đại La'
     | 'Tiên Vương'
     | 'Tiên Đế'
-    | 'Hồng Mông';
+    | 'Hồng Mông'
+    | 'Thái Cổ'
+    | 'Hỗn Độn'
+    | 'Sáng Thế'
+    | 'Chúa Tể'
+    | 'Vĩnh Hằng';
   roman: string;
   minLevel?: number;
   maxHp: number;
@@ -1289,57 +1403,82 @@ export interface RealmDef {
 }
 
 export const REALMS: RealmDef[] = [
-  // PHÀM GIỚI (0..22) — preserved IDs for 100% existing save compatibility, re-mapped cleanly to Lv 1..100
-  { id: 0, name: 'Luyện Khí I', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'I', minLevel: 1, maxHp: 900, maxMp: 450, maxTuVi: 2400, baseAtk: 55, qiPerSec: 8, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
-  { id: 1, name: 'Luyện Khí II', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'II', minLevel: 2, maxHp: 1350, maxMp: 680, maxTuVi: 5000, baseAtk: 82, qiPerSec: 11, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
-  { id: 2, name: 'Luyện Khí III', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'III', minLevel: 4, maxHp: 2000, maxMp: 1000, maxTuVi: 9200, baseAtk: 120, qiPerSec: 15, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
-  { id: 3, name: 'Luyện Khí IV', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'IV', minLevel: 6, maxHp: 2900, maxMp: 1450, maxTuVi: 16000, baseAtk: 170, qiPerSec: 20, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
-  { id: 4, name: 'Luyện Khí V', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'V', minLevel: 8, maxHp: 4200, maxMp: 2100, maxTuVi: 27000, baseAtk: 235, qiPerSec: 26, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
-  { id: 5, name: 'Luyện Khí VI', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'VI', minLevel: 10, maxHp: 6000, maxMp: 3000, maxTuVi: 45000, baseAtk: 320, qiPerSec: 34, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
-  { id: 6, name: 'Luyện Khí VII', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'VII', minLevel: 12, maxHp: 8500, maxMp: 4200, maxTuVi: 72000, baseAtk: 430, qiPerSec: 44, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
-  { id: 7, name: 'Luyện Khí VIII', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'VIII', minLevel: 14, maxHp: 12000, maxMp: 5800, maxTuVi: 115000, baseAtk: 570, qiPerSec: 56, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
-  { id: 8, name: 'Luyện Khí IX', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'IX', minLevel: 16, maxHp: 17000, maxMp: 8200, maxTuVi: 185000, baseAtk: 750, qiPerSec: 72, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.50, isMajorBreakthrough: true, breakthroughItemId: 'truc_co_dan', breakthroughItemQty: 1 },
-  { id: 9, name: 'Trúc Cơ I', shortTag: 'Trúc Cơ', tier: 'Trúc Cơ', roman: 'I', minLevel: 18, maxHp: 25000, maxMp: 12000, maxTuVi: 300000, baseAtk: 1080, qiPerSec: 105, variant: 'jade', badgeColor: '#3ec79a', breakthroughRate: 0.80 },
-  { id: 10, name: 'Trúc Cơ II', shortTag: 'Trúc Cơ', tier: 'Trúc Cơ', roman: 'II', minLevel: 20, maxHp: 36000, maxMp: 17000, maxTuVi: 480000, baseAtk: 1520, qiPerSec: 145, variant: 'jade', badgeColor: '#3ec79a', breakthroughRate: 0.80 },
-  { id: 11, name: 'Trúc Cơ III', shortTag: 'Trúc Cơ', tier: 'Trúc Cơ', roman: 'III', minLevel: 22, maxHp: 52000, maxMp: 24500, maxTuVi: 760000, baseAtk: 2150, qiPerSec: 200, variant: 'jade', badgeColor: '#3ec79a', breakthroughRate: 0.50, isMajorBreakthrough: true, breakthroughItemId: 'ket_kim_dan', breakthroughItemQty: 1 },
-  { id: 12, name: 'Kim Đan I', shortTag: 'Kim Đan', tier: 'Kim Đan', roman: 'I', minLevel: 25, maxHp: 78000, maxMp: 36000, maxTuVi: 1220000, baseAtk: 3150, qiPerSec: 290, variant: 'gold', badgeColor: '#f0b840', breakthroughRate: 0.80 },
-  { id: 13, name: 'Kim Đan II', shortTag: 'Kim Đan', tier: 'Kim Đan', roman: 'II', minLevel: 28, maxHp: 112000, maxMp: 52000, maxTuVi: 1950000, baseAtk: 4400, qiPerSec: 400, variant: 'gold', badgeColor: '#f0b840', breakthroughRate: 0.80 },
-  { id: 14, name: 'Kim Đan III', shortTag: 'Kim Đan', tier: 'Kim Đan', roman: 'III', minLevel: 31, maxHp: 165000, maxMp: 76000, maxTuVi: 3100000, baseAtk: 6200, qiPerSec: 560, variant: 'gold', badgeColor: '#f0b840', breakthroughRate: 0.50, isMajorBreakthrough: true, breakthroughItemId: 'hoa_anh_dan', breakthroughItemQty: 1 },
-  { id: 15, name: 'Nguyên Anh I', shortTag: 'Nguyên Anh', tier: 'Nguyên Anh', roman: 'I', minLevel: 34, maxHp: 250000, maxMp: 115000, maxTuVi: 4900000, baseAtk: 9200, qiPerSec: 820, variant: 'violet', badgeColor: '#b876ff', breakthroughRate: 0.80 },
-  { id: 16, name: 'Nguyên Anh II', shortTag: 'Nguyên Anh', tier: 'Nguyên Anh', roman: 'II', minLevel: 37, maxHp: 380000, maxMp: 175000, maxTuVi: 7800000, baseAtk: 13500, qiPerSec: 1180, variant: 'violet', badgeColor: '#b876ff', breakthroughRate: 0.50, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 1 },
-  { id: 17, name: 'Hóa Thần I', shortTag: 'Hóa Thần', tier: 'Hóa Thần', roman: 'I', minLevel: 40, maxHp: 580000, maxMp: 265000, maxTuVi: 12500000, baseAtk: 20000, qiPerSec: 1750, variant: 'violet', badgeColor: '#ff70c8', breakthroughRate: 0.78 },
-  { id: 18, name: 'Hóa Thần II', shortTag: 'Hóa Thần', tier: 'Hóa Thần', roman: 'II', minLevel: 43, maxHp: 860000, maxMp: 390000, maxTuVi: 20000000, baseAtk: 29000, qiPerSec: 2500, variant: 'violet', badgeColor: '#ff70c8', breakthroughRate: 0.75 },
-  { id: 19, name: 'Hóa Thần III', shortTag: 'Hóa Thần', tier: 'Hóa Thần', roman: 'III', minLevel: 46, maxHp: 1280000, maxMp: 580000, maxTuVi: 32000000, baseAtk: 42000, qiPerSec: 3600, variant: 'violet', badgeColor: '#ff70c8', breakthroughRate: 0.45, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 2 },
-  { id: 20, name: 'Đại Thừa I', shortTag: 'Đại Thừa', tier: 'Đại Thừa', roman: 'I', minLevel: 49, maxHp: 1950000, maxMp: 880000, maxTuVi: 51000000, baseAtk: 62000, qiPerSec: 5200, variant: 'gold', badgeColor: '#ffe27a', breakthroughRate: 0.75 },
-  { id: 21, name: 'Đại Thừa II', shortTag: 'Đại Thừa', tier: 'Đại Thừa', roman: 'II', minLevel: 52, maxHp: 2950000, maxMp: 1320000, maxTuVi: 82000000, baseAtk: 90000, qiPerSec: 7500, variant: 'gold', badgeColor: '#ffe27a', breakthroughRate: 0.40, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 2 },
-  { id: 22, name: 'Độ Kiếp Kỳ', shortTag: 'Độ Kiếp', tier: 'Độ Kiếp', roman: 'IX', minLevel: 55, maxHp: 4600000, maxMp: 2050000, maxTuVi: 135000000, baseAtk: 135000, qiPerSec: 11000, variant: 'violet', badgeColor: '#ff5eb8', breakthroughRate: 0.35, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 3 },
+  // PHÀM GIỚI (0..22) — preserved IDs, re-balanced for long rewarding progression across Lv 1..250 & 13 Sea Maps!
+  { id: 0, name: 'Luyện Khí I', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'I', minLevel: 1, maxHp: 900, maxMp: 450, maxTuVi: 3600, baseAtk: 55, qiPerSec: 7, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
+  { id: 1, name: 'Luyện Khí II', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'II', minLevel: 2, maxHp: 1350, maxMp: 680, maxTuVi: 8000, baseAtk: 82, qiPerSec: 10, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
+  { id: 2, name: 'Luyện Khí III', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'III', minLevel: 4, maxHp: 2000, maxMp: 1000, maxTuVi: 15500, baseAtk: 120, qiPerSec: 13, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
+  { id: 3, name: 'Luyện Khí IV', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'IV', minLevel: 6, maxHp: 2900, maxMp: 1450, maxTuVi: 28000, baseAtk: 170, qiPerSec: 17, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
+  { id: 4, name: 'Luyện Khí V', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'V', minLevel: 8, maxHp: 4200, maxMp: 2100, maxTuVi: 48000, baseAtk: 235, qiPerSec: 22, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
+  { id: 5, name: 'Luyện Khí VI', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'VI', minLevel: 10, maxHp: 6000, maxMp: 3000, maxTuVi: 82000, baseAtk: 320, qiPerSec: 28, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
+  { id: 6, name: 'Luyện Khí VII', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'VII', minLevel: 12, maxHp: 8500, maxMp: 4200, maxTuVi: 138000, baseAtk: 430, qiPerSec: 36, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
+  { id: 7, name: 'Luyện Khí VIII', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'VIII', minLevel: 13, maxHp: 12000, maxMp: 5800, maxTuVi: 230000, baseAtk: 570, qiPerSec: 46, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.80 },
+  { id: 8, name: 'Luyện Khí IX', shortTag: 'Luyện Khí', tier: 'Luyện Khí', roman: 'IX', minLevel: 14, maxHp: 17000, maxMp: 8200, maxTuVi: 380000, baseAtk: 750, qiPerSec: 58, variant: 'cyan', badgeColor: '#4da8da', breakthroughRate: 0.50, isMajorBreakthrough: true, breakthroughItemId: 'truc_co_dan', breakthroughItemQty: 1 },
+  { id: 9, name: 'Trúc Cơ I', shortTag: 'Trúc Cơ', tier: 'Trúc Cơ', roman: 'I', minLevel: 15, maxHp: 25000, maxMp: 12000, maxTuVi: 680000, baseAtk: 1080, qiPerSec: 82, variant: 'jade', badgeColor: '#3ec79a', breakthroughRate: 0.80 },
+  { id: 10, name: 'Trúc Cơ II', shortTag: 'Trúc Cơ', tier: 'Trúc Cơ', roman: 'II', minLevel: 18, maxHp: 36000, maxMp: 17000, maxTuVi: 1150000, baseAtk: 1520, qiPerSec: 112, variant: 'jade', badgeColor: '#3ec79a', breakthroughRate: 0.80 },
+  { id: 11, name: 'Trúc Cơ III', shortTag: 'Trúc Cơ', tier: 'Trúc Cơ', roman: 'III', minLevel: 21, maxHp: 52000, maxMp: 24500, maxTuVi: 1950000, baseAtk: 2150, qiPerSec: 152, variant: 'jade', badgeColor: '#3ec79a', breakthroughRate: 0.50, isMajorBreakthrough: true, breakthroughItemId: 'ket_kim_dan', breakthroughItemQty: 1 },
+  { id: 12, name: 'Kim Đan I', shortTag: 'Kim Đan', tier: 'Kim Đan', roman: 'I', minLevel: 25, maxHp: 78000, maxMp: 36000, maxTuVi: 3400000, baseAtk: 3150, qiPerSec: 215, variant: 'gold', badgeColor: '#f0b840', breakthroughRate: 0.78 },
+  { id: 13, name: 'Kim Đan II', shortTag: 'Kim Đan', tier: 'Kim Đan', roman: 'II', minLevel: 29, maxHp: 112000, maxMp: 52000, maxTuVi: 5600000, baseAtk: 4400, qiPerSec: 295, variant: 'gold', badgeColor: '#f0b840', breakthroughRate: 0.76 },
+  { id: 14, name: 'Kim Đan III', shortTag: 'Kim Đan', tier: 'Kim Đan', roman: 'III', minLevel: 32, maxHp: 165000, maxMp: 76000, maxTuVi: 9200000, baseAtk: 6200, qiPerSec: 405, variant: 'gold', badgeColor: '#f0b840', breakthroughRate: 0.48, isMajorBreakthrough: true, breakthroughItemId: 'hai_linh_chau', breakthroughItemQty: 2 },
+  { id: 15, name: 'Nguyên Anh I', shortTag: 'Nguyên Anh', tier: 'Nguyên Anh', roman: 'I', minLevel: 36, maxHp: 250000, maxMp: 115000, maxTuVi: 15200000, baseAtk: 9200, qiPerSec: 580, variant: 'violet', badgeColor: '#b876ff', breakthroughRate: 0.75 },
+  { id: 16, name: 'Nguyên Anh II', shortTag: 'Nguyên Anh', tier: 'Nguyên Anh', roman: 'II', minLevel: 42, maxHp: 380000, maxMp: 175000, maxTuVi: 24800000, baseAtk: 13500, qiPerSec: 830, variant: 'violet', badgeColor: '#b876ff', breakthroughRate: 0.46, isMajorBreakthrough: true, breakthroughItemId: 'hai_linh_chau', breakthroughItemQty: 3 },
+  { id: 17, name: 'Hóa Thần I', shortTag: 'Hóa Thần', tier: 'Hóa Thần', roman: 'I', minLevel: 48, maxHp: 580000, maxMp: 265000, maxTuVi: 41000000, baseAtk: 20000, qiPerSec: 1200, variant: 'violet', badgeColor: '#ff70c8', breakthroughRate: 0.74 },
+  { id: 18, name: 'Hóa Thần II', shortTag: 'Hóa Thần', tier: 'Hóa Thần', roman: 'II', minLevel: 52, maxHp: 860000, maxMp: 390000, maxTuVi: 68000000, baseAtk: 29000, qiPerSec: 1720, variant: 'violet', badgeColor: '#ff70c8', breakthroughRate: 0.72 },
+  { id: 19, name: 'Hóa Thần III', shortTag: 'Hóa Thần', tier: 'Hóa Thần', roman: 'III', minLevel: 56, maxHp: 1280000, maxMp: 580000, maxTuVi: 112000000, baseAtk: 42000, qiPerSec: 2450, variant: 'violet', badgeColor: '#ff70c8', breakthroughRate: 0.44, isMajorBreakthrough: true, breakthroughItemId: 'hai_linh_chau', breakthroughItemQty: 5 },
+  { id: 20, name: 'Đại Thừa I', shortTag: 'Đại Thừa', tier: 'Đại Thừa', roman: 'I', minLevel: 60, maxHp: 1950000, maxMp: 880000, maxTuVi: 185000000, baseAtk: 62000, qiPerSec: 3500, variant: 'gold', badgeColor: '#ffe27a', breakthroughRate: 0.72 },
+  { id: 21, name: 'Đại Thừa II', shortTag: 'Đại Thừa', tier: 'Đại Thừa', roman: 'II', minLevel: 67, maxHp: 2950000, maxMp: 1320000, maxTuVi: 305000000, baseAtk: 90000, qiPerSec: 5000, variant: 'gold', badgeColor: '#ffe27a', breakthroughRate: 0.40, isMajorBreakthrough: true, breakthroughItemId: 'thien_kiem_tinh', breakthroughItemQty: 2 },
+  { id: 22, name: 'Độ Kiếp Kỳ', shortTag: 'Độ Kiếp', tier: 'Độ Kiếp', roman: 'IX', minLevel: 74, maxHp: 4600000, maxMp: 2050000, maxTuVi: 510000000, baseAtk: 135000, qiPerSec: 7200, variant: 'violet', badgeColor: '#ff5eb8', breakthroughRate: 0.36, isMajorBreakthrough: true, breakthroughItemId: 'thien_kiem_tinh', breakthroughItemQty: 4 },
   // TIÊN GIỚI (23..40)
-  { id: 23, name: 'Chân Tiên I', shortTag: 'Chân Tiên', tier: 'Chân Tiên', roman: 'I', minLevel: 58, maxHp: 7200000, maxMp: 3200000, maxTuVi: 210000000, baseAtk: 205000, qiPerSec: 16000, variant: 'gold', badgeColor: '#fff0a8', breakthroughRate: 0.72 },
-  { id: 24, name: 'Chân Tiên II', shortTag: 'Chân Tiên', tier: 'Chân Tiên', roman: 'II', minLevel: 60, maxHp: 10500000, maxMp: 4600000, maxTuVi: 320000000, baseAtk: 290000, qiPerSec: 22000, variant: 'gold', badgeColor: '#fff0a8', breakthroughRate: 0.70 },
-  { id: 25, name: 'Chân Tiên III', shortTag: 'Chân Tiên', tier: 'Chân Tiên', roman: 'III', minLevel: 62, maxHp: 15200000, maxMp: 6600000, maxTuVi: 480000000, baseAtk: 410000, qiPerSec: 30000, variant: 'gold', badgeColor: '#fff0a8', breakthroughRate: 0.45, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 3 },
-  { id: 26, name: 'Địa Tiên I', shortTag: 'Địa Tiên', tier: 'Địa Tiên', roman: 'I', minLevel: 64, maxHp: 22000000, maxMp: 9500000, maxTuVi: 720000000, baseAtk: 580000, qiPerSec: 41000, variant: 'jade', badgeColor: '#66f5b0', breakthroughRate: 0.70 },
-  { id: 27, name: 'Địa Tiên II', shortTag: 'Địa Tiên', tier: 'Địa Tiên', roman: 'II', minLevel: 66, maxHp: 31500000, maxMp: 13600000, maxTuVi: 1050000000, baseAtk: 810000, qiPerSec: 55000, variant: 'jade', badgeColor: '#66f5b0', breakthroughRate: 0.68 },
-  { id: 28, name: 'Địa Tiên III', shortTag: 'Địa Tiên', tier: 'Địa Tiên', roman: 'III', minLevel: 68, maxHp: 45000000, maxMp: 19200000, maxTuVi: 1550000000, baseAtk: 1140000, qiPerSec: 74000, variant: 'jade', badgeColor: '#66f5b0', breakthroughRate: 0.42, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 4 },
-  { id: 29, name: 'Thiên Tiên I', shortTag: 'Thiên Tiên', tier: 'Thiên Tiên', roman: 'I', minLevel: 70, maxHp: 64000000, maxMp: 27500000, maxTuVi: 2250000000, baseAtk: 1600000, qiPerSec: 98000, variant: 'cyan', badgeColor: '#6be6ff', breakthroughRate: 0.68 },
-  { id: 30, name: 'Thiên Tiên II', shortTag: 'Thiên Tiên', tier: 'Thiên Tiên', roman: 'II', minLevel: 72, maxHp: 90000000, maxMp: 38500000, maxTuVi: 3300000000, baseAtk: 2250000, qiPerSec: 130000, variant: 'cyan', badgeColor: '#6be6ff', breakthroughRate: 0.66 },
-  { id: 31, name: 'Thiên Tiên III', shortTag: 'Thiên Tiên', tier: 'Thiên Tiên', roman: 'III', minLevel: 74, maxHp: 128000000, maxMp: 54000000, maxTuVi: 4800000000, baseAtk: 3150000, qiPerSec: 172000, variant: 'cyan', badgeColor: '#6be6ff', breakthroughRate: 0.40, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 4 },
-  { id: 32, name: 'Kim Tiên I', shortTag: 'Kim Tiên', tier: 'Kim Tiên', roman: 'I', minLevel: 76, maxHp: 180000000, maxMp: 76000000, maxTuVi: 7000000000, baseAtk: 4400000, qiPerSec: 225000, variant: 'gold', badgeColor: '#ffcb47', breakthroughRate: 0.65 },
-  { id: 33, name: 'Kim Tiên II', shortTag: 'Kim Tiên', tier: 'Kim Tiên', roman: 'II', minLevel: 78, maxHp: 255000000, maxMp: 106000000, maxTuVi: 10200000000, baseAtk: 6150000, qiPerSec: 295000, variant: 'gold', badgeColor: '#ffcb47', breakthroughRate: 0.64 },
-  { id: 34, name: 'Kim Tiên III', shortTag: 'Kim Tiên', tier: 'Kim Tiên', roman: 'III', minLevel: 80, maxHp: 360000000, maxMp: 150000000, maxTuVi: 15000000000, baseAtk: 8600000, qiPerSec: 390000, variant: 'gold', badgeColor: '#ffcb47', breakthroughRate: 0.38, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 5 },
-  { id: 35, name: 'Thái Ất I', shortTag: 'Thái Ất', tier: 'Thái Ất', roman: 'I', minLevel: 82, maxHp: 510000000, maxMp: 210000000, maxTuVi: 22000000000, baseAtk: 12000000, qiPerSec: 510000, variant: 'violet', badgeColor: '#d094ff', breakthroughRate: 0.64 },
-  { id: 36, name: 'Thái Ất II', shortTag: 'Thái Ất', tier: 'Thái Ất', roman: 'II', minLevel: 84, maxHp: 720000000, maxMp: 295000000, maxTuVi: 32000000000, baseAtk: 16800000, qiPerSec: 670000, variant: 'violet', badgeColor: '#d094ff', breakthroughRate: 0.62 },
-  { id: 37, name: 'Thái Ất III', shortTag: 'Thái Ất', tier: 'Thái Ất', roman: 'III', minLevel: 86, maxHp: 1020000000, maxMp: 415000000, maxTuVi: 47000000000, baseAtk: 23500000, qiPerSec: 880000, variant: 'violet', badgeColor: '#d094ff', breakthroughRate: 0.36, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 5 },
-  { id: 38, name: 'Đại La I', shortTag: 'Đại La', tier: 'Đại La', roman: 'I', minLevel: 88, maxHp: 1450000000, maxMp: 580000000, maxTuVi: 69000000000, baseAtk: 33000000, qiPerSec: 1150000, variant: 'violet', badgeColor: '#ff70e8', breakthroughRate: 0.60 },
-  { id: 39, name: 'Đại La II', shortTag: 'Đại La', tier: 'Đại La', roman: 'II', minLevel: 90, maxHp: 2050000000, maxMp: 820000000, maxTuVi: 100000000000, baseAtk: 46000000, qiPerSec: 1500000, variant: 'violet', badgeColor: '#ff70e8', breakthroughRate: 0.58 },
-  { id: 40, name: 'Đại La III', shortTag: 'Đại La', tier: 'Đại La', roman: 'III', minLevel: 92, maxHp: 2900000000, maxMp: 1150000000, maxTuVi: 148000000000, baseAtk: 64500000, qiPerSec: 1960000, variant: 'violet', badgeColor: '#ff70e8', breakthroughRate: 0.35, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 6 },
+  { id: 23, name: 'Chân Tiên I', shortTag: 'Chân Tiên', tier: 'Chân Tiên', roman: 'I', minLevel: 88, maxHp: 7200000, maxMp: 3200000, maxTuVi: 840000000, baseAtk: 205000, qiPerSec: 10500, variant: 'gold', badgeColor: '#fff0a8', breakthroughRate: 0.70 },
+  { id: 24, name: 'Chân Tiên II', shortTag: 'Chân Tiên', tier: 'Chân Tiên', roman: 'II', minLevel: 93, maxHp: 10500000, maxMp: 4600000, maxTuVi: 1350000000, baseAtk: 290000, qiPerSec: 14500, variant: 'gold', badgeColor: '#fff0a8', breakthroughRate: 0.68 },
+  { id: 25, name: 'Chân Tiên III', shortTag: 'Chân Tiên', tier: 'Chân Tiên', roman: 'III', minLevel: 98, maxHp: 15200000, maxMp: 6600000, maxTuVi: 2150000000, baseAtk: 410000, qiPerSec: 20000, variant: 'gold', badgeColor: '#fff0a8', breakthroughRate: 0.42, isMajorBreakthrough: true, breakthroughItemId: 'thien_kiem_tinh', breakthroughItemQty: 6 },
+  { id: 26, name: 'Địa Tiên I', shortTag: 'Địa Tiên', tier: 'Địa Tiên', roman: 'I', minLevel: 104, maxHp: 22000000, maxMp: 9500000, maxTuVi: 3400000000, baseAtk: 580000, qiPerSec: 27000, variant: 'jade', badgeColor: '#66f5b0', breakthroughRate: 0.68 },
+  { id: 27, name: 'Địa Tiên II', shortTag: 'Địa Tiên', tier: 'Địa Tiên', roman: 'II', minLevel: 110, maxHp: 31500000, maxMp: 13600000, maxTuVi: 5300000000, baseAtk: 810000, qiPerSec: 36000, variant: 'jade', badgeColor: '#66f5b0', breakthroughRate: 0.66 },
+  { id: 28, name: 'Địa Tiên III', shortTag: 'Địa Tiên', tier: 'Địa Tiên', roman: 'III', minLevel: 116, maxHp: 45000000, maxMp: 19200000, maxTuVi: 8300000000, baseAtk: 1140000, qiPerSec: 48000, variant: 'jade', badgeColor: '#66f5b0', breakthroughRate: 0.40, isMajorBreakthrough: true, breakthroughItemId: 'loi_bang_hach', breakthroughItemQty: 3 },
+  { id: 29, name: 'Thiên Tiên I', shortTag: 'Thiên Tiên', tier: 'Thiên Tiên', roman: 'I', minLevel: 122, maxHp: 64000000, maxMp: 27500000, maxTuVi: 13000000000, baseAtk: 1600000, qiPerSec: 64000, variant: 'cyan', badgeColor: '#6be6ff', breakthroughRate: 0.66 },
+  { id: 30, name: 'Thiên Tiên II', shortTag: 'Thiên Tiên', tier: 'Thiên Tiên', roman: 'II', minLevel: 126, maxHp: 90000000, maxMp: 38500000, maxTuVi: 20000000000, baseAtk: 2250000, qiPerSec: 85000, variant: 'cyan', badgeColor: '#6be6ff', breakthroughRate: 0.64 },
+  { id: 31, name: 'Thiên Tiên III', shortTag: 'Thiên Tiên', tier: 'Thiên Tiên', roman: 'III', minLevel: 130, maxHp: 128000000, maxMp: 54000000, maxTuVi: 31000000000, baseAtk: 3150000, qiPerSec: 112000, variant: 'cyan', badgeColor: '#6be6ff', breakthroughRate: 0.38, isMajorBreakthrough: true, breakthroughItemId: 'loi_bang_hach', breakthroughItemQty: 5 },
+  { id: 32, name: 'Kim Tiên I', shortTag: 'Kim Tiên', tier: 'Kim Tiên', roman: 'I', minLevel: 134, maxHp: 180000000, maxMp: 76000000, maxTuVi: 48000000000, baseAtk: 4400000, qiPerSec: 148000, variant: 'gold', badgeColor: '#ffcb47', breakthroughRate: 0.64 },
+  { id: 33, name: 'Kim Tiên II', shortTag: 'Kim Tiên', tier: 'Kim Tiên', roman: 'II', minLevel: 137, maxHp: 255000000, maxMp: 106000000, maxTuVi: 74000000000, baseAtk: 6150000, qiPerSec: 195000, variant: 'gold', badgeColor: '#ffcb47', breakthroughRate: 0.62 },
+  { id: 34, name: 'Kim Tiên III', shortTag: 'Kim Tiên', tier: 'Kim Tiên', roman: 'III', minLevel: 140, maxHp: 360000000, maxMp: 150000000, maxTuVi: 115000000000, baseAtk: 8600000, qiPerSec: 256000, variant: 'gold', badgeColor: '#ffcb47', breakthroughRate: 0.36, isMajorBreakthrough: true, breakthroughItemId: 'loi_bang_hach', breakthroughItemQty: 7 },
+  { id: 35, name: 'Thái Ất I', shortTag: 'Thái Ất', tier: 'Thái Ất', roman: 'I', minLevel: 142, maxHp: 510000000, maxMp: 210000000, maxTuVi: 178000000000, baseAtk: 12000000, qiPerSec: 335000, variant: 'violet', badgeColor: '#d094ff', breakthroughRate: 0.62 },
+  { id: 36, name: 'Thái Ất II', shortTag: 'Thái Ất', tier: 'Thái Ất', roman: 'II', minLevel: 146, maxHp: 720000000, maxMp: 295000000, maxTuVi: 275000000000, baseAtk: 16800000, qiPerSec: 440000, variant: 'violet', badgeColor: '#d094ff', breakthroughRate: 0.60 },
+  { id: 37, name: 'Thái Ất III', shortTag: 'Thái Ất', tier: 'Thái Ất', roman: 'III', minLevel: 150, maxHp: 1020000000, maxMp: 415000000, maxTuVi: 425000000000, baseAtk: 23500000, qiPerSec: 580000, variant: 'violet', badgeColor: '#d094ff', breakthroughRate: 0.35, isMajorBreakthrough: true, breakthroughItemId: 'long_linh_cot', breakthroughItemQty: 3 },
+  { id: 38, name: 'Đại La I', shortTag: 'Đại La', tier: 'Đại La', roman: 'I', minLevel: 154, maxHp: 1450000000, maxMp: 580000000, maxTuVi: 660000000000, baseAtk: 33000000, qiPerSec: 760000, variant: 'violet', badgeColor: '#ff70e8', breakthroughRate: 0.60 },
+  { id: 39, name: 'Đại La II', shortTag: 'Đại La', tier: 'Đại La', roman: 'II', minLevel: 158, maxHp: 2050000000, maxMp: 820000000, maxTuVi: 1020000000000, baseAtk: 46000000, qiPerSec: 990000, variant: 'violet', badgeColor: '#ff70e8', breakthroughRate: 0.58 },
+  { id: 40, name: 'Đại La III', shortTag: 'Đại La', tier: 'Đại La', roman: 'III', minLevel: 162, maxHp: 2900000000, maxMp: 1150000000, maxTuVi: 1580000000000, baseAtk: 64500000, qiPerSec: 1300000, variant: 'violet', badgeColor: '#ff70e8', breakthroughRate: 0.34, isMajorBreakthrough: true, breakthroughItemId: 'long_linh_cot', breakthroughItemQty: 5 },
   // THẦN / ĐẠO GIỚI (41..47)
-  { id: 41, name: 'Tiên Vương I', shortTag: 'Tiên Vương', tier: 'Tiên Vương', roman: 'I', minLevel: 94, maxHp: 4100000000, maxMp: 1620000000, maxTuVi: 220000000000, baseAtk: 90000000, qiPerSec: 2560000, variant: 'gold', badgeColor: '#ff9640', breakthroughRate: 0.58 },
-  { id: 42, name: 'Tiên Vương II', shortTag: 'Tiên Vương', tier: 'Tiên Vương', roman: 'II', minLevel: 95, maxHp: 5800000000, maxMp: 2300000000, maxTuVi: 325000000000, baseAtk: 126000000, qiPerSec: 3350000, variant: 'gold', badgeColor: '#ff9640', breakthroughRate: 0.55 },
-  { id: 43, name: 'Tiên Vương III', shortTag: 'Tiên Vương', tier: 'Tiên Vương', roman: 'III', minLevel: 96, maxHp: 8200000000, maxMp: 3250000000, maxTuVi: 480000000000, baseAtk: 176000000, qiPerSec: 4400000, variant: 'gold', badgeColor: '#ff9640', breakthroughRate: 0.34, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 7 },
-  { id: 44, name: 'Tiên Đế I', shortTag: 'Tiên Đế', tier: 'Tiên Đế', roman: 'I', minLevel: 97, maxHp: 11800000000, maxMp: 4600000000, maxTuVi: 720000000000, baseAtk: 250000000, qiPerSec: 5800000, variant: 'violet', badgeColor: '#ff4260', breakthroughRate: 0.52 },
-  { id: 45, name: 'Tiên Đế II', shortTag: 'Tiên Đế', tier: 'Tiên Đế', roman: 'II', minLevel: 98, maxHp: 17000000000, maxMp: 6600000000, maxTuVi: 1080000000000, baseAtk: 355000000, qiPerSec: 7600000, variant: 'violet', badgeColor: '#ff4260', breakthroughRate: 0.30, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 8 },
-  { id: 46, name: 'Hồng Mông Đạo Tổ', shortTag: 'Hồng Mông', tier: 'Hồng Mông', roman: '★', minLevel: 99, maxHp: 25000000000, maxMp: 9800000000, maxTuVi: 1650000000000, baseAtk: 510000000, qiPerSec: 10000000, variant: 'gold', badgeColor: '#ffe875', breakthroughRate: 0.28, isMajorBreakthrough: true, breakthroughItemId: 'than_dao_ngoc', breakthroughItemQty: 10 },
-  { id: 47, name: 'Hồng Mông Chí Tôn', shortTag: 'Chí Tôn', tier: 'Hồng Mông', roman: '✦', minLevel: 100, maxHp: 40000000000, maxMp: 16000000000, maxTuVi: 9999999999999, baseAtk: 800000000, qiPerSec: 15000000, variant: 'gold', badgeColor: '#ffffff', breakthroughRate: 1.0 },
+  { id: 41, name: 'Tiên Vương I', shortTag: 'Tiên Vương', tier: 'Tiên Vương', roman: 'I', minLevel: 165, maxHp: 4100000000, maxMp: 1620000000, maxTuVi: 2450000000000, baseAtk: 90000000, qiPerSec: 1700000, variant: 'gold', badgeColor: '#ff9640', breakthroughRate: 0.58 },
+  { id: 42, name: 'Tiên Vương II', shortTag: 'Tiên Vương', tier: 'Tiên Vương', roman: 'II', minLevel: 169, maxHp: 5800000000, maxMp: 2300000000, maxTuVi: 3800000000000, baseAtk: 126000000, qiPerSec: 2220000, variant: 'gold', badgeColor: '#ff9640', breakthroughRate: 0.55 },
+  { id: 43, name: 'Tiên Vương III', shortTag: 'Tiên Vương', tier: 'Tiên Vương', roman: 'III', minLevel: 173, maxHp: 8200000000, maxMp: 3250000000, maxTuVi: 5900000000000, baseAtk: 176000000, qiPerSec: 2900000, variant: 'gold', badgeColor: '#ff9640', breakthroughRate: 0.33, isMajorBreakthrough: true, breakthroughItemId: 'long_linh_cot', breakthroughItemQty: 7 },
+  { id: 44, name: 'Tiên Đế I', shortTag: 'Tiên Đế', tier: 'Tiên Đế', roman: 'I', minLevel: 177, maxHp: 11800000000, maxMp: 4600000000, maxTuVi: 9200000000000, baseAtk: 250000000, qiPerSec: 3800000, variant: 'violet', badgeColor: '#ff4260', breakthroughRate: 0.54 },
+  { id: 45, name: 'Tiên Đế II', shortTag: 'Tiên Đế', tier: 'Tiên Đế', roman: 'II', minLevel: 181, maxHp: 17000000000, maxMp: 6600000000, maxTuVi: 14400000000000, baseAtk: 355000000, qiPerSec: 5000000, variant: 'violet', badgeColor: '#ff4260', breakthroughRate: 0.32, isMajorBreakthrough: true, breakthroughItemId: 'long_linh_cot', breakthroughItemQty: 9 },
+  { id: 46, name: 'Hồng Mông Đạo Tổ', shortTag: 'Hồng Mông', tier: 'Hồng Mông', roman: 'I', minLevel: 185, maxHp: 25000000000, maxMp: 9800000000, maxTuVi: 22500000000000, baseAtk: 510000000, qiPerSec: 6600000, variant: 'gold', badgeColor: '#ffe875', breakthroughRate: 0.50 },
+  { id: 47, name: 'Hồng Mông Chí Tôn', shortTag: 'Chí Tôn', tier: 'Hồng Mông', roman: 'II', minLevel: 189, maxHp: 37000000000, maxMp: 14500000000, maxTuVi: 35000000000000, baseAtk: 740000000, qiPerSec: 8700000, variant: 'gold', badgeColor: '#ffe875', breakthroughRate: 0.30, isMajorBreakthrough: true, breakthroughItemId: 'long_linh_cot', breakthroughItemQty: 12 },
+  // THÁI CỔ · HỖN ĐỘN · SÁNG THẾ · VĨNH HẰNG (48..71 — 24 NEW ENDGAME REALMS!)
+  { id: 48, name: 'Thái Cổ Thần Vương I', shortTag: 'Thái Cổ', tier: 'Thái Cổ', roman: 'I', minLevel: 192, maxHp: 54000000000, maxMp: 21000000000, maxTuVi: 54000000000000, baseAtk: 1080000000, qiPerSec: 11500000, variant: 'violet', badgeColor: '#ff5278', breakthroughRate: 0.52 },
+  { id: 49, name: 'Thái Cổ Thần Vương II', shortTag: 'Thái Cổ', tier: 'Thái Cổ', roman: 'II', minLevel: 195, maxHp: 78000000000, maxMp: 30000000000, maxTuVi: 84000000000000, baseAtk: 1560000000, qiPerSec: 15200000, variant: 'violet', badgeColor: '#ff5278', breakthroughRate: 0.50 },
+  { id: 50, name: 'Thái Cổ Thần Vương III', shortTag: 'Thái Cổ', tier: 'Thái Cổ', roman: 'III', minLevel: 198, maxHp: 112000000000, maxMp: 43000000000, maxTuVi: 130000000000000, baseAtk: 2250000000, qiPerSec: 20000000, variant: 'violet', badgeColor: '#ff5278', breakthroughRate: 0.30, isMajorBreakthrough: true, breakthroughItemId: 'hu_vo_hai_tam', breakthroughItemQty: 3 },
+  { id: 51, name: 'Thái Cổ Thần Đế I', shortTag: 'Thần Đế', tier: 'Thái Cổ', roman: 'IV', minLevel: 201, maxHp: 162000000000, maxMp: 62000000000, maxTuVi: 200000000000000, baseAtk: 3250000000, qiPerSec: 26500000, variant: 'gold', badgeColor: '#ff8a3d', breakthroughRate: 0.50 },
+  { id: 52, name: 'Thái Cổ Thần Đế II', shortTag: 'Thần Đế', tier: 'Thái Cổ', roman: 'V', minLevel: 204, maxHp: 235000000000, maxMp: 90000000000, maxTuVi: 310000000000000, baseAtk: 4700000000, qiPerSec: 35000000, variant: 'gold', badgeColor: '#ff8a3d', breakthroughRate: 0.48 },
+  { id: 53, name: 'Thái Cổ Thần Đế III', shortTag: 'Thần Đế', tier: 'Thái Cổ', roman: 'VI', minLevel: 207, maxHp: 340000000000, maxMp: 130000000000, maxTuVi: 480000000000000, baseAtk: 6800000000, qiPerSec: 46000000, variant: 'gold', badgeColor: '#ff8a3d', breakthroughRate: 0.28, isMajorBreakthrough: true, breakthroughItemId: 'hu_vo_hai_tam', breakthroughItemQty: 5 },
+  { id: 54, name: 'Hỗn Độn Chân Thần I', shortTag: 'Hỗn Độn', tier: 'Hỗn Độn', roman: 'I', minLevel: 210, maxHp: 490000000000, maxMp: 185000000000, maxTuVi: 750000000000000, baseAtk: 9800000000, qiPerSec: 60000000, variant: 'violet', badgeColor: '#c084fc', breakthroughRate: 0.48 },
+  { id: 55, name: 'Hỗn Độn Chân Thần II', shortTag: 'Hỗn Độn', tier: 'Hỗn Độn', roman: 'II', minLevel: 213, maxHp: 710000000000, maxMp: 268000000000, maxTuVi: 1180000000000000, baseAtk: 14200000000, qiPerSec: 79000000, variant: 'violet', badgeColor: '#c084fc', breakthroughRate: 0.46 },
+  { id: 56, name: 'Hỗn Độn Chân Thần III', shortTag: 'Hỗn Độn', tier: 'Hỗn Độn', roman: 'III', minLevel: 216, maxHp: 1030000000000, maxMp: 388000000000, maxTuVi: 1850000000000000, baseAtk: 20500000000, qiPerSec: 104000000, variant: 'violet', badgeColor: '#c084fc', breakthroughRate: 0.28, isMajorBreakthrough: true, breakthroughItemId: 'hu_vo_hai_tam', breakthroughItemQty: 7 },
+  { id: 57, name: 'Hỗn Độn Đạo Tôn I', shortTag: 'Đạo Tôn', tier: 'Hỗn Độn', roman: 'IV', minLevel: 220, maxHp: 1500000000000, maxMp: 560000000000, maxTuVi: 2900000000000000, baseAtk: 29500000000, qiPerSec: 138000000, variant: 'cyan', badgeColor: '#38bdf8', breakthroughRate: 0.46 },
+  { id: 58, name: 'Hỗn Độn Đạo Tôn II', shortTag: 'Đạo Tôn', tier: 'Hỗn Độn', roman: 'V', minLevel: 223, maxHp: 2180000000000, maxMp: 810000000000, maxTuVi: 4550000000000000, baseAtk: 42500000000, qiPerSec: 182000000, variant: 'cyan', badgeColor: '#38bdf8', breakthroughRate: 0.44 },
+  { id: 59, name: 'Hỗn Độn Đạo Tôn III', shortTag: 'Đạo Tôn', tier: 'Hỗn Độn', roman: 'VI', minLevel: 226, maxHp: 3160000000000, maxMp: 1180000000000, maxTuVi: 7150000000000000, baseAtk: 61500000000, qiPerSec: 240000000, variant: 'cyan', badgeColor: '#38bdf8', breakthroughRate: 0.26, isMajorBreakthrough: true, breakthroughItemId: 'hu_vo_hai_tam', breakthroughItemQty: 10 },
+  { id: 60, name: 'Sáng Thế Chân Chủ I', shortTag: 'Sáng Thế', tier: 'Sáng Thế', roman: 'I', minLevel: 229, maxHp: 4600000000000, maxMp: 1700000000000, maxTuVi: 11200000000000000, baseAtk: 89000000000, qiPerSec: 315000000, variant: 'jade', badgeColor: '#34d399', breakthroughRate: 0.44 },
+  { id: 61, name: 'Sáng Thế Chân Chủ II', shortTag: 'Sáng Thế', tier: 'Sáng Thế', roman: 'II', minLevel: 232, maxHp: 6700000000000, maxMp: 2460000000000, maxTuVi: 17600000000000000, baseAtk: 129000000000, qiPerSec: 415000000, variant: 'jade', badgeColor: '#34d399', breakthroughRate: 0.42 },
+  { id: 62, name: 'Sáng Thế Chân Chủ III', shortTag: 'Sáng Thế', tier: 'Sáng Thế', roman: 'III', minLevel: 235, maxHp: 9700000000000, maxMp: 3560000000000, maxTuVi: 27600000000000000, baseAtk: 186000000000, qiPerSec: 545000000, variant: 'jade', badgeColor: '#34d399', breakthroughRate: 0.25, isMajorBreakthrough: true, breakthroughItemId: 'hu_vo_hai_tam', breakthroughItemQty: 14 },
+  { id: 63, name: 'Chúa Tể Cửu Vực I', shortTag: 'Chúa Tể', tier: 'Chúa Tể', roman: 'I', minLevel: 238, maxHp: 14100000000000, maxMp: 5150000000000, maxTuVi: 43500000000000000, baseAtk: 270000000000, qiPerSec: 720000000, variant: 'gold', badgeColor: '#f5c451', breakthroughRate: 0.42 },
+  { id: 64, name: 'Chúa Tể Cửu Vực II', shortTag: 'Chúa Tể', tier: 'Chúa Tể', roman: 'II', minLevel: 240, maxHp: 20500000000000, maxMp: 7450000000000, maxTuVi: 68500000000000000, baseAtk: 390000000000, qiPerSec: 950000000, variant: 'gold', badgeColor: '#f5c451', breakthroughRate: 0.40 },
+  { id: 65, name: 'Chúa Tể Cửu Vực III', shortTag: 'Chúa Tể', tier: 'Chúa Tể', roman: 'III', minLevel: 242, maxHp: 29800000000000, maxMp: 10800000000000, maxTuVi: 108000000000000000, baseAtk: 565000000000, qiPerSec: 1250000000, variant: 'gold', badgeColor: '#f5c451', breakthroughRate: 0.24, isMajorBreakthrough: true, breakthroughItemId: 'hu_vo_hai_tam', breakthroughItemQty: 18 },
+  { id: 66, name: 'Vĩnh Hằng Thiên Tôn I', shortTag: 'Vĩnh Hằng', tier: 'Vĩnh Hằng', roman: 'I', minLevel: 244, maxHp: 43500000000000, maxMp: 15600000000000, maxTuVi: 170000000000000000, baseAtk: 820000000000, qiPerSec: 1650000000, variant: 'violet', badgeColor: '#ff3878', breakthroughRate: 0.38 },
+  { id: 67, name: 'Vĩnh Hằng Thiên Tôn II', shortTag: 'Vĩnh Hằng', tier: 'Vĩnh Hằng', roman: 'II', minLevel: 246, maxHp: 63500000000000, maxMp: 22600000000000, maxTuVi: 268000000000000000, baseAtk: 1190000000000, qiPerSec: 2180000000, variant: 'violet', badgeColor: '#ff3878', breakthroughRate: 0.36 },
+  { id: 68, name: 'Vĩnh Hằng Thiên Tôn III', shortTag: 'Vĩnh Hằng', tier: 'Vĩnh Hằng', roman: 'III', minLevel: 247, maxHp: 92500000000000, maxMp: 32800000000000, maxTuVi: 420000000000000000, baseAtk: 1720000000000, qiPerSec: 2880000000, variant: 'violet', badgeColor: '#ff3878', breakthroughRate: 0.22, isMajorBreakthrough: true, breakthroughItemId: 'hu_vo_hai_tam', breakthroughItemQty: 24 },
+  { id: 69, name: 'Vĩnh Hằng Đạo Tổ I', shortTag: 'Đạo Tổ', tier: 'Vĩnh Hằng', roman: '★', minLevel: 248, maxHp: 135000000000000, maxMp: 47600000000000, maxTuVi: 660000000000000000, baseAtk: 2500000000000, qiPerSec: 3800000000, variant: 'gold', badgeColor: '#ffe875', breakthroughRate: 0.30 },
+  { id: 70, name: 'Vĩnh Hằng Đạo Tổ II', shortTag: 'Đạo Tổ', tier: 'Vĩnh Hằng', roman: '★★', minLevel: 249, maxHp: 198000000000000, maxMp: 69000000000000, maxTuVi: 1050000000000000000, baseAtk: 3650000000000, qiPerSec: 5000000000, variant: 'gold', badgeColor: '#ffe875', breakthroughRate: 0.22, isMajorBreakthrough: true, breakthroughItemId: 'hu_vo_hai_tam', breakthroughItemQty: 30 },
+  { id: 71, name: 'Vĩnh Hằng Chí Cao Thiên Đế', shortTag: 'Chí Cao', tier: 'Vĩnh Hằng', roman: '✦', minLevel: 250, maxHp: 300000000000000, maxMp: 105000000000000, maxTuVi: 9999999999999999999, baseAtk: 5500000000000, qiPerSec: 7500000000, variant: 'gold', badgeColor: '#ffffff', breakthroughRate: 1.0 },
 ];
 
 export type Poly = [number, number][];
@@ -1824,6 +1963,47 @@ export const ITEMS: Record<string, ItemDef> = {
     description: 'Khối lập phương dị hợp mang mã nguồn cốt lõi của [Dị Hợp Thể · Tam Nguyệt]. Mở ra để giải phóng kho báu cấm kỵ SS2 (+Tiên Ngọc, +Linh Thạch, +Chỉ Số Hạch Tâm Vĩnh Viễn)!',
     sellPrice: 0,
   },
+  // 5 Linh Vật Đột Phá Hải Vực (rơi tại 13 Map Thiên Quyết Đại Lục!)
+  hai_linh_chau: {
+    id: 'hai_linh_chau',
+    name: 'Hải Linh Châu',
+    type: 'herb',
+    rarity: 'linh',
+    description: 'Linh châu kết tụ tại 4 vùng đầu Thiên Quyết Đại Lục (Thái Dương / Lạc Diệp / Thiên Thạch / Thiên Thủy). Dùng đột phá Nguyên Anh → Đại Thừa.',
+    sellPrice: 3500,
+  },
+  thien_kiem_tinh: {
+    id: 'thien_kiem_tinh',
+    name: 'Thiên Kiếm Tinh',
+    type: 'herb',
+    rarity: 'linh',
+    description: 'Tinh thạch kiếm khí & địa hỏa rơi tại Hoàng Sa / Kiếm Thiên / Hỏa Linh. Dùng đột phá Độ Kiếp → Địa Tiên.',
+    sellPrice: 12000,
+  },
+  loi_bang_hach: {
+    id: 'loi_bang_hach',
+    name: 'Lôi Băng Hạch',
+    type: 'herb',
+    rarity: 'tiên',
+    description: 'Hạch tâm lôi kiếp & cực hàn rơi tại Lôi Kiếp Vân Hải & Băng Phong Tiên Khư. Dùng đột phá Thiên Tiên → Thái Ất.',
+    sellPrice: 45000,
+  },
+  long_linh_cot: {
+    id: 'long_linh_cot',
+    name: 'Thần Long Linh Cốt',
+    type: 'herb',
+    rarity: 'tiên',
+    description: 'Cổ cốt rồng thiêng rơi tại Tiên Linh Đảo & Thần Long Đảo. Dùng đột phá Đại La → Thái Cổ Thần Vương.',
+    sellPrice: 180000,
+  },
+  hu_vo_hai_tam: {
+    id: 'hu_vo_hai_tam',
+    name: 'Hư Vô Hải Tâm',
+    type: 'herb',
+    rarity: 'thần',
+    description: 'Hạch tâm tối thượng rơi tại Xích Huyết Tiên Quận & Hư Vô Biển Khơi. Bắt buộc để chứng đạo Hỗn Độn → Vĩnh Hằng Chí Cao Thiên Đế!',
+    sellPrice: 750000,
+  },
 };
 
 export const MARKET_POTION_IDS = ['thuoc_hoi_mau_nho', 'thuoc_hoi_mau_lon', 'bat_tu_than_thuy'] as const;
@@ -2170,7 +2350,7 @@ function closestPointOnSegment(px: number, py: number, ax: number, ay: number, b
   return [ax + t * dx, ay + t * dy];
 }
 
-export type WorldId = 'sect' | 'pvp' | 'trial' | 'glitch' | 'ss2';
+export type WorldId = 'sect' | 'pvp' | 'trial' | 'glitch' | 'ss2' | SeaWorldId;
 
 export const SECT_TO_PVP_PORTAL = { x: 1935, y: 2100, radius: 75 };
 export const PVP_TO_SECT_PORTAL = { x: 1920, y: 2095, radius: 75 };
@@ -2361,7 +2541,29 @@ export const SS2_ZONES: ZoneDef[] = [
   },
 ];
 
+function getSeaWorldZones(worldId: SeaWorldId): ZoneDef[] {
+  const def = getSeaMapDef(worldId);
+  if (!def) return ZONES;
+  return [
+    {
+      id: def.id,
+      name: def.name.toUpperCase(),
+      subtitle: def.subtitle,
+      centerX: 1920,
+      centerY: 1080,
+      qiMultiplier: def.qiMultiplier,
+      description: def.lore,
+      color: def.color,
+      walkPolys: [[[140, 140], [3700, 140], [3700, 2020], [140, 2020]]],
+      meditationSpot: def.meditationSpot,
+    },
+  ];
+}
+
 export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect'): boolean {
+  if (isSeaWorld(worldId)) {
+    return x >= 140 && x <= 3700 && y >= 140 && y <= 2020;
+  }
   const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : worldId === 'ss2' ? SS2_ZONES : ZONES;
   let inAnyZone = false;
   for (const zone of list) {
@@ -2383,6 +2585,9 @@ export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect')
 }
 
 export function clampToNearestWalkable(x: number, y: number, worldId: WorldId = 'sect'): { x: number; y: number } {
+  if (isSeaWorld(worldId)) {
+    return { x: Math.max(140, Math.min(3700, x)), y: Math.max(140, Math.min(2020, y)) };
+  }
   if (isPointWalkable(x, y, worldId)) return { x, y };
   const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : worldId === 'ss2' ? SS2_ZONES : ZONES;
   let bestX = x;
@@ -2435,6 +2640,7 @@ export function getBridgeElevationAt(x: number, y: number, isFlying: boolean, wo
 }
 
 export function getZoneAtPoint(x: number, y: number, worldId: WorldId = 'sect'): ZoneDef {
+  if (isSeaWorld(worldId)) return getSeaWorldZones(worldId)[0];
   const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : worldId === 'ss2' ? SS2_ZONES : ZONES;
   for (const zone of list) {
     for (const poly of zone.walkPolys) {

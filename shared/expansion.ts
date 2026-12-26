@@ -7,16 +7,21 @@
 // 6. Achievements & Level Milestones (Thành Tựu & Mốc Level)
 // 7. Dao Partner / Bond constants (Kết Đạo Lữ)
 
-export const MAX_LEVEL = 100;
+export const MAX_LEVEL = 250;
 export const PARTNER_BUFF_RADIUS = 520;
 export const PARTNER_EXP_BONUS_PCT = 20;
 export const PARTNER_QI_BONUS_PCT = 20;
 
 export function expForLevel(level: number): number {
   const lv = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
-  // Smooth start -> increasingly steep endgame grind:
-  // Lv1~208, Lv10~3.7k, Lv20~15k, Lv50~205k, Lv70~2.7M, Lv85~27M, Lv95~135M, Lv100~300M
-  return Math.round(180 + Math.pow(lv, 2.1) * 28 + (lv > 25 ? Math.pow(1.175, lv - 25) * 1800 : 0));
+  // Smooth rewarding start (Lv1-20), real multi-hour midgame (Lv20-90), true multi-day Sea World endgame (Lv90-250)!
+  // Lv1~340, Lv15~16k, Lv30~92k, Lv60~1.1M, Lv100~14M, Lv150~155M, Lv200~1.35B, Lv250~9.5B
+  return Math.round(
+    280 +
+      Math.pow(lv, 2.35) * 48 +
+      (lv > 15 ? Math.pow(1.072, lv - 15) * 6500 : 0) +
+      (lv > 65 ? Math.pow(1.055, lv - 65) * 180000 : 0)
+  );
 }
 
 export function normalizeLegacyLevel(rawLevel: number): number {

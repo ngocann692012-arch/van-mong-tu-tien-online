@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { GLITCH_ZONES, MARKET_POTION_IDS, PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, SS2_ZONES, TRIAL_ZONES, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
+import { getSeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
 import { zalgoify } from '../../../shared/unknownEngine';
 import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState, WorldEntityState } from '../../../shared/protocol';
 import { PixelIcon } from './PixelIcons';
@@ -23,6 +24,7 @@ export type ModalId =
   | 'leaderboard'
   | 'admin'
   | 'map'
+  | 'sea'
   | 'settings'
   | null;
 
@@ -151,8 +153,11 @@ export const HudOverlay: React.FC<Props> = ({
   const realm = REALMS[Math.min(REALMS.length - 1, self.realmId)];
   const weaponDef = WEAPON_MAP[self.weaponId || 'kiem'] || WEAPON_MAP.kiem;
   const currentZone = getZoneAtPoint(self.x, self.y, self.worldId);
+  const currentSeaMap = getSeaMapDef(self.worldId);
   const minimapZones =
-    self.worldId === 'pvp'
+    currentSeaMap
+      ? [currentZone]
+      : self.worldId === 'pvp'
       ? PVP_ZONES
       : self.worldId === 'trial'
         ? TRIAL_ZONES
@@ -569,6 +574,8 @@ export const HudOverlay: React.FC<Props> = ({
         <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {self.worldId === 'glitch'
             ? '⚠ VÙNG LỖI · Dùng nút Hồi Máu & né kỹ năng để hạ [Unknown]!'
+            : currentSeaMap
+            ? `🌊 Tầng ${currentSeaMap.order}/13 · Linh khí ×${currentSeaMap.qiMultiplier} · Rơi: ${currentSeaMap.dropItemName}`
             : self.worldId === 'trial'
             ? (self.activeTowerFloor || 0) > 0
               ? `🗼 Tháp Trấn Ma · Tầng ${self.activeTowerFloor}! Hạ Boss để leo tầng kế!`
@@ -832,6 +839,18 @@ export const HudOverlay: React.FC<Props> = ({
                 )}
               </button>
               <button
+                className={`px-btn ${activeModal === 'sea' ? 'px-btn-gold' : ''}`}
+                style={{ padding: '3px 7px', fontSize: 10, borderColor: '#38bdf8', color: '#7dd3fc' }}
+                onClick={() => {
+                  sfx.click();
+                  setMobileMenuOpen(false);
+                  onOpenModal(activeModal === 'sea' ? null : 'sea');
+                }}
+                title="Hải Đồ 13 Linh Vực"
+              >
+                🌊
+              </button>
+              <button
                 className="px-btn"
                 style={{ padding: '3px 7px', fontSize: 10, borderColor: '#52e8b8', color: '#96ffe0' }}
                 onClick={() => {
@@ -934,6 +953,17 @@ export const HudOverlay: React.FC<Props> = ({
               title="Tiêu 10 Tiên Ngọc mở Tụ Linh x1.3 (3 phút)"
             >
               {tuLinhLeft > 0 ? `TL(${tuLinhLeft}s)` : 'Tụ Linh'}
+            </button>
+            <button
+              className="px-btn"
+              style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 10px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#38bdf8', color: '#7dd3fc', whiteSpace: 'nowrap' }}
+              onClick={() => {
+                sfx.click();
+                onOpenModal(activeModal === 'sea' ? null : 'sea');
+              }}
+              title="Mở Hải Đồ 13 Linh Vực Thiên Quyết Đại Lục"
+            >
+              {isCompactPortrait ? '🌊 13Map' : '🌊 Hải Đồ'}
             </button>
             <button
               className="px-btn"

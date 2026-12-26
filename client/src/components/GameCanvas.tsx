@@ -18,6 +18,7 @@ import {
   getBridgeElevationAt,
   isPointWalkable,
 } from '../../../shared/gameData';
+import { getSeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
 import {
   MAX_INK_REACH_PX,
   MAX_INK_TOTAL_LEN_PX,
@@ -664,6 +665,22 @@ export const GameCanvas: React.FC<Props> = ({
           const by = v.skillId === 'mio_bass_solo' ? v.y : v.ty ?? v.y;
           ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 245 : 115, color: '#9c78ff', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
           spawnBursts(bx, by - 22, isUlt ? 46 : 18, ['#ffffff', '#dcd2ff', '#9c78ff', '#5878e6'], isUlt ? 290 : 195, 75);
+        } else if (
+          (v.casterSkinId === 'special_huyetnhan' ||
+            v.kind === 'huyet_trao' ||
+            v.kind === 'huyet_lien' ||
+            v.kind === 'huyet_an' ||
+            v.kind === 'vuc_huyet' ||
+            v.kind === 'than_long') &&
+          v.kind !== 'thien_kiep' &&
+          v.kind !== 'dotpha'
+        ) {
+          const isUlt = v.kind === 'than_long' || v.skillId === 'than_long_huyet_anh';
+          applyShake(isUlt ? 12 : 5, isUlt ? 0.18 : 0.04, '#ff245b');
+          const bx = isUlt ? v.x : v.tx ?? v.x;
+          const by = isUlt ? v.y : v.ty ?? v.y;
+          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 310 : 135, color: '#ff1c4b', life: 0, maxLife: isUlt ? 0.9 : 0.48 });
+          spawnBursts(bx, by - 24, isUlt ? 54 : 20, ['#ff1c4b', '#ff6e8a', '#ffd466', '#ffffff'], isUlt ? 320 : 210, 65);
         } else if (v.kind === 'loiphap') {
           applyShake(8, 0.18, '#bfe6ff');
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 115, color: '#8ce2ff', life: 0, maxLife: 0.42 });
@@ -819,7 +836,7 @@ export const GameCanvas: React.FC<Props> = ({
           fetch('/assets/trial/manifest.json?v=2').then((r) => r.json()).catch(() => null),
           fetch('/assets/glitch/manifest.json?v=2').then((r) => r.json()).catch(() => null),
           fetch('/assets/ss2/manifest.json?v=1').then((r) => r.json()).catch(() => null),
-          fetch('/assets/sprites/cultivator_sheet.json').then((r) => r.json()),
+          fetch('/assets/sprites/cultivator_sheet.json?v=6').then((r) => r.json()),
           fetch('/assets/sprites/entities_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/vfx_sheet.json').then((r) => r.json()),
         ]);
@@ -844,7 +861,7 @@ export const GameCanvas: React.FC<Props> = ({
           ...(mTrial ? [mTrial.skyBackdrop, ...mTrial.islands.map((i: { file: string }) => i.file)] : []),
           ...(mGlitch ? [mGlitch.skyBackdrop, ...mGlitch.islands.map((i: { file: string }) => i.file)] : []),
           ...(mSs2 ? [mSs2.skyBackdrop, ...mSs2.islands.map((i: { file: string }) => i.file)] : []),
-          '/assets/sprites/cultivator_sheet.png?v=4',
+          '/assets/sprites/cultivator_sheet.png?v=6',
           '/assets/sprites/entities_sheet.png',
           '/assets/sprites/npc_remake_sheet.png?v=3',
           '/assets/sprites/boss_sheet.png?v=4',
@@ -857,6 +874,7 @@ export const GameCanvas: React.FC<Props> = ({
           '/assets/sprites/thanhhuyen_vfx_sheet.png?v=4',
           '/assets/sprites/ultraman_vfx_sheet.png?v=4',
           '/assets/sprites/mio_vfx_sheet.png?v=4',
+          '/assets/sprites/huyetnhan_vfx_sheet.png?v=1',
         ];
         await Promise.all(urls.map(loadImage));
       } catch (err) {
@@ -925,7 +943,8 @@ export const GameCanvas: React.FC<Props> = ({
         showOtherPlayers: showOthers,
       } = stateRef.current;
 
-      const manifest = manifests.get(curSelf.worldId) || manifests.get('sect') || null;
+      const seaDef = getSeaMapDef(curSelf.worldId);
+      const manifest = seaDef ? null : (manifests.get(curSelf.worldId) || manifests.get('sect') || null);
       const lp = localPosRef.current;
       const fs = forceSyncRef.current;
       if (fs && fs.nonce !== lastForceSyncNonceRef.current) {
@@ -1140,23 +1159,26 @@ export const GameCanvas: React.FC<Props> = ({
       shk.amp *= Math.pow(0.015, dt);
       shk.flashAlpha = Math.max(0, shk.flashAlpha - dt * 2.2);
 
-      // Flying sword trail particles while Ngự Kiếm + Special Skin footsteps (Yui sakura / Thanh Huyền jade)
+      // Flying sword trail particles while Ngự Kiếm + Special Skin footsteps (Yui sakura / Thanh Huyền jade / Huyết Nhãn crimson)
       const isYuiSelf = curSelf.skinId === 'admin_yui';
       const isThSelf = curSelf.skinId === 'special_thanhhuyen';
-      if ((curSelf.flying && Math.random() < 0.55) || ((isYuiSelf || isThSelf) && (Math.abs(vx) > 8 || Math.abs(vy) > 8) && Math.random() < 0.38)) {
+      const isHnSelf = curSelf.skinId === 'special_huyetnhan';
+      if ((curSelf.flying && Math.random() < 0.55) || ((isYuiSelf || isThSelf || isHnSelf) && (Math.abs(vx) > 8 || Math.abs(vy) > 8) && Math.random() < 0.38)) {
         burstsRef.current.push({
           x: lp.x + (lp.facing === 'right' ? -14 : 14) + (Math.random() * 14 - 7),
           y: lp.y - 4 + (Math.random() * 8 - 4),
-          vx: -vx * 0.15 + (isYuiSelf || isThSelf ? (Math.random() * 24 - 12) : 0),
+          vx: -vx * 0.15 + (isYuiSelf || isThSelf || isHnSelf ? (Math.random() * 24 - 12) : 0),
           vy: -vy * 0.15,
-          size: isYuiSelf || isThSelf ? 5 : 4,
+          size: isYuiSelf || isThSelf || isHnSelf ? 5 : 4,
           color: isYuiSelf
             ? (Math.random() > 0.35 ? '#ffb8e6' : '#ffe27a')
             : isThSelf
             ? (Math.random() > 0.35 ? '#a9eedf' : '#c3b6d0')
+            : isHnSelf
+            ? (Math.random() > 0.35 ? '#ff245b' : '#ffd466')
             : (Math.random() > 0.4 ? '#8ce2ff' : '#72ffe0'),
           life: 0,
-          maxLife: isYuiSelf || isThSelf ? 0.55 : 0.35,
+          maxLife: isYuiSelf || isThSelf || isHnSelf ? 0.55 : 0.35,
           gravity: isYuiSelf ? 16 : -20,
         });
       }
@@ -1219,7 +1241,27 @@ export const GameCanvas: React.FC<Props> = ({
 
       // Compute per-island bobbing offsets so occluders move in sync with parent island!
       const islandBob = new Map<string, number>();
-      if (manifest) {
+      if (seaDef) {
+        let seaImg = imgCache.get(seaDef.imageUrl);
+        if (!seaImg) {
+          seaImg = new Image();
+          imgCache.set(seaDef.imageUrl, seaImg);
+          loadImage(seaDef.imageUrl);
+        }
+        if (seaImg && seaImg.complete && seaImg.naturalWidth > 0) {
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(seaImg, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#0c1526';
+          ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+          ctx.font = 'bold 24px "Pixelify Sans", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = seaDef.color;
+          ctx.fillText(`Đang tải ${seaDef.name}...`, lp.x, lp.y - 60);
+        }
+      } else if (manifest) {
         for (const isl of manifest.islands) {
           const bob = Math.sin(tSec * isl.bobSpeed + isl.z) * isl.bobAmp;
           islandBob.set(isl.id, bob);
@@ -1231,39 +1273,59 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       // LAYER 2.5: Animated Taiji Formations, Waterfalls, Teleport Portals & Qi Motes
-      const activeZones = curSelf.worldId === 'pvp' ? PVP_ZONES : curSelf.worldId === 'trial' ? TRIAL_ZONES : ZONES;
-      for (const z of activeZones) {
-        if (!z.meditationSpot) continue;
-        const ms = z.meditationSpot;
+      if (seaDef) {
+        const ms = seaDef.meditationSpot;
         ctx.save();
         ctx.translate(ms.x, ms.y);
-        ctx.rotate(tSec * 0.35);
-        ctx.strokeStyle = 'rgba(92, 245, 224, 0.38)';
-        ctx.lineWidth = 3;
+        ctx.rotate(tSec * 0.42);
+        ctx.strokeStyle = seaDef.color;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.arc(0, 0, ms.radius * 0.65, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.setLineDash([10, 8]);
+        ctx.setLineDash([12, 8]);
         ctx.beginPath();
-        ctx.arc(0, 0, ms.radius * 0.85, 0, Math.PI * 2);
+        ctx.arc(0, 0, ms.radius * 0.88, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      } else {
+        const activeZones = curSelf.worldId === 'pvp' ? PVP_ZONES : curSelf.worldId === 'trial' ? TRIAL_ZONES : ZONES;
+        for (const z of activeZones) {
+          if (!z.meditationSpot) continue;
+          const ms = z.meditationSpot;
+          ctx.save();
+          ctx.translate(ms.x, ms.y);
+          ctx.rotate(tSec * 0.35);
+          ctx.strokeStyle = 'rgba(92, 245, 224, 0.38)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, ms.radius * 0.65, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.arc(0, 0, ms.radius * 0.85, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
-      // Draw Teleport Portal (Sect <-> PvP or Trial Exit Portal; NO walk-over trap portal in Glitch or SS2!)
+      // Draw Teleport Portal (Sect <-> PvP, Sea Exit Portal, or Trial Exit Portal; NO walk-over trap portal in Glitch or SS2!)
       if (curSelf.worldId !== 'glitch' && curSelf.worldId !== 'ss2') {
-        const portal =
-          curSelf.worldId === 'trial'
-            ? TRIAL_EXIT_PORTAL
-            : curSelf.worldId === 'pvp'
-            ? PVP_TO_SECT_PORTAL
-            : SECT_TO_PVP_PORTAL;
-        const pCol =
-          curSelf.worldId === 'trial'
-            ? '#c48bff'
-            : curSelf.worldId === 'pvp'
-            ? '#52e8b8'
-            : '#ff5c7a';
+        const portal = seaDef
+          ? seaDef.exitPortal
+          : curSelf.worldId === 'trial'
+          ? TRIAL_EXIT_PORTAL
+          : curSelf.worldId === 'pvp'
+          ? PVP_TO_SECT_PORTAL
+          : SECT_TO_PVP_PORTAL;
+        const pCol = seaDef
+          ? seaDef.color
+          : curSelf.worldId === 'trial'
+          ? '#c48bff'
+          : curSelf.worldId === 'pvp'
+          ? '#52e8b8'
+          : '#ff5c7a';
         ctx.save();
         ctx.translate(portal.x, portal.y);
         ctx.rotate(tSec * 1.4);
@@ -1283,12 +1345,13 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.save();
         ctx.font = 'bold 13px "Pixelify Sans", monospace';
         ctx.textAlign = 'center';
-        const pLabel =
-          curSelf.worldId === 'trial'
-            ? '↩ RÚT LUI VỀ ĐẠI ĐIỆN'
-            : curSelf.worldId === 'pvp'
-            ? '⛩ VỀ CỔNG SƠN MÔN'
-            : '⚔ ĐẤU TRƯỜNG PVP';
+        const pLabel = seaDef
+          ? '⛩ VỀ CỔNG SƠN MÔN'
+          : curSelf.worldId === 'trial'
+          ? '↩ RÚT LUI VỀ ĐẠI ĐIỆN'
+          : curSelf.worldId === 'pvp'
+          ? '⛩ VỀ CỔNG SƠN MÔN'
+          : '⚔ ĐẤU TRƯỜNG PVP';
         const lw = ctx.measureText(pLabel).width + 14;
         ctx.fillStyle = 'rgba(10, 14, 24, 0.86)';
         ctx.fillRect(Math.round(portal.x - lw / 2), Math.round(portal.y - 46), Math.round(lw), 19);
@@ -1857,7 +1920,7 @@ export const GameCanvas: React.FC<Props> = ({
         renderUniqueSkillVfx(ctx, v, (teleNow - v.startedAt) / 1000);
       }
 
-      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=4');
+      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=6');
       const entImg = imgCache.get('/assets/sprites/entities_sheet.png');
       const npcRemakeImg = imgCache.get('/assets/sprites/npc_remake_sheet.png?v=3');
       const bossImg = imgCache.get('/assets/sprites/boss_sheet.png?v=4');
@@ -1870,6 +1933,7 @@ export const GameCanvas: React.FC<Props> = ({
       const thVfxImg = imgCache.get('/assets/sprites/thanhhuyen_vfx_sheet.png?v=4');
       const ultraVfxImg = imgCache.get('/assets/sprites/ultraman_vfx_sheet.png?v=4');
       const mioVfxImg = imgCache.get('/assets/sprites/mio_vfx_sheet.png?v=4');
+      const huyetNhanVfxImg = imgCache.get('/assets/sprites/huyetnhan_vfx_sheet.png?v=1');
 
       for (const item of renderables) {
         if (item.kind === 'occluder') {
@@ -2055,7 +2119,9 @@ export const GameCanvas: React.FC<Props> = ({
             const labelY = ent.y - dh + 12;
             const titleTxt =
               ent.kind === 'world_boss'
-                ? `🐉 BOSS THẾ GIỚI · ${ent.name}`
+                ? isSeaWorld(curSelf.worldId)
+                  ? `👑 BOSS LINH VỰC · ${ent.name}`
+                  : `🐉 BOSS THẾ GIỚI · ${ent.name}`
                 : ent.kind === 'tower_boss'
                   ? `🗼 THÁP TRẤN MA · ${ent.name}`
                   : ent.enraged
@@ -2737,11 +2803,21 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.fillRect(Math.round(jadeX), Math.round(jadeY), 4, 4);
               ctx.fillStyle = '#d8ccf0';
               ctx.fillRect(Math.round(p.x - 18 + Math.sin(tSec * 2.2) * 7), Math.round(visualY - 22 + hoverY), 3, 4);
+            } else if (p.skinId === 'special_huyetnhan') {
+              const orbX = p.x + Math.cos(tSec * 3.1 + p.x * 0.02) * 22;
+              const orbY = visualY - 34 + hoverY + Math.sin(tSec * 3.6) * 8;
+              ctx.fillStyle = '#fff0ea';
+              ctx.fillRect(Math.round(orbX - 3), Math.round(orbY - 4), 6, 8);
+              ctx.fillStyle = '#ff1c4b';
+              ctx.fillRect(Math.round(orbX - 1), Math.round(orbY - 2), 2, 4);
+              ctx.fillStyle = '#ffd466';
+              ctx.fillRect(Math.round(p.x - 18 + Math.sin(tSec * 2.6) * 7), Math.round(visualY - 20 + hoverY), 3, 3);
             }
             if (
               p.skinId !== 'admin_yui' &&
               p.skinId !== 'special_ultraman' &&
               p.skinId !== 'special_mio' &&
+              p.skinId !== 'special_huyetnhan' &&
               (p.skinId !== 'special_thanhhuyen' || p.weaponId === 'ngoclong')
             ) {
               drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec, p.weaponLevel || 0);
@@ -3044,6 +3120,7 @@ export const GameCanvas: React.FC<Props> = ({
           thanhHuyen: thVfxImg,
           ultraman: ultraVfxImg,
           mio: mioVfxImg,
+          huyetNhan: huyetNhanVfxImg,
         });
         if (!alive) return false;
         // Layer crisp 128x128 sheet accents for shared classic bursts when applicable
@@ -3053,7 +3130,8 @@ export const GameCanvas: React.FC<Props> = ({
           v.casterSkinId !== 'admin_yui' &&
           v.casterSkinId !== 'special_thanhhuyen' &&
           v.casterSkinId !== 'special_ultraman' &&
-          v.casterSkinId !== 'special_mio'
+          v.casterSkinId !== 'special_mio' &&
+          v.casterSkinId !== 'special_huyetnhan'
         ) {
           const info = vfxMeta.effects?.[v.kind];
           if (info && (v.kind === 'vankiem' || v.kind === 'dotpha')) {

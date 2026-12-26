@@ -8,3 +8,7 @@ server/data/
 *.db-shm
 map.jpg
 pvpmap.jpg
+mapboss.jpg
+mapglitch.jpg
+maps sea/
+tools/__pycache__/

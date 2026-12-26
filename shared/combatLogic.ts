@@ -441,6 +441,66 @@ export function executeBasicAttack(
     return true;
   }
 
+  // 12. HUYẾT BÀI · THIÊN CƠ (Thần Toán · Huyết Nhãn SSS Exclusive): Crimson Claw Slash + 3rd-Hit Dòng Huyết AoE + 12% Lifesteal!
+  if (weapon.id === 'huyet_bai') {
+    const combo = p.comboCount || 0;
+    const isBloodSwirl = combo % 3 === 2;
+    p.comboCount = combo + 1;
+    const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 245;
+    const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 245;
+    const splashR = isBloodSwirl ? 165 : b.aoeRadius || 120;
+
+    cb.pushVfx({
+      id: crypto.randomUUID(),
+      kind: isBloodSwirl ? 'vuc_huyet' : 'huyet_trao',
+      skillId: isBloodSwirl ? 'basic_huyet_combo3' : basicSkillId,
+      casterSkinId: p.skinId,
+      x: p.x,
+      y: p.y,
+      tx: impactX,
+      ty: impactY,
+      angle: ang,
+      radius: splashR,
+      color: isBloodSwirl ? '#ff1446' : weapon.color,
+    });
+
+    if (isBloodSwirl) {
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 48, text: '🩸 DÒNG HUYẾT LIÊN KÍCH!', color: '#ff4d6d', kind: 'crit' });
+    }
+
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      if (Math.hypot(e.x - impactX, e.y - impactY) <= splashR || pointToSegDist(e.x, e.y, p.x, p.y, impactX, impactY) <= 64) {
+        const isCrit = Math.random() < b.critChance + critBonus || isBloodSwirl;
+        const mult = b.damageMult * (isBloodSwirl ? 1.52 : 1) * dmgFactor;
+        const dmg = Math.round(p.atk * mult * (isCrit ? b.critMult : 1));
+        cb.damageEntity(e.id, dmg, isCrit);
+        totalDealt += dmg;
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        if (Math.hypot(op.x - impactX, op.y - impactY) <= splashR || pointToSegDist(op.x, op.y, p.x, p.y, impactX, impactY) <= 64) {
+          const isCrit = Math.random() < b.critChance + critBonus || isBloodSwirl;
+          const mult = b.damageMult * (isBloodSwirl ? 1.52 : 1) * dmgFactor;
+          const dmg = Math.round(p.atk * mult * (isCrit ? b.critMult : 1));
+          cb.damagePlayer(op.id, dmg, isCrit);
+          totalDealt += dmg;
+          if (isCrit && p.critStunChance && Math.random() * 100 < p.critStunChance) {
+            cb.onStunTarget?.(op.id, 1600);
+          }
+        }
+      }
+    }
+    if (totalDealt > 0 && b.lifestealPct) {
+      const heal = Math.max(12, Math.round(totalDealt * b.lifestealPct * (isBloodSwirl ? 1.25 : 0.7)));
+      cb.healSelf(heal, isBloodSwirl ? 18 : 0);
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 34, text: `+${heal} KH`, color: '#ff6e8a', kind: 'heal' });
+    }
+    return true;
+  }
+
   // 4, 5 & 9. PHÁP / HOẠ / NGỌC LONG: Ranged Projectile with Splash AoE at impact!
   if (weapon.id === 'phap' || weapon.id === 'hoa' || weapon.id === 'ngoclong') {
     const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 235;

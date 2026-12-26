@@ -294,6 +294,8 @@ class CultivationAudio {
       this.ultramanBeam('basic_spacium');
     } else if (weaponId === 'bass') {
       this.mioBass('basic_bass');
+    } else if (weaponId === 'huyet_bai') {
+      this.huyetNhan('basic_huyet_bai');
     } else {
       this.noise(0.11, 2400, 1.4, 0.09, 0);
       this.tone(920, 320, 0.1, 'sawtooth', 0.055, 0);
@@ -362,6 +364,18 @@ class CultivationAudio {
     }
     if (weaponId === 'bass') {
       this.mioBass(id === 's4' || id === 'vankiem' ? 'mio_bass_solo' : id === 's3' || id === 'danhoi' ? 'mio_lullaby' : id);
+      return;
+    }
+    if (weaponId === 'huyet_bai') {
+      this.huyetNhan(
+        id === 's4' || id === 'vankiem'
+          ? 'than_long_huyet_anh'
+          : id === 's3' || id === 'danhoi'
+            ? 'bai_huyet_vuc'
+            : id === 's2' || id === 'loiphap'
+              ? 'huyet_an_nhan_gioi'
+              : id
+      );
       return;
     }
     if (id === 'hothe' || id === 's1') {
@@ -553,6 +567,37 @@ class CultivationAudio {
     // Crisp Elizabass pluck
     this.tone(98.0, 92.5, 0.15, 'sawtooth', 0.085, 0);
     this.tone(196.0, 185.0, 0.12, 'triangle', 0.06, 0.01);
+  }
+
+  huyetNhan(skillId?: string) {
+    this.unlockAndStartBgm();
+    if (skillId === 'than_long_huyet_anh' || skillId === 'than_long') {
+      // Deep Crimson Blood Dragon Roar + Resonant Bronze Coins & Mahjong Clack
+      this.noise(0.55, 620, 0.55, 0.18, 0);
+      this.tone(130.81, 55.0, 0.52, 'sawtooth', 0.11, 0.02);
+      this.tone(261.63, 110.0, 0.45, 'triangle', 0.085, 0.05);
+      [659.25, 783.99, 1046.5, 1318.51].forEach((f, idx) => {
+        this.tone(f, f * 0.96, 0.24, 'square', 0.04, 0.08 + idx * 0.045);
+      });
+      return;
+    }
+    if (skillId === 'huyet_an_nhan_gioi' || skillId === 'huyet_an') {
+      // Blood Eye Domain expansion: deep ominous hum + crisp tile snap
+      this.tone(196.0, 98.0, 0.34, 'sawtooth', 0.085, 0);
+      this.noise(0.18, 2200, 1.8, 0.09, 0.03);
+      [440, 587.33, 880].forEach((f, idx) => this.tone(f, f * 1.02, 0.18, 'triangle', 0.06, idx * 0.055));
+      return;
+    }
+    if (skillId === 'bai_huyet_vuc' || skillId === 'vuc_huyet') {
+      // Swirling Blood Vortex + Mahjong tile clatter + mystic chime
+      [392.0, 493.88, 659.25, 987.77].forEach((f, idx) => this.tone(f, f * 1.03, 0.2, 'sine', 0.065, idx * 0.05));
+      this.noise(0.22, 1600, 1.3, 0.075, 0.04);
+      return;
+    }
+    // Crisp Blood Claw slash + ivory tile snap
+    this.noise(0.12, 2600, 1.6, 0.095, 0);
+    this.tone(740, 240, 0.13, 'sawtooth', 0.065, 0);
+    this.tone(1480, 980, 0.06, 'triangle', 0.05, 0.02);
   }
 
   glitchDialogueOpen() {
