@@ -10,7 +10,7 @@ import type { VfxKind } from './gameData';
 export const SS2_ARENA_CENTER = { x: 1920, y: 1080 };
 export const SS2_SPAWN = { x: 1920, y: 1620 };
 export const SS2_BOSS_SPAWN = { x: 1920, y: 900 };
-export const SS2_BASE_HP = 15_000_000;
+export const SS2_BASE_HP = 2_800_000;
 export const SS2_CLEAR_STONES = 10_000_000;
 export const SS2_CLEAR_JADE = 100_000;
 
@@ -259,18 +259,18 @@ export function clampToSs2Arena(x: number, y: number): { x: number; y: number } 
 }
 
 /**
- * Uncapped dynamic Max HP scaling: guarantees Tam Nguyệt is ALWAYS a terrifying multi-minute
- * raid-grade titan even against multi-million ATK / Admin players!
+ * Balanced dynamic Max HP scaling: Tam Nguyệt remains a deadly multi-phase SS2 boss
+ * without turning into a tedious HP sponge.
  */
 export function computeTamNguyetMaxHp(playerCombatPower: number, playerEffectiveAtk = 20_000): number {
   const cp = Math.max(20_000, playerCombatPower || 20_000);
   const atk = Math.max(8_000, playerEffectiveAtk || 8_000);
-  return Math.max(SS2_BASE_HP, Math.round(atk * 155 + cp * 18));
+  return Math.max(SS2_BASE_HP, Math.round(atk * 52 + cp * 5.2));
 }
 
 /**
- * Enforces anti-oneshot damage cap & adaptive void carapace so players must fight through all
- * phases and survive mechanics instead of bursting Tam Nguyệt in 3 hits.
+ * Light anti-oneshot cap & mild adaptive carapace so players still experience all phases
+ * and deadly mechanics while seeing crisp, rewarding HP drops on every hit.
  */
 export function capTamNguyetIncomingDamage(
   rawAmount: number,
@@ -278,10 +278,10 @@ export function capTamNguyetIncomingDamage(
   brain: TamNguyetBrain,
   now: number
 ): number {
-  if (now - brain.lastHitAt < 950) {
+  if (now - brain.lastHitAt < 850) {
     brain.spamHitCount += 1;
-    if (brain.spamHitCount >= 4) {
-      brain.adaptedUntil = now + 3800;
+    if (brain.spamHitCount >= 6) {
+      brain.adaptedUntil = now + 2200;
       brain.spamHitCount = 0;
     }
   } else {
@@ -291,11 +291,11 @@ export function capTamNguyetIncomingDamage(
 
   let dmg = rawAmount;
   if (brain.adaptedUntil > now) {
-    dmg = Math.round(dmg * 0.45);
+    dmg = Math.round(dmg * 0.8);
   }
-  const maxPct = brain.lastBreath ? 0.026 : brain.phase === 3 ? 0.014 : 0.02;
-  const cap = Math.max(5000, Math.round(bossMaxHp * maxPct));
-  return Math.max(25, Math.min(cap, Math.round(dmg * (brain.phase === 3 ? 0.65 : 0.78))));
+  const maxPct = brain.lastBreath ? 0.055 : brain.phase === 3 ? 0.04 : 0.048;
+  const cap = Math.max(12000, Math.round(bossMaxHp * maxPct));
+  return Math.max(25, Math.min(cap, Math.round(dmg * (brain.phase === 3 ? 0.88 : 0.95))));
 }
 
 export function createTamNguyetBrain(now: number, playerCombatPower: number): TamNguyetBrain {
@@ -580,7 +580,7 @@ export function stepTamNguyetAI(
               y: pl.y,
               radius: 130,
               pierceShield: true,
-              lifestealPct: brain.phase === 3 || brain.lastBreath ? 0.022 : 0,
+              lifestealPct: brain.phase === 3 || brain.lastBreath ? 0.008 : 0,
             });
           }
         }
@@ -615,7 +615,7 @@ export function stepTamNguyetAI(
           y: pl.y,
           radius: 185,
           pierceShield: true,
-          lifestealPct: brain.phase === 3 || brain.lastBreath ? 0.03 : 0,
+          lifestealPct: brain.phase === 3 || brain.lastBreath ? 0.012 : 0,
         });
       }
     }
@@ -670,7 +670,7 @@ export function stepTamNguyetAI(
             y: pl.y,
             radius: 160,
             pierceShield: true,
-            lifestealPct: 0.025,
+            lifestealPct: 0.01,
           });
         }
       }

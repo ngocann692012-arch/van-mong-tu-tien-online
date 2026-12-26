@@ -3957,7 +3957,7 @@ export class GameWorldDO extends DurableObject<Env> {
       }
       finalAmt = brain
         ? capTamNguyetIncomingDamage(finalAmt, ent.maxHp, brain, now)
-        : Math.max(25, Math.round(finalAmt * 0.72));
+        : Math.max(25, Math.round(finalAmt * 0.92));
     }
     ent.hp = Math.max(0, ent.hp - finalAmt);
     if (ent.kind === 'tam_nguyet_boss') {
@@ -3977,7 +3977,7 @@ export class GameWorldDO extends DurableObject<Env> {
           brain.phase = 3;
           brain.animState = 'phase3_overdrive';
           brain.animUntil = now + 2600;
-          ent.hp = Math.max(1, Math.round(ent.maxHp * 0.28));
+          ent.hp = Math.max(1, Math.round(ent.maxHp * 0.16));
           ent.tamNguyetPhase = 3;
           ent.tamNguyetLastBreath = true;
           ent.tamNguyetAnim = 'phase3_overdrive';
@@ -5403,13 +5403,13 @@ export class GameWorldDO extends DurableObject<Env> {
       boss.tamNguyetAnim = 'phase2_torn';
       boss.freedNpcs = [...brain.freedNpcs];
       if (isCorrect) {
-        boss.hp = Math.max(1, Math.round(boss.hp - boss.maxHp * 0.04));
+        boss.hp = Math.max(1, Math.round(boss.hp - boss.maxHp * 0.06));
         p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.25));
         this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: p.id, kind: 'dotpha', x: boss.x + 60, y: boss.y - 40 });
         this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: p.id, x: boss.x, y: boss.y - 110, text: '✨ TRƯỞNG LÃO ĐƯỢC GIẢI THOÁT!!', color: '#f5c451', kind: 'system' });
         this.sendToPlayer(p.id, { type: 'toast', text: def.rescueSuccessText, tone: 'gold' });
       } else {
-        boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.06));
+        boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.03));
         if (!p.godMode) p.hp = Math.max(1, Math.round(p.hp - p.maxHp * 0.22));
         p.uiCorruptUntil = Math.max(p.uiCorruptUntil || 0, now + 4500);
         this.sendToPlayer(p.id, { type: 'toast', text: def.trapFailText, tone: 'error' });
@@ -5423,14 +5423,14 @@ export class GameWorldDO extends DurableObject<Env> {
       boss.tamNguyetAnim = 'phase3_eye';
       boss.freedNpcs = [...brain.freedNpcs];
       if (isCorrect) {
-        boss.hp = Math.max(1, Math.round(boss.hp - boss.maxHp * 0.04));
+        boss.hp = Math.max(1, Math.round(boss.hp - boss.maxHp * 0.06));
         p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.3));
         p.mp = Math.min(p.maxMp, p.mp + Math.round(p.maxMp * 0.35));
         this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: p.id, kind: 'dotpha', x: boss.x - 60, y: boss.y - 40 });
         this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: p.id, x: boss.x, y: boss.y - 110, text: '✨ CHƯỞNG QUỸ ĐƯỢC GIẢI THOÁT!!', color: '#38bdf8', kind: 'system' });
         this.sendToPlayer(p.id, { type: 'toast', text: def.rescueSuccessText, tone: 'gold' });
       } else {
-        boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.05));
+        boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.03));
         if (!p.godMode) p.hp = Math.max(1, Math.round(p.hp - p.maxHp * 0.25));
         p.controlsInvertedUntil = now + 3500;
         this.sendToPlayer(p.id, { type: 'toast', text: def.trapFailText, tone: 'error' });
