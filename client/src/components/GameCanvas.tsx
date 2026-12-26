@@ -18,7 +18,8 @@ import {
   getBridgeElevationAt,
   isPointWalkable,
 } from '../../../shared/gameData';
-import { getSeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
+import { SEA_MAPS, getSeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
+import { getCachedMapImage, preloadMapImage, preloadMapImagesBatch } from '../utils/mapImageCache';
 import {
   MAX_INK_REACH_PX,
   MAX_INK_TOTAL_LEN_PX,
@@ -795,88 +796,99 @@ export const GameCanvas: React.FC<Props> = ({
     let entMeta: EntitiesMeta | null = null;
     let vfxMeta: VfxMeta | null = null;
 
-    const loadImage = (src: string) =>
-      new Promise<HTMLImageElement>((resolve) => {
-        if (imgCache.has(src)) {
-          resolve(imgCache.get(src)!);
-          return;
-        }
-        let attempt = 0;
-        const tryLoad = () => {
-          const img = new Image();
-          img.onload = () => {
-            imgCache.set(src, img);
-            resolve(img);
-          };
-          img.onerror = () => {
-            attempt += 1;
-            if (!cancelled && attempt <= 2) {
-              const sep = src.includes('?') ? '&' : '?';
-              window.setTimeout(() => {
-                if (!cancelled) {
-                  img.src = `${src}${sep}retry=${attempt}`;
-                } else {
-                  resolve(img);
-                }
-              }, 900 * attempt);
-            } else {
-              resolve(img);
-            }
-          };
-          img.src = src;
-        };
-        tryLoad();
+    const loadImage = (src: string, highPriority = false) =>
+      preloadMapImage(src, highPriority).then((img) => {
+        if (img) imgCache.set(src, img);
+        return img;
       });
 
     (async () => {
       try {
-        const [mSect, mPvp, mTrial, mGlitch, mSs2, cRes, eRes, vRes] = await Promise.all([
+        // STAGE 0 (HIGHEST PRIORITY): If player spawns inside a Sea Map, fetch it IMMEDIATELY before anything else!
+        const initSea = getSeaMapDef(stateRef.current.self.worldId);
+        if (initSea) {
+          void loadImage(initSea.imageUrl, true);
+        }
+
+        // STAGE 1: Load core manifests + active world first so map renders instantaneously!
+        const [mSect, cRes, eRes, vRes] = await Promise.all([
           fetch('/assets/map/manifest.json').then((r) => r.json()),
-          fetch('/assets/pvp/manifest.json').then((r) => r.json()),
-          fetch('/assets/trial/manifest.json?v=2').then((r) => r.json()).catch(() => null),
-          fetch('/assets/glitch/manifest.json?v=2').then((r) => r.json()).catch(() => null),
-          fetch('/assets/ss2/manifest.json?v=1').then((r) => r.json()).catch(() => null),
           fetch('/assets/sprites/cultivator_sheet.json?v=6').then((r) => r.json()),
           fetch('/assets/sprites/entities_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/vfx_sheet.json').then((r) => r.json()),
         ]);
         if (cancelled) return;
         manifests.set('sect', mSect);
-        manifests.set('pvp', mPvp);
-        if (mTrial) manifests.set('trial', mTrial);
-        if (mGlitch) manifests.set('glitch', mGlitch);
-        if (mSs2) manifests.set('ss2', mSs2);
         cultMeta = cRes;
         entMeta = eRes;
         vfxMeta = vRes;
 
-        const urls = [
-          mSect.skyBackdrop,
-          ...mSect.clouds.map((c: { file: string }) => c.file),
-          ...mSect.islands.map((i: { file: string }) => i.file),
-          ...(mSect.occluders || []).map((o: { file: string }) => o.file),
-          mPvp.skyBackdrop,
-          ...mPvp.islands.map((i: { file: string }) => i.file),
-          ...(mPvp.occluders || []).map((o: { file: string }) => o.file),
-          ...(mTrial ? [mTrial.skyBackdrop, ...mTrial.islands.map((i: { file: string }) => i.file)] : []),
-          ...(mGlitch ? [mGlitch.skyBackdrop, ...mGlitch.islands.map((i: { file: string }) => i.file)] : []),
-          ...(mSs2 ? [mSs2.skyBackdrop, ...mSs2.islands.map((i: { file: string }) => i.file)] : []),
+        const coreSprites = [
           '/assets/sprites/cultivator_sheet.png?v=6',
           '/assets/sprites/entities_sheet.png',
           '/assets/sprites/npc_remake_sheet.png?v=3',
-          '/assets/sprites/boss_sheet.png?v=4',
-          '/assets/sprites/unknown_boss_sheet.png?v=3',
-          '/assets/sprites/unknown_vfx_sheet.png?v=2',
-          '/assets/sprites/tam_nguyet_sheet.png?v=2',
-          '/assets/sprites/tam_nguyet_vfx_sheet.png?v=1',
           '/assets/sprites/vfx_sheet.png',
+        ];
+        const sectUrls = [
+          mSect.skyBackdrop,
+          ...mSect.islands.map((i: { file: string }) => i.file),
+          ...(mSect.occluders || []).map((o: { file: string }) => o.file),
+          ...mSect.clouds.map((c: { file: string }) => c.file),
+        ];
+
+        // Load current map + core sprites first with high priority
+        if (initSea) {
+          await Promise.all([loadImage(initSea.imageUrl, true), ...coreSprites.map((u) => loadImage(u, true))]);
+          if (cancelled) return;
+          void Promise.all(sectUrls.map((u) => loadImage(u, false)));
+        } else {
+          await Promise.all([...sectUrls.map((u) => loadImage(u, true)), ...coreSprites.map((u) => loadImage(u, true))]);
+        }
+        if (cancelled) return;
+
+        // STAGE 2: Load secondary worlds & special VFX sheets in background
+        const [mPvp, mTrial, mGlitch, mSs2] = await Promise.all([
+          fetch('/assets/pvp/manifest.json').then((r) => r.json()).catch(() => null),
+          fetch('/assets/trial/manifest.json?v=2').then((r) => r.json()).catch(() => null),
+          fetch('/assets/glitch/manifest.json?v=2').then((r) => r.json()).catch(() => null),
+          fetch('/assets/ss2/manifest.json?v=1').then((r) => r.json()).catch(() => null),
+        ]);
+        if (cancelled) return;
+        if (mPvp) manifests.set('pvp', mPvp);
+        if (mTrial) manifests.set('trial', mTrial);
+        if (mGlitch) manifests.set('glitch', mGlitch);
+        if (mSs2) manifests.set('ss2', mSs2);
+
+        const secondaryUrls = [
+          '/assets/sprites/boss_sheet.png?v=4',
           '/assets/sprites/yui_vfx_sheet.png?v=4',
           '/assets/sprites/thanhhuyen_vfx_sheet.png?v=4',
           '/assets/sprites/ultraman_vfx_sheet.png?v=4',
           '/assets/sprites/mio_vfx_sheet.png?v=4',
           '/assets/sprites/huyetnhan_vfx_sheet.png?v=1',
+          '/assets/sprites/unknown_boss_sheet.png?v=3',
+          '/assets/sprites/unknown_vfx_sheet.png?v=2',
+          '/assets/sprites/tam_nguyet_sheet.png?v=2',
+          '/assets/sprites/tam_nguyet_vfx_sheet.png?v=1',
+          ...(mPvp ? [mPvp.skyBackdrop, ...mPvp.islands.map((i: { file: string }) => i.file), ...(mPvp.occluders || []).map((o: { file: string }) => o.file)] : []),
+          ...(mTrial ? [mTrial.skyBackdrop, ...mTrial.islands.map((i: { file: string }) => i.file)] : []),
+          ...(mGlitch ? [mGlitch.skyBackdrop, ...mGlitch.islands.map((i: { file: string }) => i.file)] : []),
+          ...(mSs2 ? [mSs2.skyBackdrop, ...mSs2.islands.map((i: { file: string }) => i.file)] : []),
         ];
-        await Promise.all(urls.map(loadImage));
+        await preloadMapImagesBatch(secondaryUrls, 4, false);
+        for (const u of secondaryUrls) {
+          const ci = getCachedMapImage(u);
+          if (ci) imgCache.set(u, ci);
+        }
+        if (cancelled) return;
+
+        // STAGE 3: Gently warm Sea Map world image & 13 Sea Maps in background so teleporting is 0ms instant!
+        void preloadMapImage('/assets/sea/world_map_thien_quyet.webp', false);
+        void preloadMapImagesBatch(
+          SEA_MAPS.map((m) => m.imageUrl),
+          2,
+          false
+        );
       } catch (err) {
         console.error('Asset load error:', err);
       }
@@ -1242,21 +1254,17 @@ export const GameCanvas: React.FC<Props> = ({
       // Compute per-island bobbing offsets so occluders move in sync with parent island!
       const islandBob = new Map<string, number>();
       if (seaDef) {
-        let seaImg = imgCache.get(seaDef.imageUrl);
-        if (!seaImg) {
-          seaImg = new Image();
-          imgCache.set(seaDef.imageUrl, seaImg);
-          loadImage(seaDef.imageUrl);
-        }
+        const seaImg = getCachedMapImage(seaDef.imageUrl) || imgCache.get(seaDef.imageUrl);
         if (seaImg && seaImg.complete && seaImg.naturalWidth > 0) {
           ctx.save();
           ctx.imageSmoothingEnabled = true;
           ctx.drawImage(seaImg, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
           ctx.restore();
         } else {
+          void loadImage(seaDef.imageUrl, true);
           ctx.fillStyle = '#0c1526';
           ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-          ctx.font = 'bold 24px "Pixelify Sans", monospace';
+          ctx.font = 'bold 20px "Pixelify Sans", monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = seaDef.color;
           ctx.fillText(`Đang tải ${seaDef.name}...`, lp.x, lp.y - 60);

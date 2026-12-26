@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SEA_MAPS, type SeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
 import { REALMS } from '../../../shared/gameData';
 import type { ClientMessage, PlayerPrivateState, PlayerPublicState } from '../../../shared/protocol';
 import { sfx } from '../utils/sfx';
+import { preloadMapImage } from '../utils/mapImageCache';
 
 interface Props {
   self: PlayerPrivateState;
@@ -15,6 +16,11 @@ export const SeaWorldPanel: React.FC<Props> = ({ self, players, onSend, onClose 
   const activeSea = SEA_MAPS.find((m) => m.id === self.worldId);
   const [selectedId, setSelectedId] = useState<string>(activeSea?.id || SEA_MAPS[0].id);
   const selected: SeaMapDef = SEA_MAPS.find((m) => m.id === selectedId) || SEA_MAPS[0];
+
+  // Immediately preload the selected Sea Map in high priority so teleporting renders in 0ms!
+  useEffect(() => {
+    void preloadMapImage(selected.imageUrl, true);
+  }, [selected.imageUrl]);
   const isAdmin = self.role === 'admin';
   const curRealmName = REALMS[Math.min(REALMS.length - 1, self.realmId)]?.name || 'Phàm Nhân';
 
@@ -34,6 +40,7 @@ export const SeaWorldPanel: React.FC<Props> = ({ self, players, onSend, onClose 
       sfx.error();
       return;
     }
+    void preloadMapImage(m.imageUrl, true);
     sfx.ngukiem();
     onSend({ type: 'teleport_world', target: m.id });
     onClose();
