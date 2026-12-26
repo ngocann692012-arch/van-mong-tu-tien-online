@@ -5410,7 +5410,7 @@ export class GameWorldDO extends DurableObject<Env> {
         this.sendToPlayer(p.id, { type: 'toast', text: def.rescueSuccessText, tone: 'gold' });
       } else {
         boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.03));
-        if (!p.godMode) p.hp = Math.max(1, Math.round(p.hp - p.maxHp * 0.22));
+        if (!p.godMode) p.hp = Math.max(1, Math.round(p.hp - p.maxHp * 0.12));
         p.uiCorruptUntil = Math.max(p.uiCorruptUntil || 0, now + 4500);
         this.sendToPlayer(p.id, { type: 'toast', text: def.trapFailText, tone: 'error' });
       }
@@ -5431,7 +5431,7 @@ export class GameWorldDO extends DurableObject<Env> {
         this.sendToPlayer(p.id, { type: 'toast', text: def.rescueSuccessText, tone: 'gold' });
       } else {
         boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.03));
-        if (!p.godMode) p.hp = Math.max(1, Math.round(p.hp - p.maxHp * 0.25));
+        if (!p.godMode) p.hp = Math.max(1, Math.round(p.hp - p.maxHp * 0.14));
         p.controlsInvertedUntil = now + 3500;
         this.sendToPlayer(p.id, { type: 'toast', text: def.trapFailText, tone: 'error' });
       }
@@ -5555,7 +5555,7 @@ export class GameWorldDO extends DurableObject<Env> {
         }
         if (p.godMode) continue;
         if ((p.glitchHitIFrameUntil || 0) > now && !act.pullStrength && !act.lockHealMs) continue;
-        if (!act.pullStrength && !act.lockHealMs) p.glitchHitIFrameUntil = now + 480;
+        if (!act.pullStrength && !act.lockHealMs) p.glitchHitIFrameUntil = now + 720;
         let finalDmg = act.damage;
         if (p.shieldUntil > now) finalDmg = Math.round(finalDmg * (act.pierceShield ? 0.78 : 0.55));
         p.hp = Math.max(0, p.hp - finalDmg);

@@ -375,12 +375,12 @@ function rollTamNguyetDamage(
   mult: number,
   powerTier: number
 ): { damage: number; tag: string } {
-  // Terrifying & punishing: 16%–40% max HP on heavy mechanics!
-  const basePct = (0.145 + phase * 0.032 + (lastBreath ? 0.045 : 0) + powerTier * 0.012) * mult;
+  // Fair SS2 lethality: ~6.5%-14.5% max HP normal/skills, capped at 17%-19% on Phase 3/Last Breath ultimates
+  const basePct = (0.055 + phase * 0.011 + (lastBreath ? 0.016 : 0) + powerTier * 0.004) * mult;
   const jitter = 0.88 + Math.random() * 0.24;
   const raw = Math.round(targetMaxHp * basePct * jitter);
-  const cap = Math.round(targetMaxHp * (lastBreath ? 0.44 : phase === 3 ? 0.39 : 0.33));
-  const dmg = Math.max(1200, Math.min(cap, raw));
+  const cap = Math.round(targetMaxHp * (lastBreath ? 0.19 : phase === 3 ? 0.17 : 0.145));
+  const dmg = Math.max(800, Math.min(cap, raw));
   const tag = lastBreath ? 'LAST BREATH!!' : mult >= 1.45 ? 'DỊ HỢP!!' : phase === 3 ? 'TAM NGUYỆT' : 'HỢP THỂ';
   return { damage: dmg, tag };
 }
@@ -513,11 +513,11 @@ export function stepTamNguyetAI(
   }
 
   // Check Ngục Lò Tam Vị (3-NPC Synchronized Domain outer-floor blood-alchemy burn!)
-  if (brain.safeZone && now - brain.lastSafeBurnAt >= 620) {
+  if (brain.safeZone && now - brain.lastSafeBurnAt >= 750) {
     brain.lastSafeBurnAt = now;
     for (const pl of alive) {
       if (Math.hypot(pl.x - brain.safeZone.x, pl.y - brain.safeZone.y) > brain.safeZone.radius) {
-        const burnDmg = Math.max(900, Math.round(pl.maxHp * 0.12));
+        const burnDmg = Math.max(600, Math.round(pl.maxHp * 0.055));
         actions.push({
           type: 'damage_player',
           targetId: pl.id,
@@ -632,7 +632,7 @@ export function stepTamNguyetAI(
         actions.push({
           type: 'damage_player',
           targetId: pl.id,
-          damage: Math.max(200, Math.round(pl.maxHp * 0.018)),
+          damage: Math.max(150, Math.round(pl.maxHp * 0.01)),
           tag: 'HÚT NUỐT',
           vfxKind: 'tam_nguyet_maw',
           color: '#d946ef',
