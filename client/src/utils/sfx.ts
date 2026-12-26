@@ -8,6 +8,8 @@ class CultivationAudio {
   private bgmStep = 0;
   private glitchBgmActive = false;
   private glitchBgmEl: HTMLAudioElement | null = null;
+  private ss2BgmActive = false;
+  private ss2BgmEl: HTMLAudioElement | null = null;
   private sampleCache = new Map<string, AudioBuffer>();
   private sampleLoading = new Set<string>();
   private lastSampleAt = new Map<string, number>();
@@ -100,6 +102,47 @@ class CultivationAudio {
     }
   }
 
+  preloadSs2Audio() {
+    this.preloadSample('/assets/audio/tam_nguyet_roar.mp3');
+    this.preloadSample('/assets/audio/tam_nguyet_phase.mp3');
+    this.preloadSample('/assets/audio/tam_nguyet_terminal.mp3');
+  }
+
+  setSs2BgmMode(active: boolean) {
+    if (this.ss2BgmActive === active) {
+      if (active && this.enabled && this.bgmEnabled && this.ss2BgmEl && this.ss2BgmEl.paused) {
+        this.ss2BgmEl.play().catch(() => {});
+      }
+      return;
+    }
+    this.ss2BgmActive = active;
+    if (active) {
+      this.preloadSs2Audio();
+      if (this.bgmTimer !== null) {
+        window.clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      if (this.glitchBgmEl) this.glitchBgmEl.pause();
+      if (typeof window !== 'undefined') {
+        if (!this.ss2BgmEl) {
+          const el = new Audio('/assets/audio/tam_nguyet_bgm.mp3');
+          el.loop = true;
+          el.volume = 0.5;
+          this.ss2BgmEl = el;
+        }
+        if (this.enabled && this.bgmEnabled) {
+          this.ss2BgmEl.currentTime = 0;
+          this.ss2BgmEl.play().catch(() => {});
+        }
+      }
+    } else {
+      if (this.ss2BgmEl) this.ss2BgmEl.pause();
+      if (this.enabled && this.bgmEnabled && !this.glitchBgmActive) {
+        this.unlockAndStartBgm();
+      }
+    }
+  }
+
   private ensureCtx(): AudioContext | null {
     if (!this.enabled) return null;
     if (!this.ctx && typeof window !== 'undefined') {
@@ -123,6 +166,12 @@ class CultivationAudio {
 
   unlockAndStartBgm() {
     const ctx = this.ensureCtx();
+    if (this.ss2BgmActive) {
+      if (this.enabled && this.bgmEnabled && this.ss2BgmEl && this.ss2BgmEl.paused) {
+        this.ss2BgmEl.play().catch(() => {});
+      }
+      return;
+    }
     if (this.glitchBgmActive) {
       if (this.enabled && this.bgmEnabled && this.glitchBgmEl && this.glitchBgmEl.paused) {
         this.glitchBgmEl.play().catch(() => {});
@@ -161,8 +210,11 @@ class CultivationAudio {
         this.bgmTimer = null;
       }
       if (this.glitchBgmEl) this.glitchBgmEl.pause();
+      if (this.ss2BgmEl) this.ss2BgmEl.pause();
     } else {
-      if (this.glitchBgmActive && this.glitchBgmEl && this.enabled) {
+      if (this.ss2BgmActive && this.ss2BgmEl && this.enabled) {
+        this.ss2BgmEl.play().catch(() => {});
+      } else if (this.glitchBgmActive && this.glitchBgmEl && this.enabled) {
         this.glitchBgmEl.play().catch(() => {});
       } else {
         this.unlockAndStartBgm();
@@ -521,6 +573,18 @@ class CultivationAudio {
 
   unknownFlee() {
     this.playCorruptedSample('/assets/audio/unknown_flee.mp3', 0.72, false, 200);
+  }
+
+  tamNguyetRoar() {
+    this.playCorruptedSample('/assets/audio/tam_nguyet_roar.mp3', 0.72, true, 180);
+  }
+
+  tamNguyetPhase() {
+    this.playCorruptedSample('/assets/audio/tam_nguyet_phase.mp3', 0.78, false, 220);
+  }
+
+  tamNguyetTerminal() {
+    this.playCorruptedSample('/assets/audio/tam_nguyet_terminal.mp3', 0.7, true, 160);
   }
 
   glitch(heavy = false) {

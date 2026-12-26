@@ -473,6 +473,8 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
 
 interface NpcDialogueModalProps {
   npcId: 'npc_elder' | 'npc_alchemist' | 'npc_merchant';
+  canEnterSs2?: boolean;
+  onOpenSs2Intro?: () => void;
   onClose: () => void;
   onOpenModal: (modal: 'congphap' | 'luyendan' | 'market') => void;
 }
@@ -483,7 +485,13 @@ interface NpcDialogueModalProps {
  * - Right Side (Right next to dialogue box): Choice buttons stacked cleanly
  * - Responsive & synchronized for both mobile portrait/landscape and desktop!
  */
-export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({ npcId, onClose, onOpenModal }) => {
+export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
+  npcId,
+  canEnterSs2 = false,
+  onOpenSs2Intro,
+  onClose,
+  onOpenModal,
+}) => {
   const tree = NPC_DIALOGUES[npcId];
   const [nodeId, setNodeId] = useState<string>(() => {
     if (!tree) return 'root';
@@ -717,6 +725,28 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({ npcId, onClo
               </button>
             );
           })}
+          {canEnterSs2 && onOpenSs2Intro && (
+            <button
+              type="button"
+              className="px-btn glitch-btn-shattered"
+              onClick={() => {
+                sfx.tamNguyetPhase();
+                onClose();
+                onOpenSs2Intro();
+              }}
+              style={{
+                width: '100%',
+                justifyContent: 'flex-start',
+                textAlign: 'left',
+                padding: isCompact ? '6px 7px' : isMobile ? '7px 9px' : '9px 12px',
+                fontSize: isCompact ? 10 : isMobile ? 11 : 12.5,
+                lineHeight: 1.25,
+                whiteSpace: 'normal',
+              }}
+            >
+              🩸 [SS2] Hỏi về vết nứt Tam Nguyệt & ba giọng nói bị khâu...
+            </button>
+          )}
         </div>
       </div>
     </div>

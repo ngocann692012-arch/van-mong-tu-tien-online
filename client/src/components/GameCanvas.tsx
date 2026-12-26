@@ -798,11 +798,12 @@ export const GameCanvas: React.FC<Props> = ({
 
     (async () => {
       try {
-        const [mSect, mPvp, mTrial, mGlitch, cRes, eRes, vRes] = await Promise.all([
+        const [mSect, mPvp, mTrial, mGlitch, mSs2, cRes, eRes, vRes] = await Promise.all([
           fetch('/assets/map/manifest.json').then((r) => r.json()),
           fetch('/assets/pvp/manifest.json').then((r) => r.json()),
           fetch('/assets/trial/manifest.json?v=2').then((r) => r.json()).catch(() => null),
           fetch('/assets/glitch/manifest.json?v=2').then((r) => r.json()).catch(() => null),
+          fetch('/assets/ss2/manifest.json?v=1').then((r) => r.json()).catch(() => null),
           fetch('/assets/sprites/cultivator_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/entities_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/vfx_sheet.json').then((r) => r.json()),
@@ -812,6 +813,7 @@ export const GameCanvas: React.FC<Props> = ({
         manifests.set('pvp', mPvp);
         if (mTrial) manifests.set('trial', mTrial);
         if (mGlitch) manifests.set('glitch', mGlitch);
+        if (mSs2) manifests.set('ss2', mSs2);
         cultMeta = cRes;
         entMeta = eRes;
         vfxMeta = vRes;
@@ -826,12 +828,15 @@ export const GameCanvas: React.FC<Props> = ({
           ...(mPvp.occluders || []).map((o: { file: string }) => o.file),
           ...(mTrial ? [mTrial.skyBackdrop, ...mTrial.islands.map((i: { file: string }) => i.file)] : []),
           ...(mGlitch ? [mGlitch.skyBackdrop, ...mGlitch.islands.map((i: { file: string }) => i.file)] : []),
+          ...(mSs2 ? [mSs2.skyBackdrop, ...mSs2.islands.map((i: { file: string }) => i.file)] : []),
           '/assets/sprites/cultivator_sheet.png?v=4',
           '/assets/sprites/entities_sheet.png',
           '/assets/sprites/npc_remake_sheet.png?v=3',
           '/assets/sprites/boss_sheet.png?v=4',
           '/assets/sprites/unknown_boss_sheet.png?v=3',
           '/assets/sprites/unknown_vfx_sheet.png?v=2',
+          '/assets/sprites/tam_nguyet_sheet.png?v=2',
+          '/assets/sprites/tam_nguyet_vfx_sheet.png?v=1',
           '/assets/sprites/vfx_sheet.png',
           '/assets/sprites/yui_vfx_sheet.png?v=4',
           '/assets/sprites/thanhhuyen_vfx_sheet.png?v=4',
@@ -970,6 +975,9 @@ export const GameCanvas: React.FC<Props> = ({
       if (isStunned) {
         dx = 0;
         dy = 0;
+      } else if ((curSelf.controlsInvertedUntil || 0) > Date.now()) {
+        dx = -dx;
+        dy = -dy;
       }
       const speed = (curSelf.flying ? 410 : 230) * Math.max(0.75, 1 + (curSelf.talentSpeedPct || 0) / 100);
       let vx = 0;
@@ -1565,7 +1573,8 @@ export const GameCanvas: React.FC<Props> = ({
           ent.kind === 'trial_boss' ||
           ent.kind === 'tower_boss' ||
           ent.kind === 'world_boss' ||
-          ent.kind === 'unknown_boss';
+          ent.kind === 'unknown_boss' ||
+          ent.kind === 'tam_nguyet_boss';
         if (isMobileEnt) {
           let ev = entityVisRef.current.get(ent.id);
           if (!ev) {
@@ -1753,6 +1762,8 @@ export const GameCanvas: React.FC<Props> = ({
       const bossImg = imgCache.get('/assets/sprites/boss_sheet.png?v=4');
       const unknownBossImg = imgCache.get('/assets/sprites/unknown_boss_sheet.png?v=3');
       const unknownVfxImg = imgCache.get('/assets/sprites/unknown_vfx_sheet.png?v=2');
+      const tamNguyetImg = imgCache.get('/assets/sprites/tam_nguyet_sheet.png?v=2');
+      const tamNguyetVfxImg = imgCache.get('/assets/sprites/tam_nguyet_vfx_sheet.png?v=1');
       const vfxImg = imgCache.get('/assets/sprites/vfx_sheet.png');
       const yuiVfxImg = imgCache.get('/assets/sprites/yui_vfx_sheet.png?v=4');
       const thVfxImg = imgCache.get('/assets/sprites/thanhhuyen_vfx_sheet.png?v=4');
@@ -2155,6 +2166,152 @@ export const GameCanvas: React.FC<Props> = ({
             }
             continue;
           }
+          if (ent.kind === 'tam_nguyet_boss') {
+            const phase = ent.tamNguyetPhase || 1;
+            const freed = ent.freedNpcs || [];
+            const animMap: Record<string, number> = {
+              phase1_idle: 0,
+              phase1_move: 1,
+              phase2_torn: 2,
+              phase2_devour: 3,
+              phase3_eye: 4,
+              phase3_overdrive: 5,
+            };
+            const row = animMap[ent.tamNguyetAnim || (phase === 3 ? 'phase3_eye' : phase === 2 ? 'phase2_torn' : 'phase1_idle')] ?? 0;
+            const frame = Math.floor(tSec * (row === 3 || row === 5 ? 9 : 6)) % 4;
+            const dw = phase === 3 ? 296 : 280;
+            const dh = phase === 3 ? 296 : 280;
+            const breathY = Math.sin(tSec * 3.8) * 5;
+            const jitX = (row === 5 || row === 3) && Math.sin(tSec * 33) > 0.7 ? Math.round(Math.cos(tSec * 49) * 5) : 0;
+
+            // Dripping violet-crimson ichor particles beneath Tam Nguyet
+            if (Math.random() < 0.45) {
+              burstsRef.current.push({
+                x: ent.x + (Math.random() - 0.5) * 110,
+                y: ent.y - 20 + (Math.random() - 0.5) * 60,
+                vx: (Math.random() - 0.5) * 28,
+                vy: 14 + Math.random() * 24,
+                size: 5,
+                color: Math.random() < 0.5 ? '#ff245b' : '#c026d3',
+                life: 0,
+                maxLife: 0.65,
+                gravity: 22,
+              });
+            }
+
+            // Giant Glowing Triple-Moon Blood Halo behind Tam Nguyet (matches reference sheet!)
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const haloY = ent.y - dh * 0.72 + breathY;
+            const haloR = phase === 3 ? 98 : 84;
+            ctx.strokeStyle = phase === 3 ? 'rgba(255, 36, 91, 0.88)' : 'rgba(216, 148, 255, 0.75)';
+            ctx.lineWidth = phase === 3 ? 5 : 3.5;
+            ctx.beginPath();
+            ctx.arc(ent.x, haloY, haloR + Math.sin(tSec * 6) * 4, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(255, 36, 91, 0.52)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([12, 8]);
+            ctx.beginPath();
+            ctx.ellipse(ent.x, ent.y + 12, 112 + Math.sin(tSec * 5) * 6, 40, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.fillStyle = 'rgba(10, 1, 14, 0.78)';
+            ctx.beginPath();
+            ctx.ellipse(ent.x, ent.y + 14, 88, 26, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (tamNguyetImg && tamNguyetImg.complete) {
+              ctx.save();
+              ctx.imageSmoothingEnabled = false;
+              ctx.translate(Math.round(ent.x + jitX), Math.round(ent.y - dh / 2 + 16 + breathY));
+              if (ent.hitFlashUntil > Date.now()) {
+                ctx.filter = 'brightness(1.85) saturate(1.8)';
+              }
+              ctx.drawImage(tamNguyetImg, frame * 256, row * 256, 256, 256, -dw / 2, -dh / 2, dw, dh);
+              ctx.restore();
+            }
+
+            const labelY = ent.y - dh - 14 + breathY;
+            const gSeed = Math.floor(tSec * 8);
+            const tName = zalgoify(
+              phase === 3
+                ? '☾ DỊ HỢP THỂ · TAM NGUYỆT [CON MẮT LÕI] ☽'
+                : phase === 2
+                  ? '☾ DỊ HỢP THỂ · TAM NGUYỆT [BIẾN DỊ] ☽'
+                  : '☾ DỊ HỢP THỂ · TAM NGUYỆT [3 NPC HỢP NHẤT] ☽',
+              phase === 3 ? 2 : 1
+            );
+            ctx.font = 'bold 14px "Pixelify Sans", monospace';
+            ctx.textAlign = 'center';
+            const tw = ctx.measureText(tName).width + 20;
+            ctx.fillStyle = 'rgba(14, 2, 18, 0.94)';
+            ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 19), Math.round(tw), 23);
+            ctx.strokeStyle = gSeed % 2 === 0 ? '#ff245b' : '#d946ef';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(Math.round(ent.x - tw / 2), Math.round(labelY - 19), Math.round(tw), 23);
+            ctx.fillStyle = '#ffe4ef';
+            ctx.fillText(tName, Math.round(ent.x), Math.round(labelY - 3));
+
+            // Glitched NaN HP Bar + Actual Phase Progress Pulse
+            const bw = 186;
+            ctx.fillStyle = '#08010d';
+            ctx.fillRect(Math.round(ent.x - bw / 2), Math.round(labelY + 7), bw, 14);
+            ctx.strokeStyle = '#ff245b';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(Math.round(ent.x - bw / 2), Math.round(labelY + 7), bw, 14);
+            const hpFill = Math.max(0, Math.min(1, ent.hp / Math.max(1, ent.maxHp)));
+            ctx.fillStyle = phase === 3 ? '#ff245b' : '#c026d3';
+            ctx.fillRect(Math.round(ent.x - bw / 2 + 2), Math.round(labelY + 9), Math.round((bw - 4) * hpFill), 10);
+            ctx.font = 'bold 10px monospace';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(`HP: NaN / NaN  [P${phase}/3]`, Math.round(ent.x), Math.round(labelY + 18));
+
+            // 3 NPC Soul Trap Indicators right below HP Bar!
+            const npcBadges: { id: 'elder' | 'merchant' | 'alchemist'; label: string }[] = [
+              { id: 'elder', label: 'Trưởng Lão' },
+              { id: 'merchant', label: 'Chưởng Quỹ' },
+              { id: 'alchemist', label: 'Thanh Huyền' },
+            ];
+            ctx.font = 'bold 10px "Pixelify Sans", monospace';
+            const badgeStr = npcBadges
+              .map((nb) => (freed.includes(nb.id) ? `✓ ${nb.label}` : `🩸 ${nb.label}`))
+              .join('  ·  ');
+            ctx.fillStyle = '#f5d0fe';
+            ctx.fillText(badgeStr, Math.round(ent.x), Math.round(labelY + 34));
+
+            // Deep Root Kernel Terminal Box above Tam Nguyet
+            if (ent.kernelCmd) {
+              const kc = ent.kernelCmd;
+              const prog = Math.max(0, Math.min(1, (Date.now() - kc.startedAt) / Math.max(1, kc.executeAt - kc.startedAt)));
+              const charsShown = Math.max(1, Math.floor(kc.commandText.length * Math.min(1, prog * 1.15)));
+              const typed = `# ${kc.commandText.slice(0, charsShown)}${Math.floor(tSec * 12) % 2 === 0 ? '█' : ''}`;
+              const boxW = Math.max(250, ctx.measureText(kc.commandText).width + 90);
+              const boxH = 46;
+              const bx = Math.round(ent.x - boxW / 2);
+              const by = Math.round(labelY - 76);
+              ctx.fillStyle = '#07010b';
+              ctx.fillRect(bx, by, boxW, boxH);
+              ctx.strokeStyle = '#ff245b';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(bx, by, boxW, boxH);
+              ctx.fillStyle = '#2d061c';
+              ctx.fillRect(bx + 2, by + 2, boxW - 4, 13);
+              ctx.font = 'bold 9px monospace';
+              ctx.textAlign = 'left';
+              ctx.fillStyle = '#ff6ea8';
+              ctx.fillText('ROOT@TAM_NGUYET_KERNEL // UID=0', bx + 6, by + 11);
+              ctx.font = 'bold 11px monospace';
+              ctx.fillStyle = '#67ffcb';
+              ctx.fillText(typed, bx + 8, by + 29);
+              ctx.fillStyle = '#380a22';
+              ctx.fillRect(bx + 6, by + 36, boxW - 12, 5);
+              ctx.fillStyle = '#ff245b';
+              ctx.fillRect(bx + 6, by + 36, Math.round((boxW - 12) * prog), 5);
+            }
+            continue;
+          }
           // Remade Chibi Pixel NPCs (Trưởng Lão, Đan Sư Thanh Huyền, Chưởng Quỹ Chợ Đen)
           if ((ent.kind === 'elder' || ent.kind === 'alchemist' || ent.kind === 'merchant') && npcRemakeImg && npcRemakeImg.complete) {
             const npcRow = ent.kind === 'elder' ? 0 : ent.kind === 'alchemist' ? 1 : 2;
@@ -2407,7 +2564,8 @@ export const GameCanvas: React.FC<Props> = ({
                 Math.round(tagY - (hasPvpBar ? 27 : 20)),
                 tDef.name,
                 now,
-                p.id
+                p.id,
+                tDef.glitchStyle || 'paradox'
               );
             }
           }
@@ -2509,6 +2667,57 @@ export const GameCanvas: React.FC<Props> = ({
         const elapsed = (pNow - v.startedAt) / 1000;
         if (v.kind === 'boss_telegraph') {
           return (pNow - v.startedAt) / 1000 < ((v.durationMs || 1350) / 1000);
+        }
+        // Custom SS2 Boss [Dị Hợp Thể · Tam Nguyệt] Traced VFX
+        if (v.kind.startsWith('tam_nguyet_')) {
+          const isCharge = v.kind === 'tam_nguyet_charge';
+          const dur = isCharge ? 2.1 : v.kind === 'tam_nguyet_nova' ? 0.95 : 0.65;
+          if (elapsed >= dur) return false;
+          const p = elapsed / dur;
+          const fMap: Record<string, number> = {
+            tam_nguyet_trinity: 0,
+            tam_nguyet_maw: 1,
+            tam_nguyet_clone: 2,
+            tam_nguyet_sutra: 3,
+            tam_nguyet_furnace: 5,
+            tam_nguyet_charge: 5,
+            tam_nguyet_nova: 4,
+          };
+          const fIdx = fMap[v.kind] ?? 0;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          if (isCharge) {
+            const rad = v.radius || 460;
+            ctx.strokeStyle = `rgba(255, 36, 91, ${0.4 + p * 0.55})`;
+            ctx.lineWidth = 4 + p * 4;
+            ctx.setLineDash([14, 8]);
+            ctx.beginPath();
+            ctx.arc(v.x, v.y, rad, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = `rgba(255, 36, 91, ${0.08 + p * 0.16})`;
+            ctx.beginPath();
+            ctx.arc(v.x, v.y, rad * p, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.globalAlpha = Math.max(0, 1 - p * 0.82);
+            if (v.tx !== undefined && v.ty !== undefined) {
+              ctx.strokeStyle = v.color || '#ff245b';
+              ctx.lineWidth = Math.max(3, (1 - p) * 20);
+              ctx.beginPath();
+              ctx.moveTo(v.x, v.y - 40);
+              ctx.lineTo(v.tx, v.ty - 20);
+              ctx.stroke();
+            }
+            if (tamNguyetVfxImg && tamNguyetVfxImg.complete) {
+              const sz = Math.round((v.radius || 140) * (1.2 + p * 0.6));
+              const cx = v.tx !== undefined && v.kind !== 'tam_nguyet_maw' ? v.tx : v.x;
+              const cy = v.ty !== undefined && v.kind !== 'tam_nguyet_maw' ? v.ty : v.y;
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(tamNguyetVfxImg, fIdx * 64, 0, 64, 64, Math.round(cx - sz / 2), Math.round(cy - sz * 0.62), sz, sz);
+            }
+          }
+          ctx.restore();
+          return true;
         }
         // Custom Unknown Boss Glitch VFX using traced unknown_vfx_sheet.png
         if (

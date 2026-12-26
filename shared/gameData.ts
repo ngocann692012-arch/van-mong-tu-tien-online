@@ -37,6 +37,13 @@ export type VfxKind =
   | 'unknown_pillar'
   | 'unknown_halo'
   | 'unknown_vortex'
+  | 'tam_nguyet_trinity'
+  | 'tam_nguyet_maw'
+  | 'tam_nguyet_clone'
+  | 'tam_nguyet_sutra'
+  | 'tam_nguyet_furnace'
+  | 'tam_nguyet_charge'
+  | 'tam_nguyet_nova'
   | 'boss_telegraph'
   | 'thien_kiep';
 
@@ -1795,7 +1802,23 @@ export const ITEMS: Record<string, ItemDef> = {
     name: 'Chìa Khóa SS2',
     type: 'talisman',
     rarity: 'thần',
-    description: 'Bảo vật rơi lại khi [U̷n̸k̶n̴o̵w̸n̵] bỏ chạy vào khe nứt hư vô. Đổi ngay lấy 25,000,000 Linh Thạch + 2,500,000 Tiên Ngọc, hoặc giữ lại chờ mở khóa bản cập nhật SS2!',
+    description: 'Bảo vật rơi lại khi [U̷n̸k̶n̴o̵w̸n̵] bỏ chạy. Dùng để mở cổng Huyết Nguyệt Chi Giới thách đấu Boss Ẩn SS2 [Dị Hợp Thể · Tam Nguyệt] (không mất chìa khi thua), hoặc đổi lấy Linh Thạch & Tiên Ngọc.',
+    sellPrice: 0,
+  },
+  manh_ky_uc_tam_vi: {
+    id: 'manh_ky_uc_tam_vi',
+    name: 'Mảnh Ký Ức (Tam Vị)',
+    type: 'talisman',
+    rarity: 'thần',
+    description: 'Cổ thư đẫm ánh Tam Nguyệt kết tinh từ ký ức bị khâu nối của Thanh Huyền, Chưởng Quỹ & Trưởng Lão. Sử dụng để hấp thụ sức mạnh vĩnh viễn (+25,000 HP, +4,500 Công Kích, +4% Bạo Kích)!',
+    sellPrice: 0,
+  },
+  vat_pham_an_ss2: {
+    id: 'vat_pham_an_ss2',
+    name: 'Vật Phẩm Ẩn (?)',
+    type: 'talisman',
+    rarity: 'thần',
+    description: 'Khối lập phương dị hợp mang mã nguồn cốt lõi của [Dị Hợp Thể · Tam Nguyệt]. Mở ra để giải phóng kho báu cấm kỵ SS2 (+Tiên Ngọc, +Linh Thạch, +Chỉ Số Hạch Tâm Vĩnh Viễn)!',
     sellPrice: 0,
   },
 };
@@ -1809,6 +1832,7 @@ export interface TitleDef {
   unlockDesc: string;
   adminOnly?: boolean;
   glitch?: boolean;
+  glitchStyle?: 'paradox' | 'blood_moon';
 }
 
 export const TITLES: TitleDef[] = [
@@ -1823,7 +1847,8 @@ export const TITLES: TitleDef[] = [
   { id: 'duoc_su', name: 'Luyện Đan Đại Sư', color: '#58e396', unlockDesc: 'Luyện thành công >= 3 lò đan' },
   { id: 'chien_than', name: 'Huyết Chiến Thiên Kiêu', color: '#ff5268', unlockDesc: 'Hạ gục >= 2 đối thủ tại PvP' },
   { id: 'san_yeu', name: 'Trừ Yêu Hộ Đạo', color: '#ff9640', unlockDesc: 'Tiêu diệt >= 3 Yêu Thú' },
-  { id: 'paradox_eraser', name: 'Kẻ Xóa Sổ Nghịch Lí', color: '#ff3ea5', unlockDesc: 'Đánh bại [Entity: Unknown] tại Vùng Lỗi', glitch: true },
+  { id: 'paradox_eraser', name: 'Kẻ Xóa Sổ Nghịch Lí', color: '#ff3ea5', unlockDesc: 'Đánh bại [Entity: Unknown] tại Vùng Lỗi', glitch: true, glitchStyle: 'paradox' },
+  { id: 'tam_nguyet_slayer', name: 'Kẻ Phá Xiềng Tam Nguyệt', color: '#ff245b', unlockDesc: 'Giải cứu 3 NPC & tiêu diệt Boss Ẩn SS2 [Dị Hợp Thể · Tam Nguyệt]', glitch: true, glitchStyle: 'blood_moon' },
   { id: 'thien_dao', name: 'Thiên Đạo Chí Tôn', color: '#ffd56b', unlockDesc: 'Đặc quyền Đạo Tổ Admin', adminOnly: true },
 ];
 
@@ -1831,7 +1856,7 @@ export const TITLE_MAP: Record<string, TitleDef> = Object.fromEntries(TITLES.map
 
 export function isTitleUnlocked(
   titleId: string,
-  stats: { role: string; realmId: number; pillsCrafted: number; pvpKills: number; beastsKilled: number; unknownDefeated?: boolean }
+  stats: { role: string; realmId: number; pillsCrafted: number; pvpKills: number; beastsKilled: number; unknownDefeated?: boolean; tamNguyetDefeated?: boolean }
 ): boolean {
   if (stats.role === 'admin') return true;
   switch (titleId) {
@@ -1859,6 +1884,8 @@ export function isTitleUnlocked(
       return stats.beastsKilled >= 3;
     case 'paradox_eraser':
       return Boolean(stats.unknownDefeated);
+    case 'tam_nguyet_slayer':
+      return Boolean(stats.tamNguyetDefeated);
     case 'thien_dao':
       return false;
     default:
@@ -2140,7 +2167,7 @@ function closestPointOnSegment(px: number, py: number, ax: number, ay: number, b
   return [ax + t * dx, ay + t * dy];
 }
 
-export type WorldId = 'sect' | 'pvp' | 'trial' | 'glitch';
+export type WorldId = 'sect' | 'pvp' | 'trial' | 'glitch' | 'ss2';
 
 export const SECT_TO_PVP_PORTAL = { x: 1935, y: 2100, radius: 75 };
 export const PVP_TO_SECT_PORTAL = { x: 1920, y: 2095, radius: 75 };
@@ -2312,8 +2339,27 @@ export const GLITCH_ZONES: ZoneDef[] = [
   },
 ];
 
+export const SS2_ZONES: ZoneDef[] = [
+  {
+    id: 'ss2-arena',
+    name: 'HUYẾT NGUYỆT CHI GIỚI · TAM NGUYỆT',
+    subtitle: 'Dị Hợp Thể · Thanh Huyền × Chưởng Quỹ × Trưởng Lão',
+    centerX: 1920,
+    centerY: 1080,
+    qiMultiplier: 3.0,
+    description: 'Tế đàn cổ vỡ nát dưới ba vầng Huyết Nguyệt. Đánh qua từng giai đoạn để giải thoát 3 NPC bị khâu sống bên trong Dị Hợp Thể!',
+    color: '#ff2e88',
+    walkPolys: [
+      [
+        [1920, 415], [2440, 470], [2850, 670], [3030, 960], [3010, 1270], [2790, 1550], [2380, 1720],
+        [1920, 1760], [1460, 1720], [1050, 1550], [830, 1270], [810, 960], [990, 670], [1400, 470],
+      ],
+    ],
+  },
+];
+
 export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect'): boolean {
-  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : ZONES;
+  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : worldId === 'ss2' ? SS2_ZONES : ZONES;
   let inAnyZone = false;
   for (const zone of list) {
     for (const poly of zone.walkPolys) {
@@ -2335,7 +2381,7 @@ export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect')
 
 export function clampToNearestWalkable(x: number, y: number, worldId: WorldId = 'sect'): { x: number; y: number } {
   if (isPointWalkable(x, y, worldId)) return { x, y };
-  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : ZONES;
+  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : worldId === 'ss2' ? SS2_ZONES : ZONES;
   let bestX = x;
   let bestY = y;
   let bestDist = Infinity;
@@ -2386,7 +2432,7 @@ export function getBridgeElevationAt(x: number, y: number, isFlying: boolean, wo
 }
 
 export function getZoneAtPoint(x: number, y: number, worldId: WorldId = 'sect'): ZoneDef {
-  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : ZONES;
+  const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : worldId === 'ss2' ? SS2_ZONES : ZONES;
   for (const zone of list) {
     for (const poly of zone.walkPolys) {
       if (pointInPoly(x, y, poly)) {

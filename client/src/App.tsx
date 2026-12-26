@@ -23,6 +23,12 @@ import { AuthGate } from './components/AuthGate';
 import { GameCanvas, type ChatBubbleEntry, type ForceSyncState, type RemoteMovePacket } from './components/GameCanvas';
 import { GameModals } from './components/GameModals';
 import { GlitchDialogueOverlay, NpcDialogueModal } from './components/GlitchAndNpcModal';
+import {
+  Ss2IntroOverlay,
+  TamNguyetKernelTerminalOverlay,
+  TamNguyetPhaseDialogueModal,
+} from './components/TamNguyetOverlays';
+import type { TamNguyetNpcId } from '../../shared/tamNguyetEngine';
 import { NativeOsErrorPopups } from './components/NativeOsErrorPopups';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
 import { NewbieGuideOverlay } from './components/NewbieGuideOverlay';
@@ -63,6 +69,9 @@ export function App() {
   const [activeNpcDialogue, setActiveNpcDialogue] = useState<'npc_elder' | 'npc_alchemist' | 'npc_merchant' | null>(null);
   const [nearbyNpc, setNearbyNpc] = useState<WorldEntityState | null>(null);
   const [glitchPhase, setGlitchPhase] = useState<'none' | 'corridor_dialogue' | 'blackout' | 'boss_intro' | 'kicked_flash' | 'key_pickup_freeze' | 'clone_split_flash'>('none');
+  const [ss2IntroOpen, setSs2IntroOpen] = useState(false);
+  const [ss2PhaseDialogueNpc, setSs2PhaseDialogueNpc] = useState<TamNguyetNpcId | null>(null);
+  const [kernelLogs, setKernelLogs] = useState<{ id: string; commandText: string; lines: string[]; kind: string; expiresAt: number }[]>([]);
   const [kickedCommandText, setKickedCommandText] = useState<string>('/kick @player');
   const [activeGuide, setActiveGuide] = useState<GuidePayload | null>(null);
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
@@ -156,15 +165,18 @@ export function App() {
     [sendMsg]
   );
 
-  // Switch BGM automatically between peaceful Sect pentatonic & Reversed Slowed-Down Slowcore Horror BGM in Glitch world!
+  // Switch BGM automatically between peaceful Sect pentatonic, Glitch Slowcore, and SS2 Tam Nguyet Reversed Horror BGM!
   useEffect(() => {
+    const inSs2Audio = self?.worldId === 'ss2' || ss2IntroOpen || Boolean(ss2PhaseDialogueNpc);
     const inGlitchAudio =
-      self?.worldId === 'glitch' ||
-      glitchPhase === 'corridor_dialogue' ||
-      glitchPhase === 'blackout' ||
-      glitchPhase === 'boss_intro';
+      !inSs2Audio &&
+      (self?.worldId === 'glitch' ||
+        glitchPhase === 'corridor_dialogue' ||
+        glitchPhase === 'blackout' ||
+        glitchPhase === 'boss_intro');
+    sfx.setSs2BgmMode(Boolean(inSs2Audio));
     sfx.setGlitchBgmMode(Boolean(inGlitchAudio));
-  }, [self?.worldId, glitchPhase]);
+  }, [self?.worldId, glitchPhase, ss2IntroOpen, ss2PhaseDialogueNpc]);
 
   useEffect(() => {
     if (!token) return;
@@ -323,6 +335,33 @@ export function App() {
                 'gold'
               );
             }, 1050);
+            break;
+          case 'ss2_phase_dialogue':
+            sfx.tamNguyetPhase();
+            setActiveModal(null);
+            setSs2PhaseDialogueNpc(msg.npc);
+            break;
+          case 'ss2_kernel_cmd': {
+            sfx.tamNguyetTerminal();
+            const entryId = `${Date.now()}_${Math.random()}`;
+            const ttl = Math.max(2400, msg.durationMs || 3800);
+            setKernelLogs((prev) => [
+              ...prev.filter((l) => l.expiresAt > Date.now()),
+              { id: entryId, commandText: msg.commandText, lines: msg.terminalLines, kind: msg.kind, expiresAt: Date.now() + ttl },
+            ]);
+            window.setTimeout(() => {
+              setKernelLogs((prev) => prev.filter((l) => l.id !== entryId));
+            }, ttl + 200);
+            break;
+          }
+          case 'ss2_victory':
+            sfx.breakthrough();
+            setSs2PhaseDialogueNpc(null);
+            setKernelLogs([]);
+            showToastRef.current(
+              `🌕 HOÀN TẤT SS2! Giải cứu 3 NPC & nhận [${msg.titleName}] + ${msg.spiritStones.toLocaleString('en-US')} Đá + ${msg.immortalJade.toLocaleString('en-US')} Ngọc!`,
+              'gold'
+            );
             break;
           case 'toast':
             showToastRef.current(msg.text, msg.tone || 'info');
@@ -552,9 +591,11 @@ export function App() {
                 ? 0.78
                 : glitchPhase === 'boss_intro'
                   ? 0.5
-                  : self.worldId === 'glitch'
-                    ? 0.24
-                    : 0
+                  : self.worldId === 'ss2'
+                    ? (ss2PhaseDialogueNpc ? 0.72 : 0.34)
+                    : self.worldId === 'glitch'
+                      ? 0.24
+                      : 0
         }
         freezeFrame={glitchPhase === 'key_pickup_freeze'}
         onClearAutoTarget={() => setAutoTarget(null)}
@@ -644,6 +685,19 @@ export function App() {
         onSendChat={(channel: ChatChannel, text: string) => sendMsg({ type: 'chat', channel, text })}
         onNavigateToZone={handleNavigateToZone}
         onUseQuickPill={handleUseQuickPill}
+        ss2BossPhase={
+          entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss')?.tamNguyetPhase || 0
+        }
+        onKernelEraseLog={(cmd, lines) => {
+          const entryId = `er_${Date.now()}_${Math.random()}`;
+          setKernelLogs((prev) => [
+            ...prev.filter((l) => l.expiresAt > Date.now()),
+            { id: entryId, commandText: cmd, lines, kind: 'ui_erase', expiresAt: Date.now() + 3600 },
+          ]);
+          window.setTimeout(() => {
+            setKernelLogs((prev) => prev.filter((l) => l.id !== entryId));
+          }, 3750);
+        }}
       />
 
       <GameModals
@@ -686,11 +740,14 @@ export function App() {
         }}
         onNavigateToZone={handleNavigateToZone}
         initialBagTab={bagInitialTab}
+        onOpenSs2Intro={() => setSs2IntroOpen(true)}
       />
 
       {activeNpcDialogue && (
         <NpcDialogueModal
           npcId={activeNpcDialogue}
+          canEnterSs2={self.role === 'admin'}
+          onOpenSs2Intro={() => setSs2IntroOpen(true)}
           onClose={() => setActiveNpcDialogue(null)}
           onOpenModal={(target) => {
             if (target === 'market') {
@@ -705,8 +762,35 @@ export function App() {
 
       <NativeOsErrorPopups
         activeUntil={self.fakeErrorUntil || 0}
-        inGlitchWorld={self.worldId === 'glitch'}
+        inGlitchWorld={self.worldId === 'glitch' || self.worldId === 'ss2'}
       />
+
+      {self.worldId === 'ss2' && (
+        <TamNguyetKernelTerminalOverlay
+          logs={kernelLogs}
+          controlsInverted={(self.controlsInvertedUntil || 0) > Date.now()}
+        />
+      )}
+
+      {ss2IntroOpen && (
+        <Ss2IntroOverlay
+          onCancel={() => setSs2IntroOpen(false)}
+          onEnter={() => {
+            setSs2IntroOpen(false);
+            sendMsg({ type: 'enter_ss2_world' });
+          }}
+        />
+      )}
+
+      {ss2PhaseDialogueNpc && self.worldId === 'ss2' && (
+        <TamNguyetPhaseDialogueModal
+          npc={ss2PhaseDialogueNpc}
+          onChoose={(npc, choiceId) => {
+            setSs2PhaseDialogueNpc(null);
+            sendMsg({ type: 'ss2_dialogue_choice', npc, choiceId });
+          }}
+        />
+      )}
 
       {glitchPhase !== 'none' && (
         <GlitchDialogueOverlay

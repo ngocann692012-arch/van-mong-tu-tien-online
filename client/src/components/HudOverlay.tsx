@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { GLITCH_ZONES, MARKET_POTION_IDS, PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, TRIAL_ZONES, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
+import { GLITCH_ZONES, MARKET_POTION_IDS, PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, SS2_ZONES, TRIAL_ZONES, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
 import { zalgoify } from '../../../shared/unknownEngine';
 import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState, WorldEntityState } from '../../../shared/protocol';
 import { PixelIcon } from './PixelIcons';
 import { VirtualJoystick } from './VirtualJoystick';
+import { useSs2UiErasure } from './TamNguyetOverlays';
 import { isFullscreenActive, toggleAppFullscreen } from '../utils/fullscreen';
 import { sfx } from '../utils/sfx';
 
@@ -59,6 +60,8 @@ interface Props {
   onOpenGuide?: () => void;
   nearbyNpc?: WorldEntityState | null;
   onInteractNpc?: (ent: WorldEntityState) => void;
+  ss2BossPhase?: number;
+  onKernelEraseLog?: (cmd: string, lines: string[]) => void;
 }
 
 export const HudOverlay: React.FC<Props> = ({
@@ -95,6 +98,8 @@ export const HudOverlay: React.FC<Props> = ({
   onOpenGuide,
   nearbyNpc,
   onInteractNpc,
+  ss2BossPhase = 0,
+  onKernelEraseLog,
 }) => {
   const [chatExpanded, setChatExpanded] = useState(false);
   const [chatTab, setChatTab] = useState<ChatChannel>('world');
@@ -153,7 +158,9 @@ export const HudOverlay: React.FC<Props> = ({
         ? TRIAL_ZONES
         : self.worldId === 'glitch'
           ? GLITCH_ZONES
-          : ZONES.filter((z) => !z.hidden);
+          : self.worldId === 'ss2'
+            ? SS2_ZONES
+            : ZONES.filter((z) => !z.hidden);
   const totalHealPotions = MARKET_POTION_IDS.reduce((sum, id) => sum + (self.inventory[id] || 0), 0);
   const healCdLeftMs = Math.max(0, (self.cooldowns?.['quick_heal'] || 0) - nowTick);
   const activeQuest = QUESTS.find((q) => q.id === self.activeQuestId) || QUESTS[0];
@@ -213,7 +220,16 @@ export const HudOverlay: React.FC<Props> = ({
     { id: 'hanhtrang', label: 'Hành Trang', icon: 'hanhtrang' },
   ];
 
-  const isInGlitch = self.worldId === 'glitch';
+  const isInGlitch = self.worldId === 'glitch' || self.worldId === 'ss2';
+  const { getEraseBinding } = useSs2UiErasure(self.worldId === 'ss2', ss2BossPhase, onKernelEraseLog);
+  const erCard = getEraseBinding('player_card');
+  const erAdmin = getEraseBinding('admin_bar');
+  const erZone = getEraseBinding('zone_banner');
+  const erBoss = getEraseBinding('boss_banner');
+  const erTopRight = getEraseBinding('top_right');
+  const erDocks = getEraseBinding('side_docks');
+  const erPill = getEraseBinding('bottom_pill');
+  const erChat = getEraseBinding('chat');
   const isSevereCorrupt = (self.uiCorruptUntil || 0) > nowTick;
   const cdHackedLeft = Math.max(0, Math.ceil(((self.cdHackUntil || 0) - nowTick) / 1000));
   const jammedSlot = (self.jammedSkillUntil || 0) > nowTick ? self.jammedSkillSlot : null;
@@ -263,8 +279,9 @@ export const HudOverlay: React.FC<Props> = ({
         </div>
       )}
       {/* TOP-LEFT CHARACTER CARD */}
+      {!erCard.hidden && (
       <div
-        className="px-box px-box-gold"
+        className={`px-box px-box-gold ${erCard.className}`}
         style={{
           position: 'absolute',
           top: isMobile ? 6 : 12,
@@ -275,6 +292,7 @@ export const HudOverlay: React.FC<Props> = ({
           display: 'flex',
           gap: isCompactPortrait ? 5 : isMobile ? 6 : 10,
           alignItems: 'center',
+          ...erCard.style,
         }}
       >
         {/* Pixel Portrait -> Opens Profile & Stats */}
@@ -460,11 +478,12 @@ export const HudOverlay: React.FC<Props> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* EXCLUSIVE ADMIN HUD BAR (Only visible to first-account Admin!) */}
-      {self.role === 'admin' && (
+      {self.role === 'admin' && !erAdmin.hidden && (
         <div
-          className="px-box"
+          className={`px-box ${erAdmin.className}`}
           style={{
             position: 'absolute',
             top: isCompactPortrait ? 78 : isShortLandscape ? 78 : isMobile ? 82 : 96,
@@ -477,6 +496,7 @@ export const HudOverlay: React.FC<Props> = ({
             gap: isMobile ? 4 : 5,
             pointerEvents: 'auto',
             zIndex: 16,
+            ...erAdmin.style,
           }}
         >
           <span style={{ fontSize: isMobile ? 10 : 11, fontWeight: 700, color: '#ffd56b' }}>{isMobile ? '👑' : '👑 ADMIN'}</span>
@@ -516,8 +536,9 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* TOP-CENTER ZONE & QUEST BANNER */}
+      {!erZone.hidden && (
       <div
-        className="px-box px-box-indigo"
+        className={`px-box px-box-indigo ${erZone.className}`}
         onClick={() => {
           sfx.click();
           if (questDone) {
@@ -538,6 +559,7 @@ export const HudOverlay: React.FC<Props> = ({
           cursor: 'pointer',
           minWidth: isCompactPortrait ? 175 : isShortLandscape ? 148 : 255,
           maxWidth: isShortLandscape ? 'calc(100vw - 470px)' : '90vw',
+          ...erZone.style,
         }}
       >
         <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 14, fontWeight: 700, color: '#f5c451', letterSpacing: 0.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -553,6 +575,7 @@ export const HudOverlay: React.FC<Props> = ({
             : `NV: ${activeQuest.title} (${self.questProgress}/${activeQuest.targetCount}) ${questDone ? '✓ Nhận!' : ''}`}
         </div>
       </div>
+      )}
 
       {/* DEDICATED BREAKTHROUGH TRIAL BOSS BAR */}
       {self.worldId === 'trial' && (
@@ -602,6 +625,69 @@ export const HudOverlay: React.FC<Props> = ({
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {/* SS2 HIDDEN BOSS BAR: DỊ HỢP THỂ · TAM NGUYỆT */}
+      {self.worldId === 'ss2' && !erBoss.hidden && (
+        <div
+          className={`px-box ${erBoss.className}`}
+          style={{
+            position: 'absolute',
+            top: isMobile ? 48 : 66,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: isMobile ? 'min(300px, 74vw)' : 470,
+            padding: isMobile ? '5px 8px' : '8px 12px',
+            borderColor: '#ff245b',
+            background: 'rgba(18, 2, 16, 0.95)',
+            pointerEvents: 'auto',
+            zIndex: 24,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+            boxShadow: '0 0 28px rgba(255, 36, 91, 0.55)',
+            ...erBoss.style,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#ffe4ef', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              ☾ {zalgoify('BOSS SS2: DỊ HỢP THỂ · TAM NGUYỆT', 1)} ☽
+            </span>
+          </div>
+          <div
+            className="px-bar-track"
+            style={{
+              height: isMobile ? 12 : 14,
+              borderColor: '#ff245b',
+              position: 'relative',
+              background: '#09010d',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                width: `${42 + ((Math.floor(nowTick / 140) * 23) % 56)}%`,
+                height: '100%',
+                background: 'repeating-linear-gradient(90deg, #ff245b 0px, #ff245b 9px, #c026d3 9px, #c026d3 16px, #f5c451 16px, #f5c451 19px)',
+              }}
+            />
+            <span
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: isMobile ? 9 : 10.5,
+                fontWeight: 700,
+                color: '#ffffff',
+                textShadow: '1px 1px 0 #000',
+              }}
+            >
+              HP: NaN / NaN · GIẢI CỨU 3 NPC QUA 3 PHASE
+            </span>
+          </div>
         </div>
       )}
 
@@ -683,7 +769,9 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* TOP-RIGHT CURRENCIES, QUICK BUTTONS & PIXEL MINIMAP */}
+      {!erTopRight.hidden && (
       <div
+        className={erTopRight.className}
         style={{
           position: 'absolute',
           top: isMobile ? 6 : 12,
@@ -693,6 +781,7 @@ export const HudOverlay: React.FC<Props> = ({
           gap: isMobile ? 5 : 10,
           pointerEvents: 'auto',
           zIndex: 22,
+          ...erTopRight.style,
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: isMobile ? 4 : 6 }}>
@@ -915,9 +1004,10 @@ export const HudOverlay: React.FC<Props> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* MOBILE COLLAPSIBLE MENU DRAWER (keeps mobile screen clean!) */}
-      {isMobile && mobileMenuOpen && (
+      {isMobile && mobileMenuOpen && !erDocks.hidden && (
         <div
           className="px-box px-box-gold"
           style={{
@@ -1022,8 +1112,9 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* LEFT MENU DOCK (Desktop only) */}
-      {!isMobile && (
+      {!isMobile && !erDocks.hidden && (
       <div
+        className={erDocks.className}
         style={{
           position: 'absolute',
           left: 12,
@@ -1033,6 +1124,7 @@ export const HudOverlay: React.FC<Props> = ({
           flexDirection: 'column',
           gap: 10,
           pointerEvents: 'auto',
+          ...erDocks.style,
         }}
       >
         {leftMenus.map((m) => (
@@ -1059,8 +1151,9 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* RIGHT MENU DOCK (Desktop only) */}
-      {!isMobile && (
+      {!isMobile && !erDocks.hidden && (
       <div
+        className={erDocks.className}
         style={{
           position: 'absolute',
           right: 12,
@@ -1070,6 +1163,7 @@ export const HudOverlay: React.FC<Props> = ({
           flexDirection: 'column',
           gap: 10,
           pointerEvents: 'auto',
+          ...erDocks.style,
         }}
       >
         {rightMenus.map((m) => (
@@ -1110,7 +1204,9 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* BOTTOM-LEFT TỤ KHÍ STATUS PILL + QUICK SOUND TOGGLE */}
+      {!erPill.hidden && (
       <div
+        className={erPill.className}
         style={{
           position: 'absolute',
           left: isMobile ? 8 : 12,
@@ -1119,6 +1215,7 @@ export const HudOverlay: React.FC<Props> = ({
           alignItems: 'center',
           gap: 6,
           pointerEvents: 'auto',
+          ...erPill.style,
         }}
       >
         <button
@@ -1177,6 +1274,7 @@ export const HudOverlay: React.FC<Props> = ({
           {isFs ? '🗗' : '⛶'}
         </button>
       </div>
+      )}
 
       {/* 1-TAP NEARBY NPC INTERACTION PROMPT (Mobile & Desktop friendly!) */}
       {nearbyNpc && !activeModal && !chatExpanded && onInteractNpc && (
@@ -1216,9 +1314,9 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* BOTTOM-CENTER CHAT (DEAD-CENTERED VIA LEFT/RIGHT MARGIN AUTO — NEVER SHIFTS!) */}
-      {!chatExpanded ? (
+      {!erChat.hidden && (!chatExpanded ? (
         <div
-          className="px-box px-box-gold"
+          className={`px-box px-box-gold ${erChat.className}`}
           onClick={() => {
             sfx.click();
             setChatExpanded(true);
@@ -1243,6 +1341,7 @@ export const HudOverlay: React.FC<Props> = ({
             alignItems: 'center',
             gap: 7,
             zIndex: 18,
+            ...erChat.style,
           }}
         >
           <PixelIcon name="chat" size={16} />
@@ -1384,7 +1483,7 @@ export const HudOverlay: React.FC<Props> = ({
             </button>
           </form>
         </div>
-      )}
+      ))}
 
       {/* BOTTOM-RIGHT ERGONOMIC THUMB-ARC SKILL CLUSTER (Guaranteed 0px Overlap on Mobile!) */}
       {(() => {

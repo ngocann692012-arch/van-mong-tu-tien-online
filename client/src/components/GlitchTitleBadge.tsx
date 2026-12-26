@@ -62,9 +62,11 @@ export function drawConflictGlitchTitle(
   bottomY: number,
   titleName: string,
   nowMs: number,
-  seedId: string
+  seedId: string,
+  styleVariant: 'paradox' | 'blood_moon' = 'paradox'
 ) {
-  const bw = 228;
+  const isBlood = styleVariant === 'blood_moon';
+  const bw = isBlood ? 256 : 228;
   const bh = 24;
   if (buf.width !== bw || buf.height !== bh) {
     buf.width = bw;
@@ -74,7 +76,7 @@ export function drawConflictGlitchTitle(
   if (!bctx) return;
 
   const baseSeed = hashSeed(seedId) % 997;
-  const frameTick = Math.floor(nowMs / 68) + baseSeed;
+  const frameTick = Math.floor(nowMs / (isBlood ? 56 : 68)) + baseSeed;
   const { burst, heavy, displayText, rogueText, r0, r1, r2 } = buildConflictGlitchState(titleName, frameTick);
 
   bctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -84,20 +86,24 @@ export function drawConflictGlitchTitle(
   // Compute badge box around centered text
   bctx.font = 'bold 12px "Pixelify Sans", monospace';
   bctx.textAlign = 'center';
-  const labelClean = `▓ ${displayText} ▓`;
+  const labelClean = isBlood ? `☾ ${displayText} ☽` : `▓ ${displayText} ▓`;
   const boxW = Math.min(bw - 8, Math.ceil(bctx.measureText(labelClean).width + 18));
   const boxX = Math.round((bw - boxW) / 2);
   const boxY = 2;
   const boxH = 19;
 
   // Thread A: Clean obsidian nameplate pass
-  bctx.fillStyle = heavy ? 'rgba(26, 4, 24, 0.94)' : 'rgba(9, 4, 18, 0.90)';
+  bctx.fillStyle = isBlood
+    ? heavy ? 'rgba(54, 4, 22, 0.96)' : 'rgba(20, 2, 14, 0.92)'
+    : heavy ? 'rgba(26, 4, 24, 0.94)' : 'rgba(9, 4, 18, 0.90)';
   bctx.fillRect(boxX, boxY, boxW, boxH);
-  bctx.strokeStyle = burst ? (r1 > 0.5 ? '#ff2e88' : '#22d3ee') : '#c026d3';
+  bctx.strokeStyle = isBlood
+    ? burst ? (r1 > 0.5 ? '#ff245b' : '#f5c451') : '#b91c52'
+    : burst ? (r1 > 0.5 ? '#ff2e88' : '#22d3ee') : '#c026d3';
   bctx.lineWidth = 1.5;
   bctx.strokeRect(boxX, boxY, boxW, boxH);
 
-  bctx.fillStyle = '#fae8ff';
+  bctx.fillStyle = isBlood ? '#ffe4ef' : '#fae8ff';
   bctx.fillText(labelClean, bw / 2, boxY + 13.5);
 
   // Thread B: Conflicting draw thread colliding inside the SAME offscreen buffer
@@ -105,10 +111,10 @@ export function drawConflictGlitchTitle(
   bctx.globalCompositeOperation = heavy ? 'difference' : 'lighter';
   const shiftCyan = burst ? Math.round((r1 - 0.5) * 6) : 1;
   const shiftMag = burst ? Math.round((r2 - 0.5) * -6) : -1;
-  bctx.globalAlpha = burst ? 0.82 : 0.45;
-  bctx.fillStyle = '#22d3ee';
+  bctx.globalAlpha = burst ? 0.86 : 0.48;
+  bctx.fillStyle = isBlood ? '#ff245b' : '#22d3ee';
   bctx.fillText(labelClean, bw / 2 + shiftCyan, boxY + 13.5);
-  bctx.fillStyle = '#ff2e88';
+  bctx.fillStyle = isBlood ? '#d946ef' : '#ff2e88';
   bctx.fillText(labelClean, bw / 2 + shiftMag, boxY + 13.5);
 
   // Memory pointer collision strip: clip a narrow horizontal band and overwrite rogue buffer text
@@ -119,11 +125,11 @@ export function drawConflictGlitchTitle(
     bctx.rect(boxX, stripY, boxW, stripH);
     bctx.clip();
     bctx.globalCompositeOperation = heavy ? 'exclusion' : 'source-over';
-    bctx.fillStyle = '#180524';
+    bctx.fillStyle = isBlood ? '#2a0312' : '#180524';
     bctx.fillRect(boxX, stripY, boxW, stripH);
     bctx.globalCompositeOperation = 'difference';
-    bctx.fillStyle = r2 > 0.5 ? '#67ffcb' : '#ff48b0';
-    bctx.fillText(rogueText, bw / 2 + Math.round((r0 - 0.5) * 20), boxY + 13.5);
+    bctx.fillStyle = isBlood ? '#ffe27a' : r2 > 0.5 ? '#67ffcb' : '#ff48b0';
+    bctx.fillText(isBlood ? 'TAM_NGUYET::0x3EYE' : rogueText, bw / 2 + Math.round((r0 - 0.5) * 20), boxY + 13.5);
   }
   bctx.restore();
 
@@ -176,12 +182,18 @@ interface GlitchTitleBadgeProps {
   text: string;
   compact?: boolean;
   seedKey?: string;
+  variant?: 'paradox' | 'blood_moon';
 }
 
 /**
  * Conflicting dual-layer UI title badge synced with the same race/corruption engine.
  */
-export const GlitchTitleBadge: React.FC<GlitchTitleBadgeProps> = ({ text, compact = false, seedKey = 'ui' }) => {
+export const GlitchTitleBadge: React.FC<GlitchTitleBadgeProps> = ({
+  text,
+  compact = false,
+  seedKey = 'ui',
+  variant = 'paradox',
+}) => {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -204,16 +216,17 @@ export const GlitchTitleBadge: React.FC<GlitchTitleBadgeProps> = ({ text, compac
   const { burst, heavy, displayText, rogueText, r1, r2 } = buildConflictGlitchState(text, seed);
   const sliceTop = Math.floor(r1 * 55);
   const sliceBot = Math.max(5, 72 - sliceTop);
+  const prefix = variant === 'blood_moon' ? '☾' : '▓';
 
   return (
     <span
-      className={`px-tag glitch-title-badge${burst ? ' is-burst' : ''}`}
+      className={`px-tag glitch-title-badge${variant === 'blood_moon' ? ' is-blood-moon' : ''}${burst ? ' is-burst' : ''}`}
       style={{
         fontSize: compact ? 10 : undefined,
         padding: compact ? '1px 6px' : '2px 8px',
       }}
     >
-      <span className="glitch-title-base">▓ {displayText}</span>
+      <span className="glitch-title-base">{prefix} {displayText}</span>
       <span
         aria-hidden="true"
         className="glitch-title-conflict-cyan"
@@ -222,7 +235,7 @@ export const GlitchTitleBadge: React.FC<GlitchTitleBadgeProps> = ({ text, compac
           transform: `translate(${burst ? Math.round((r1 - 0.5) * 8) : 1}px, ${heavy ? -1 : 0}px)`,
         }}
       >
-        ▓ {burst ? rogueText : displayText}
+        {prefix} {burst ? (variant === 'blood_moon' ? 'TAM_NGUYET_0x3' : rogueText) : displayText}
       </span>
       <span
         aria-hidden="true"
@@ -232,7 +245,7 @@ export const GlitchTitleBadge: React.FC<GlitchTitleBadgeProps> = ({ text, compac
           transform: `translate(${burst ? Math.round((r2 - 0.5) * -8) : -1}px, ${heavy ? 1 : 0}px)`,
         }}
       >
-        ▓ {heavy ? zalgoify(text, 2) : displayText}
+        {prefix} {heavy ? zalgoify(text, 2) : displayText}
       </span>
     </span>
   );

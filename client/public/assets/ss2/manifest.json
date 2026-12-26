@@ -1,0 +1,20 @@
+{
+  "worldWidth": 3840,
+  "worldHeight": 2160,
+  "skyBackdrop": "/assets/ss2/ss2-sky.webp",
+  "clouds": [],
+  "islands": [
+    {
+      "id": "ss2-arena",
+      "file": "/assets/ss2/ss2-arena.webp",
+      "x": 0,
+      "y": 0,
+      "w": 3840,
+      "h": 2160,
+      "bobAmp": 0,
+      "bobSpeed": 0,
+      "z": 1
+    }
+  ],
+  "occluders": []
+}

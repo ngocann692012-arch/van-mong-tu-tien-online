@@ -87,6 +87,7 @@ interface Props {
   onInspectPlayer: (id: string) => void;
   onNavigateToZone: (zoneId: string) => void;
   initialBagTab?: 'bag' | 'market';
+  onOpenSs2Intro?: () => void;
 }
 
 export const GameModals: React.FC<Props> = ({
@@ -117,6 +118,7 @@ export const GameModals: React.FC<Props> = ({
   onInspectPlayer,
   onNavigateToZone,
   initialBagTab,
+  onOpenSs2Intro,
 }) => {
   const [bagTab, setBagTab] = useState<'bag' | 'market'>(initialBagTab || 'bag');
   useEffect(() => {
@@ -652,7 +654,7 @@ export const GameModals: React.FC<Props> = ({
                       <span style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>{self.name}</span>
                       <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451' }}>Lv.{self.level || 1}/{MAX_LEVEL}</span>
                       {tDef.glitch ? (
-                        <GlitchTitleBadge text={tDef.name} seedKey={self.id} />
+                        <GlitchTitleBadge text={tDef.name} seedKey={self.id} variant={tDef.glitchStyle} />
                       ) : (
                         <span className="px-tag" style={{ color: tDef.color, borderColor: tDef.color }}>{tDef.name}</span>
                       )}
@@ -771,6 +773,11 @@ export const GameModals: React.FC<Props> = ({
                           (self.inventory?.['chia_khoa_ss2'] || 0) > 0 ||
                           (self.claimedAchievements || []).includes('unknown_slayer')
                         ),
+                        tamNguyetDefeated: Boolean(
+                          self.titleId === 'tam_nguyet_slayer' ||
+                          (self.inventory?.['manh_ky_uc_tam_vi'] || 0) > 0 ||
+                          (self.claimedAchievements || []).includes('tam_nguyet_slayer')
+                        ),
                       });
                       const equipped = self.titleId === t.id;
                       return (
@@ -789,7 +796,7 @@ export const GameModals: React.FC<Props> = ({
                           }}
                         >
                           {t.glitch ? (
-                            <GlitchTitleBadge text={t.name} compact seedKey={`opt_${self.id}`} />
+                            <GlitchTitleBadge text={t.name} compact seedKey={`opt_${self.id}`} variant={t.glitchStyle} />
                           ) : (
                             <span style={{ fontSize: 12, fontWeight: 700, color: equipped ? '#1a1204' : t.color }}>{t.name}</span>
                           )}
@@ -838,7 +845,7 @@ export const GameModals: React.FC<Props> = ({
                         </span>
                         <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451' }}>Lv.{inspectedPlayer.level || 1}</span>
                         {pTitle.glitch ? (
-                          <GlitchTitleBadge text={pTitle.name} seedKey={inspectedPlayer.id} />
+                          <GlitchTitleBadge text={pTitle.name} seedKey={inspectedPlayer.id} variant={pTitle.glitchStyle} />
                         ) : (
                           <span className="px-tag" style={{ color: pTitle.color, borderColor: pTitle.color }}>{pTitle.name}</span>
                         )}
@@ -1759,6 +1766,7 @@ export const GameModals: React.FC<Props> = ({
                     const item = ITEMS[itemId];
                     if (!item) return null;
                     const isSs2Key = itemId === 'chia_khoa_ss2';
+                    const isSs2Relic = itemId === 'manh_ky_uc_tam_vi' || itemId === 'vat_pham_an_ss2';
                     return (
                       <div
                         key={itemId}
@@ -1768,26 +1776,44 @@ export const GameModals: React.FC<Props> = ({
                           display: 'flex',
                           flexDirection: 'column',
                           gap: 6,
-                          borderColor: isSs2Key ? '#e85cff' : undefined,
-                          background: isSs2Key ? 'rgba(32, 10, 48, 0.92)' : undefined,
+                          borderColor: isSs2Relic ? '#ff245b' : isSs2Key ? '#e85cff' : undefined,
+                          background: isSs2Relic ? 'rgba(38, 6, 28, 0.94)' : isSs2Key ? 'rgba(32, 10, 48, 0.92)' : undefined,
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}>
-                          <span style={{ color: isSs2Key ? '#f5d0fe' : item.rarity === 'tiên' ? '#f5c451' : item.rarity === 'linh' ? '#8ce2ff' : '#58e396' }}>
-                            {isSs2Key ? '🔑 ' : ''}{item.name}
+                          <span style={{ color: isSs2Relic ? '#ff6ea8' : isSs2Key ? '#f5d0fe' : item.rarity === 'tiên' ? '#f5c451' : item.rarity === 'linh' ? '#8ce2ff' : '#58e396' }}>
+                            {isSs2Key ? '🔑 ' : itemId === 'manh_ky_uc_tam_vi' ? '📖 ' : itemId === 'vat_pham_an_ss2' ? '🎲 ' : ''}{item.name}
                           </span>
                           <span style={{ color: '#f5c451' }}>x{qty}</span>
                         </div>
                         <div style={{ fontSize: 12, color: '#9aa8c7', flex: 1 }}>{item.description}</div>
                         {isSs2Key && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                            {self.role === 'admin' && onOpenSs2Intro && (
+                              <button
+                                className="px-btn glitch-btn-shattered"
+                                style={{ padding: '6px 8px', fontSize: 11.5 }}
+                                onClick={() => {
+                                  sfx.tamNguyetPhase();
+                                  onClose();
+                                  onOpenSs2Intro();
+                                }}
+                              >
+                                🌑 [ADMIN] Mở Cổng SS2: Dị Hợp Thể · Tam Nguyệt
+                              </button>
+                            )}
+                            {self.role !== 'admin' && (
+                              <div style={{ fontSize: 10, color: '#ff85b3', textAlign: 'center' }}>
+                                🔒 Cổng SS2 [Tam Nguyệt] đang khóa thử nghiệm (Chỉ Admin)!
+                              </div>
+                            )}
                             <button
                               className="px-btn px-btn-gold"
                               style={{ padding: '5px 8px', fontSize: 11 }}
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    'Dùng 1 [Chìa Khóa SS2] để đổi lấy 25,000,000 Linh Thạch + 2,500,000 Tiên Ngọc ngay?\n(Chọn Hủy nếu bạn muốn giữ lại đợi bản cập nhật SS2!)'
+                                    'Dùng 1 [Chìa Khóa SS2] để đổi lấy 25,000,000 Linh Thạch + 2,500,000 Tiên Ngọc ngay?\n(Chọn Hủy nếu muốn giữ để vào Boss Ẩn SS2!)'
                                   )
                                 ) {
                                   sfx.breakthrough();
@@ -1797,10 +1823,19 @@ export const GameModals: React.FC<Props> = ({
                             >
                               💎 Đổi 25M Đá + 2.5M Ngọc
                             </button>
-                            <div style={{ fontSize: 10, color: '#d8b4fe', textAlign: 'center' }}>
-                              🔒 Hoặc giữ trong túi chờ mở khóa SS2!
-                            </div>
                           </div>
+                        )}
+                        {isSs2Relic && (
+                          <button
+                            className="px-btn glitch-btn-shattered"
+                            style={{ padding: '6px 8px', fontSize: 12 }}
+                            onClick={() => {
+                              sfx.breakthrough();
+                              onSend({ type: 'use_item', itemId });
+                            }}
+                          >
+                            {itemId === 'manh_ky_uc_tam_vi' ? '📖 Hấp Thụ Ký Ức Vĩnh Viễn' : '🎲 Giải Phong Vật Phẩm Ẩn (?)'}
+                          </button>
                         )}
                         {item.effect && (
                           <button
@@ -2047,7 +2082,7 @@ export const GameModals: React.FC<Props> = ({
                             <span style={{ fontWeight: 700, fontSize: 14, color: '#fff' }}>{row.name}</span>
                             {row.username && <span style={{ fontSize: 10, color: '#72ffe0' }}>@{row.username}</span>}
                             {TITLE_MAP[row.titleId]?.glitch && (
-                              <GlitchTitleBadge text={TITLE_MAP[row.titleId].name} compact seedKey={row.id} />
+                              <GlitchTitleBadge text={TITLE_MAP[row.titleId].name} compact seedKey={row.id} variant={TITLE_MAP[row.titleId].glitchStyle} />
                             )}
                             <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451', fontSize: 10 }}>Lv.{row.level || 1}</span>
                             <span className="px-tag" style={{ color: rDef.badgeColor, borderColor: rDef.badgeColor }}>
@@ -2115,6 +2150,18 @@ export const GameModals: React.FC<Props> = ({
                     >
                       🎁 Rải 3 Bảo Rương
                     </button>
+                    {onOpenSs2Intro && (
+                      <button
+                        className="px-btn glitch-btn-shattered"
+                        onClick={() => {
+                          sfx.tamNguyetPhase();
+                          onClose();
+                          onOpenSs2Intro();
+                        }}
+                      >
+                        🌑 Thử Nghiệm SS2: Tam Nguyệt (Admin)
+                      </button>
+                    )}
                     <button
                       className="px-btn px-btn-crimson"
                       onClick={() => {

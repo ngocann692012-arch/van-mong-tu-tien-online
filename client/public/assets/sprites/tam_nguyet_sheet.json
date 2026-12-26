@@ -1,0 +1,13 @@
+{
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "cols": 4,
+  "rows": [
+    "phase1_idle",
+    "phase1_move",
+    "phase2_torn",
+    "phase2_devour",
+    "phase3_eye",
+    "phase3_overdrive"
+  ]
+}

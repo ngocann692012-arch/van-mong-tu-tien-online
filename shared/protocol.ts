@@ -187,12 +187,13 @@ export interface PlayerPrivateState extends PlayerPublicState {
   cdHackUntil?: number;
   jammedSkillSlot?: SkillSlotId | null;
   jammedSkillUntil?: number;
+  controlsInvertedUntil?: number;
 }
 
 export interface WorldEntityState {
   id: string;
   worldId: WorldId;
-  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure' | 'trial_boss' | 'tower_boss' | 'world_boss' | 'unknown_boss' | 'ss2_key_drop';
+  kind: 'elder' | 'alchemist' | 'merchant' | 'dummy' | 'demon_beast' | 'herb' | 'pvp_stele' | 'treasure' | 'trial_boss' | 'tower_boss' | 'world_boss' | 'unknown_boss' | 'tam_nguyet_boss' | 'ss2_key_drop';
   name: string;
   zoneId: string;
   x: number;
@@ -213,6 +214,15 @@ export interface WorldEntityState {
   unknownAnim?: 'idle' | 'move' | 'attack' | 'unstable' | 'flee';
   unknownFacing?: 'left' | 'right';
   unknownPhase?: 1 | 2 | 3;
+  tamNguyetAnim?: 'phase1_idle' | 'phase1_move' | 'phase2_torn' | 'phase2_devour' | 'phase3_eye' | 'phase3_overdrive';
+  tamNguyetPhase?: 1 | 2 | 3;
+  freedNpcs?: ('elder' | 'merchant' | 'alchemist')[];
+  kernelCmd?: {
+    commandText: string;
+    kind: string;
+    startedAt: number;
+    executeAt: number;
+  } | null;
   mockTier?: 0 | 1 | 2 | 3;
   adaptedUntil?: number;
   kickCast?: {
@@ -400,6 +410,9 @@ export type ClientMessage =
   | { type: 'partner_break' }
   | { type: 'enter_glitch_world' }
   | { type: 'leave_glitch_world' }
+  | { type: 'enter_ss2_world' }
+  | { type: 'leave_ss2_world' }
+  | { type: 'ss2_dialogue_choice'; npc: 'elder' | 'merchant' | 'alchemist'; choiceId: string }
   | { type: 'buy_shop_potion'; itemId: string; qty?: number }
   | { type: 'quick_heal'; itemId?: string }
   | { type: 'redeem_ss2_key' }
@@ -461,4 +474,7 @@ export type ServerMessage =
   | { type: 'glitch_kicked'; commandText: string; reason: string }
   | { type: 'glitch_clone_split'; commandText: string; reason: string }
   | { type: 'key_pickup_glitch'; itemName: string; spiritStones: number; immortalJade: number }
+  | { type: 'ss2_phase_dialogue'; npc: 'elder' | 'merchant' | 'alchemist' }
+  | { type: 'ss2_kernel_cmd'; commandText: string; kind: string; terminalLines: string[]; durationMs: number }
+  | { type: 'ss2_victory'; spiritStones: number; immortalJade: number; titleName: string }
   | { type: 'toast'; text: string; tone?: 'info' | 'gold' | 'error' };
