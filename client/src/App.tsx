@@ -192,7 +192,9 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`);
+    const APP_CLIENT_REV = '20261226-v4';
+
+const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
 
     ws.onmessage = (ev) => {
@@ -200,6 +202,18 @@ export function App() {
         const msg = JSON.parse(ev.data) as ServerMessage;
         switch (msg.type) {
           case 'init':
+            if (msg.clientRev && msg.clientRev !== APP_CLIENT_REV) {
+              try {
+                const reloadKey = `vmt_reloaded_${msg.clientRev}`;
+                if (!window.sessionStorage.getItem(reloadKey)) {
+                  window.sessionStorage.setItem(reloadKey, '1');
+                  window.location.reload();
+                  return;
+                }
+              } catch {
+                // ignore
+              }
+            }
             receivedInit = true;
             remoteMovesRef.current.clear();
             setNearbyNpc(null);

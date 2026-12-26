@@ -1106,8 +1106,18 @@ export class GameWorldDO extends DurableObject<Env> {
           offlineReport,
           acSalt,
           serverTime: nowWs,
+          clientRev: '20261226-v4',
         };
         server.send(JSON.stringify(initMsg));
+        if (url.searchParams.get('cv') !== '20261226-v4') {
+          server.send(
+            JSON.stringify({
+              type: 'toast',
+              text: '⚡ Đã có bản cập nhật mới (Fix load map 0ms trên PC)! Hãy bấm Ctrl + F5 (hoặc đóng tab mở lại) để cập nhật ngay!',
+              tone: 'gold',
+            })
+          );
+        }
       }
 
       await this.scheduleNextAlarm(Date.now(), true);

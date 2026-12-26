@@ -470,6 +470,7 @@ export type ServerMessage =
       offlineReport?: { seconds: number; tuViGained: number };
       acSalt?: string;
       serverTime?: number;
+      clientRev?: string;
     }
   | {
       type: 'tick';
