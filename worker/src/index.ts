@@ -1728,6 +1728,9 @@ export class GameWorldDO extends DurableObject<Env> {
     } satisfies ServerMessage);
     for (const op of this.players.values()) {
       if (op.id !== p.id && op.worldId === p.worldId) {
+        if ((p.worldId === 'ss2' || p.worldId === 'glitch') && (op.glitchInstId || op.id) !== (p.glitchInstId || p.id)) {
+          continue;
+        }
         for (const ws of this.ctx.getWebSockets(`acc:${op.id}`)) {
           try {
             ws.send(pkt);
@@ -2254,12 +2257,27 @@ export class GameWorldDO extends DurableObject<Env> {
           this.sendToPlayer(p.id, { type: 'toast', text: 'Đạo Lữ của bạn hiện đang offline!', tone: 'error' });
           return;
         }
-        if (partner.worldId === 'trial') {
+        if (partner.worldId === 'trial' || partner.worldId === 'glitch') {
           this.sendToPlayer(p.id, { type: 'toast', text: 'Đạo Lữ đang trong Bí Cảnh Boss riêng, không thể truyền tống vào!', tone: 'error' });
           return;
         }
+        if (partner.worldId === 'ss2') {
+          const pInst = partner.glitchInstId || partner.id;
+          const curMembers = this.getSs2RoomPlayers(pInst).filter((m) => m.id !== p.id);
+          if (curMembers.length >= 2) {
+            this.sendToPlayer(p.id, { type: 'toast', text: 'Phòng Boss SS2 của Đạo Lữ đã đủ 2/2 người!', tone: 'error' });
+            return;
+          }
+          if (p.worldId === 'trial') this.clearPlayerTrialBoss(p.id);
+          this.joinExistingSs2Instance(p, pInst, partner, now);
+          this.sendToPlayer(p.id, { type: 'toast', text: `💍🤝 Đã truyền tống vào chung phòng Boss SS2 hỗ trợ Đạo Lữ ${partner.name} (CO-OP 2/2)!`, tone: 'gold' });
+          this.sendToPlayer(partner.id, { type: 'toast', text: `💍🤝 Đạo Lữ ${p.name} đã truyền tống vào cùng đánh Tam Nguyệt!`, tone: 'gold' });
+          break;
+        }
         if (p.worldId === 'trial') this.clearPlayerTrialBoss(p.id);
+        if (p.worldId === 'ss2') this.cleanupOldSs2RoomIfEmpty(p);
         p.worldId = partner.worldId;
+        p.glitchInstId = undefined;
         p.x = partner.x + 42;
         p.y = partner.y;
         p.vx = 0;
@@ -3324,15 +3342,27 @@ export class GameWorldDO extends DurableObject<Env> {
         if (msg.targetPlayerId) {
           const tp = this.players.get(msg.targetPlayerId);
           if (tp) {
-            p.worldId = tp.worldId;
-            p.x = tp.x + 60;
-            p.y = tp.y;
-            p.moveSeq += 1;
-            this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
-            this.broadcastMove(p);
+            if (tp.worldId === 'ss2') {
+              this.joinExistingSs2Instance(p, tp.glitchInstId || tp.id, tp, now);
+            } else {
+              if (p.worldId === 'ss2') this.cleanupOldSs2RoomIfEmpty(p);
+              p.worldId = tp.worldId;
+              p.glitchInstId = tp.worldId === 'glitch' ? (tp.glitchInstId || tp.id) : undefined;
+              p.x = tp.x + 60;
+              p.y = tp.y;
+              p.moveSeq += 1;
+              this.sendToPlayer(p.id, { type: 'force_sync', worldId: p.worldId, x: p.x, y: p.y });
+              this.broadcastMove(p);
+            }
           }
+        } else if (msg.worldId === 'ss2') {
+          this.enterSs2World(p, now, true);
         } else {
-          if (msg.worldId) p.worldId = msg.worldId;
+          if (p.worldId === 'ss2' && msg.worldId) this.cleanupOldSs2RoomIfEmpty(p);
+          if (msg.worldId) {
+            p.worldId = msg.worldId;
+            if (msg.worldId !== 'glitch') p.glitchInstId = undefined;
+          }
           if (msg.x !== undefined && msg.y !== undefined) {
             p.x = msg.x;
             p.y = msg.y;
@@ -3352,23 +3382,37 @@ export class GameWorldDO extends DurableObject<Env> {
         tp.lastTeleportAt = now;
         tp.vx = 0;
         tp.vy = 0;
-        if (msg.toSelf) {
-          tp.worldId = p.worldId;
-          tp.x = p.x + 56;
-          tp.y = p.y;
+        if (msg.toSelf && p.worldId === 'ss2') {
+          this.joinExistingSs2Instance(tp, p.glitchInstId || p.id, p, now);
+          this.sendToPlayer(tp.id, { type: 'toast', text: `🤝 Admin ${p.name} vừa kéo bạn vào chung phòng Boss SS2 [Tam Nguyệt]!`, tone: 'gold' });
+          this.sendToPlayer(p.id, { type: 'toast', text: `🤝 Đã kéo ${tp.name} vào chung phòng Boss SS2 (CO-OP)!`, tone: 'gold' });
+        } else if (!msg.toSelf && msg.worldId === 'ss2') {
+          this.enterSs2World(tp, now, true);
+          this.sendToPlayer(p.id, { type: 'toast', text: `Đã đưa ${tp.name} vào phòng Boss SS2!`, tone: 'gold' });
         } else {
-          if (msg.worldId) tp.worldId = msg.worldId;
-          if (msg.x !== undefined && msg.y !== undefined) {
-            tp.x = msg.x;
-            tp.y = msg.y;
+          if (tp.worldId === 'ss2') this.cleanupOldSs2RoomIfEmpty(tp);
+          if (msg.toSelf) {
+            tp.worldId = p.worldId;
+            tp.glitchInstId = p.worldId === 'glitch' ? (p.glitchInstId || p.id) : undefined;
+            tp.x = p.x + 56;
+            tp.y = p.y;
+          } else {
+            if (msg.worldId) {
+              tp.worldId = msg.worldId;
+              if (msg.worldId !== 'ss2' && msg.worldId !== 'glitch') tp.glitchInstId = undefined;
+            }
+            if (msg.x !== undefined && msg.y !== undefined) {
+              tp.x = msg.x;
+              tp.y = msg.y;
+            }
           }
+          tp.moveSeq += 1;
+          this.sendToPlayer(tp.id, { type: 'force_sync', worldId: tp.worldId, x: tp.x, y: tp.y });
+          this.sendToPlayer(tp.id, { type: 'toast', text: `Admin ${p.name} vừa dịch chuyển bạn!`, tone: 'gold' });
+          this.broadcastMove(tp);
+          this.sendToPlayer(p.id, { type: 'toast', text: `Đã dịch chuyển ${tp.name}!`, tone: 'gold' });
         }
-        tp.moveSeq += 1;
-        this.sendToPlayer(tp.id, { type: 'force_sync', worldId: tp.worldId, x: tp.x, y: tp.y });
-        this.sendToPlayer(tp.id, { type: 'toast', text: `Admin ${p.name} vừa dịch chuyển bạn!`, tone: 'gold' });
-        this.broadcastMove(tp);
         this.persistPlayer(tp);
-        this.sendToPlayer(p.id, { type: 'toast', text: `Đã dịch chuyển ${tp.name}!`, tone: 'gold' });
         ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries() }));
         break;
       }
@@ -5352,8 +5396,69 @@ export class GameWorldDO extends DurableObject<Env> {
     });
   }
 
-  private enterSs2World(p: OnlinePlayer, now: number) {
-    if (p.role !== 'admin') {
+  private cleanupOldSs2RoomIfEmpty(leavingPlayer: OnlinePlayer) {
+    const oldInst = leavingPlayer.glitchInstId || leavingPlayer.id;
+    leavingPlayer.uiCorruptUntil = 0;
+    leavingPlayer.fakeErrorUntil = 0;
+    leavingPlayer.cdHackUntil = 0;
+    leavingPlayer.jammedSkillSlot = null;
+    leavingPlayer.jammedSkillUntil = 0;
+    leavingPlayer.controlsInvertedUntil = 0;
+    leavingPlayer.healLockedUntil = 0;
+    const stillHere = this.getSs2RoomPlayers(oldInst).filter((pl) => pl.id !== leavingPlayer.id);
+    if (stillHere.length === 0) {
+      this.tamNguyetBrains.delete(oldInst);
+      this.tamNguyetLastStepAt.delete(oldInst);
+      this.entities = this.entities.filter((e) => !(e.worldId === 'ss2' && e.ownerId === oldInst));
+    }
+  }
+
+  private joinExistingSs2Instance(joiner: OnlinePlayer, instId: string, host: OnlinePlayer, now: number) {
+    if (joiner.worldId === 'trial') this.clearPlayerTrialBoss(joiner.id);
+    if (joiner.worldId === 'ss2' && (joiner.glitchInstId || joiner.id) !== instId) {
+      this.cleanupOldSs2RoomIfEmpty(joiner);
+    }
+    this.ss2ReconnectCache.delete(joiner.id);
+    const pos = clampToSs2Arena(host.x + 64, host.y);
+    joiner.worldId = 'ss2';
+    joiner.glitchInstId = instId;
+    joiner.x = pos.x;
+    joiner.y = pos.y;
+    joiner.vx = 0;
+    joiner.vy = 0;
+    joiner.facing = 'up';
+    joiner.flying = false;
+    joiner.meditating = false;
+    joiner.hp = joiner.maxHp;
+    joiner.mp = joiner.maxMp;
+    joiner.controlsInvertedUntil = 0;
+    joiner.healLockedUntil = 0;
+    joiner.lastTeleportAt = now;
+    joiner.moveSeq += 1;
+
+    let boss = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === instId);
+    if (!boss) {
+      this.spawnTamNguyetBoss(host, now, instId);
+      boss = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === instId);
+    }
+    const brain = this.tamNguyetBrains.get(instId);
+    if (boss && brain && !brain.coopScaled && this.getSs2RoomPlayers(instId).length >= 2) {
+      brain.coopScaled = true;
+      const addHp = Math.round(boss.maxHp * 0.45);
+      boss.maxHp += addHp;
+      boss.hp = Math.min(boss.maxHp, boss.hp + addHp);
+    }
+    this.sendToPlayer(joiner.id, { type: 'force_sync', worldId: 'ss2', x: joiner.x, y: joiner.y });
+    if (brain?.pendingDialogueNpc) {
+      this.sendToPlayer(joiner.id, { type: 'ss2_phase_dialogue', npc: brain.pendingDialogueNpc });
+    }
+    this.broadcastMove(joiner);
+    this.flushWorldTick();
+    this.scheduleNextAlarm(now, true).catch(() => {});
+  }
+
+  private enterSs2World(p: OnlinePlayer, now: number, bypassLock = false) {
+    if (!bypassLock && p.role !== 'admin') {
       if (!this.ss2GlobalUnlocked) {
         this.sendToPlayer(p.id, {
           type: 'toast',
