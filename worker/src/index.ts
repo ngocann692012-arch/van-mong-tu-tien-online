@@ -210,7 +210,7 @@ export class GameWorldDO extends DurableObject<Env> {
   glitchReconnectCache = new Map<string, { x: number; y: number; hp: number; mp: number; glitchInstId: string; expiresAt: number }>();
   tamNguyetBrains = new Map<string, TamNguyetBrain>();
   tamNguyetLastStepAt = new Map<string, number>();
-  ss2ReconnectCache = new Map<string, { x: number; y: number; hp: number; mp: number; bossHp: number; bossMaxHp: number; phase: 1 | 2 | 3; freedNpcs: TamNguyetNpcId[]; expiresAt: number }>();
+  ss2ReconnectCache = new Map<string, { instId: string; x: number; y: number; hp: number; mp: number; bossHp: number; bossMaxHp: number; phase: 1 | 2 | 3; freedNpcs: TamNguyetNpcId[]; expiresAt: number }>();
   ss2GlobalUnlocked = false;
   lastWorldBossSpawnAt = 0;
   worldBossRotation = 0;
@@ -1076,15 +1076,16 @@ export class GameWorldDO extends DurableObject<Env> {
     const cachedSs2 = this.ss2ReconnectCache.get(accountId);
     if (cachedSs2 && cachedSs2.expiresAt > now) {
       this.ss2ReconnectCache.delete(accountId);
+      const rInst = cachedSs2.instId || player.id;
       player.worldId = 'ss2';
-      player.glitchInstId = player.id;
+      player.glitchInstId = rInst;
       player.x = cachedSs2.x;
       player.y = cachedSs2.y;
       player.hp = Math.max(100, Math.min(player.maxHp, cachedSs2.hp));
       player.mp = Math.max(50, Math.min(player.maxMp, cachedSs2.mp));
       player.lastTeleportAt = now;
-      if (!this.entities.some((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === player.id)) {
-        this.spawnTamNguyetBoss(player, now, cachedSs2.bossHp, cachedSs2.bossMaxHp, cachedSs2.phase, cachedSs2.freedNpcs);
+      if (!this.entities.some((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === rInst)) {
+        this.spawnTamNguyetBoss(player, now, rInst, cachedSs2.bossHp, cachedSs2.bossMaxHp, cachedSs2.phase, cachedSs2.freedNpcs);
       }
     }
     this.players.set(accountId, player);
@@ -1126,9 +1127,11 @@ export class GameWorldDO extends DurableObject<Env> {
               expiresAt: Date.now() + 600000,
             });
           } else if (p.worldId === 'ss2' && p.hp > 0) {
-            const tb = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === p.id);
-            const tbr = this.tamNguyetBrains.get(p.id);
+            const sInst = p.glitchInstId || p.id;
+            const tb = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === sInst);
+            const tbr = this.tamNguyetBrains.get(sInst);
             this.ss2ReconnectCache.set(att.accountId, {
+              instId: sInst,
               x: p.x,
               y: p.y,
               hp: p.hp,
@@ -3766,7 +3769,15 @@ export class GameWorldDO extends DurableObject<Env> {
     };
     const enemies: CombatTarget[] = [];
     const allies: CombatTarget[] = [];
-    if (p.worldId !== 'trial') {
+    if (p.worldId === 'ss2') {
+      const sInst = p.glitchInstId || p.id;
+      for (const op of this.players.values()) {
+        if (op.id !== p.id && op.worldId === 'ss2' && (op.glitchInstId || op.id) === sInst) {
+          // Co-op ally only — zero friendly fire in SS2!
+          allies.push({ id: op.id, worldId: op.worldId, x: op.x, y: op.y, godMode: op.godMode, sectId: op.sectId });
+        }
+      }
+    } else if (p.worldId !== 'trial') {
       for (const op of this.players.values()) {
         if (op.id !== p.id && op.worldId === p.worldId) {
           const tgt = { id: op.id, worldId: op.worldId, x: op.x, y: op.y, godMode: op.godMode, sectId: op.sectId };
@@ -3780,7 +3791,7 @@ export class GameWorldDO extends DurableObject<Env> {
         if (e.worldId !== p.worldId || e.respawnAt > now) return false;
         if (p.worldId === 'trial') return (e.kind === 'trial_boss' || e.kind === 'tower_boss') && e.ownerId === p.id;
         if (p.worldId === 'glitch') return e.kind === 'unknown_boss' && e.ownerId === (p.glitchInstId || p.id);
-        if (p.worldId === 'ss2') return e.kind === 'tam_nguyet_boss' && e.ownerId === p.id;
+        if (p.worldId === 'ss2') return e.kind === 'tam_nguyet_boss' && e.ownerId === (p.glitchInstId || p.id);
         return e.kind === 'dummy' || e.kind === 'demon_beast' || e.kind === 'world_boss';
       })
       .map((e) => ({ id: e.id, worldId: e.worldId, x: e.x, y: e.y }));
@@ -3824,13 +3835,13 @@ export class GameWorldDO extends DurableObject<Env> {
         this.pendingVfx.push({
           ...v,
           worldId: v.worldId ?? p.worldId,
-          ownerId: v.ownerId ?? (p.worldId === 'trial' || p.worldId === 'ss2' ? p.id : p.worldId === 'glitch' ? (p.glitchInstId || p.id) : undefined),
+          ownerId: v.ownerId ?? (p.worldId === 'trial' ? p.id : p.worldId === 'glitch' || p.worldId === 'ss2' ? (p.glitchInstId || p.id) : undefined),
         }),
       pushText: (t) =>
         this.pendingTexts.push({
           ...t,
           worldId: t.worldId ?? p.worldId,
-          ownerId: t.ownerId ?? (p.worldId === 'trial' || p.worldId === 'ss2' ? p.id : p.worldId === 'glitch' ? (p.glitchInstId || p.id) : undefined),
+          ownerId: t.ownerId ?? (p.worldId === 'trial' ? p.id : p.worldId === 'glitch' || p.worldId === 'ss2' ? (p.glitchInstId || p.id) : undefined),
         }),
       toast: (text, tone) => this.sendToPlayer(p.id, { type: 'toast', text, tone }),
       onStunTarget: (tid, durMs) => {
@@ -3951,7 +3962,7 @@ export class GameWorldDO extends DurableObject<Env> {
         finalAmt = Math.max(10, Math.round(finalAmt * 0.82));
       }
     } else if (ent.kind === 'tam_nguyet_boss') {
-      const brain = this.tamNguyetBrains.get(ent.ownerId || p.id);
+      const brain = this.tamNguyetBrains.get(ent.ownerId || p.glitchInstId || p.id);
       if (brain?.pendingDialogueNpc || (brain && brain.brickPauseUntil > now)) {
         return; // Invulnerable during 17+ NPC rescue dialogue or Fake Brick sequence
       }
@@ -3961,15 +3972,18 @@ export class GameWorldDO extends DurableObject<Env> {
     }
     ent.hp = Math.max(0, ent.hp - finalAmt);
     if (ent.kind === 'tam_nguyet_boss') {
-      const ownerId = ent.ownerId || p.id;
-      const brain = this.tamNguyetBrains.get(ownerId);
+      const instId = ent.ownerId || p.glitchInstId || p.id;
+      const brain = this.tamNguyetBrains.get(instId);
+      const roomPlayers = this.getSs2RoomPlayers(instId);
       if (brain) {
         const thresholdNpc = checkTamNguyetPhaseThreshold(brain, ent.hp, ent.maxHp);
         if (thresholdNpc) {
           ent.hp = Math.max(1, Math.round(ent.maxHp * (thresholdNpc === 'elder' ? 0.66 : 0.33)));
           brain.pendingDialogueNpc = thresholdNpc;
           brain.dialogueOpenedAt = now;
-          this.sendToPlayer(ownerId, { type: 'ss2_phase_dialogue', npc: thresholdNpc });
+          for (const rp of roomPlayers) {
+            this.sendToPlayer(rp.id, { type: 'ss2_phase_dialogue', npc: thresholdNpc });
+          }
         } else if (ent.hp <= 0 && !brain.lastBreathTriggered) {
           // SANS LAST BREATH PHASE: The Hidden Architect seizes Tam Nguyệt's strings!
           brain.lastBreathTriggered = true;
@@ -3984,7 +3998,7 @@ export class GameWorldDO extends DurableObject<Env> {
           this.pendingVfx.push({
             id: crypto.randomUUID(),
             worldId: 'ss2',
-            ownerId,
+            ownerId: instId,
             kind: 'tam_nguyet_last_breath',
             x: ent.x,
             y: ent.y,
@@ -3994,23 +4008,27 @@ export class GameWorldDO extends DurableObject<Env> {
           this.pendingTexts.push({
             id: crypto.randomUUID(),
             worldId: 'ss2',
-            ownerId,
+            ownerId: instId,
             x: ent.x,
             y: ent.y - 160,
             text: '👁 LAST BREATH · THE ARCHITECT NẮM DÂY RỐI!!',
             color: '#ff1454',
             kind: 'crit',
           });
-          this.sendToPlayer(ownerId, {
-            type: 'ss2_last_breath',
-            quote: 'Thật đáng tiếc... con rối này vẫn còn giá trị. Để ta trực tiếp cầm lái màn cuối.',
-            architectName: '[KẺ BIÊN DỊCH · THE ARCHITECT]',
-          });
+          for (const rp of roomPlayers) {
+            this.sendToPlayer(rp.id, {
+              type: 'ss2_last_breath',
+              quote: 'Thật đáng tiếc... con rối này vẫn còn giá trị. Để ta trực tiếp cầm lái màn cuối.',
+              architectName: '[KẺ BIÊN DỊCH · THE ARCHITECT]',
+            });
+          }
         } else if (ent.hp <= 0 && !brain.resolvedDialogues.includes('alchemist')) {
           ent.hp = 1;
           brain.pendingDialogueNpc = 'alchemist';
           brain.dialogueOpenedAt = now;
-          this.sendToPlayer(ownerId, { type: 'ss2_phase_dialogue', npc: 'alchemist' });
+          for (const rp of roomPlayers) {
+            this.sendToPlayer(rp.id, { type: 'ss2_phase_dialogue', npc: 'alchemist' });
+          }
         }
       }
     }
@@ -4906,38 +4924,45 @@ export class GameWorldDO extends DurableObject<Env> {
       }
     }
 
-    // 4. Step Independent SS2 Boss AI: [Dị Hợp Thể · Tam Nguyệt]
-    const activeSs2Ids = new Set<string>();
+    // 4. Step Independent SS2 Boss AI: [Dị Hợp Thể · Tam Nguyệt] (Supports 1–2 Player Co-op Rooms!)
+    const ss2Rooms = new Map<string, OnlinePlayer[]>();
     for (const sp of this.players.values()) {
       if (sp.worldId !== 'ss2') continue;
-      activeSs2Ids.add(sp.id);
-      const tEnt = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === sp.id);
-      const tBrain = this.tamNguyetBrains.get(sp.id);
+      const instId = sp.glitchInstId || sp.id;
+      let list = ss2Rooms.get(instId);
+      if (!list) {
+        list = [];
+        ss2Rooms.set(instId, list);
+      }
+      list.push(sp);
+    }
+    const activeSs2Ids = new Set<string>(ss2Rooms.keys());
+    for (const [instId, roomPlayers] of ss2Rooms.entries()) {
+      const tEnt = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === instId);
+      const tBrain = this.tamNguyetBrains.get(instId);
       if (!tEnt || !tBrain) continue;
-      const lastT = this.tamNguyetLastStepAt.get(sp.id) || now - 200;
+      const lastT = this.tamNguyetLastStepAt.get(instId) || now - 200;
       const dtSec = Math.min(0.45, Math.max(0.05, (now - lastT) / 1000));
-      this.tamNguyetLastStepAt.set(sp.id, now);
+      this.tamNguyetLastStepAt.set(instId, now);
       const bossPos = { x: tEnt.x, y: tEnt.y, vx: tEnt.vx || 0, vy: tEnt.vy || 0, hp: tEnt.hp, maxHp: tEnt.maxHp };
       const tActions = stepTamNguyetAI(
         tBrain,
         bossPos,
-        [
-          {
-            id: sp.id,
-            name: sp.name,
-            username: sp.username,
-            combatPower: sp.combatPower,
-            x: sp.x,
-            y: sp.y,
-            vx: sp.vx,
-            vy: sp.vy,
-            hp: sp.hp,
-            maxHp: sp.maxHp,
-            mp: sp.mp,
-            maxMp: sp.maxMp,
-            godMode: sp.godMode,
-          },
-        ],
+        roomPlayers.map((sp) => ({
+          id: sp.id,
+          name: sp.name,
+          username: sp.username,
+          combatPower: sp.combatPower,
+          x: sp.x,
+          y: sp.y,
+          vx: sp.vx,
+          vy: sp.vy,
+          hp: sp.hp,
+          maxHp: sp.maxHp,
+          mp: sp.mp,
+          maxMp: sp.maxMp,
+          godMode: sp.godMode,
+        })),
         now,
         dtSec
       );
@@ -4968,7 +4993,7 @@ export class GameWorldDO extends DurableObject<Env> {
             executeAt: tBrain.activeKernelCmd.executeAt,
           }
         : null;
-      this.applyTamNguyetActions(tActions, sp, now);
+      this.applyTamNguyetActions(tActions, roomPlayers, instId, now);
     }
     this.entities = this.entities.filter((e) => e.worldId !== 'ss2' || (e.ownerId && activeSs2Ids.has(e.ownerId)));
     for (const sid of Array.from(this.tamNguyetBrains.keys())) {
@@ -5257,15 +5282,38 @@ export class GameWorldDO extends DurableObject<Env> {
     }
   }
 
+  private getSs2RoomPlayers(instId: string): OnlinePlayer[] {
+    const out: OnlinePlayer[] = [];
+    for (const pl of this.players.values()) {
+      if (pl.worldId === 'ss2' && (pl.glitchInstId || pl.id) === instId) out.push(pl);
+    }
+    return out;
+  }
+
+  private findOpenSs2Room(excludePlayerId: string): { instId: string; host: OnlinePlayer; boss: WorldEntityState; brain: TamNguyetBrain } | null {
+    for (const boss of this.entities) {
+      if (boss.worldId !== 'ss2' || boss.kind !== 'tam_nguyet_boss' || boss.hp <= 0 || !boss.ownerId) continue;
+      const instId = boss.ownerId;
+      const brain = this.tamNguyetBrains.get(instId);
+      if (!brain || brain.resolvedDialogues.includes('alchemist')) continue;
+      const members = this.getSs2RoomPlayers(instId).filter((pl) => pl.id !== excludePlayerId);
+      if (members.length === 1) {
+        return { instId, host: members[0], boss, brain };
+      }
+    }
+    return null;
+  }
+
   private spawnTamNguyetBoss(
     p: OnlinePlayer,
     now: number,
+    instId: string = p.id,
     savedHp?: number,
     savedMaxHp?: number,
     savedPhase: 1 | 2 | 3 = 1,
     savedFreed: TamNguyetNpcId[] = []
   ) {
-    this.entities = this.entities.filter((e) => !(e.worldId === 'ss2' && e.ownerId === p.id));
+    this.entities = this.entities.filter((e) => !(e.worldId === 'ss2' && e.ownerId === instId));
     const maxHp = savedMaxHp
       ? Math.max(100_000, savedMaxHp)
       : computeTamNguyetMaxHp(p.combatPower, this.getEffectiveAtk(p));
@@ -5275,12 +5323,12 @@ export class GameWorldDO extends DurableObject<Env> {
     if (savedPhase >= 2) brain.phase2EnteredAt = now;
     brain.freedNpcs = [...savedFreed];
     brain.resolvedDialogues = [...savedFreed];
-    this.tamNguyetBrains.set(p.id, brain);
-    this.tamNguyetLastStepAt.set(p.id, now);
+    this.tamNguyetBrains.set(instId, brain);
+    this.tamNguyetLastStepAt.set(instId, now);
     this.entities.push({
-      id: `tam_nguyet_boss_${p.id}`,
+      id: `tam_nguyet_boss_${instId}`,
       worldId: 'ss2',
-      ownerId: p.id,
+      ownerId: instId,
       kind: 'tam_nguyet_boss',
       name: 'Dị Hợp Thể · Tam Nguyệt',
       zoneId: 'ss2-arena',
@@ -5325,9 +5373,10 @@ export class GameWorldDO extends DurableObject<Env> {
     }
     this.clearPlayerTrialBoss(p.id);
     this.ss2ReconnectCache.delete(p.id);
+    const openRoom = this.findOpenSs2Room(p.id);
     p.worldId = 'ss2';
-    p.glitchInstId = p.id;
-    p.x = SS2_SPAWN.x;
+    p.glitchInstId = openRoom ? openRoom.instId : p.id;
+    p.x = openRoom ? SS2_SPAWN.x + 84 : SS2_SPAWN.x;
     p.y = SS2_SPAWN.y;
     p.vx = 0;
     p.vy = 0;
@@ -5340,21 +5389,42 @@ export class GameWorldDO extends DurableObject<Env> {
     p.healLockedUntil = 0;
     p.lastTeleportAt = now;
     p.moveSeq += 1;
-    this.spawnTamNguyetBoss(p, now);
-    this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'ss2', x: p.x, y: p.y });
-    this.sendToPlayer(p.id, {
-      type: 'toast',
-      text: '🌑 Bước vào [Huyết Nguyệt Chi Giới] — Đánh bại [Dị Hợp Thể · Tam Nguyệt] để giải cứu 3 NPC!',
-      tone: 'gold',
-    });
+    if (openRoom) {
+      if (!openRoom.brain.coopScaled) {
+        openRoom.brain.coopScaled = true;
+        const addHp = Math.round(openRoom.boss.maxHp * 0.45);
+        openRoom.boss.maxHp += addHp;
+        openRoom.boss.hp = Math.min(openRoom.boss.maxHp, openRoom.boss.hp + addHp);
+      }
+      this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'ss2', x: p.x, y: p.y });
+      this.sendToPlayer(p.id, {
+        type: 'toast',
+        text: `🤝 Đã vào chung phòng [Huyết Nguyệt Chi Giới] hỗ trợ ${openRoom.host.name} đánh [Tam Nguyệt] (CO-OP 2/2)!`,
+        tone: 'gold',
+      });
+      this.sendToPlayer(openRoom.host.id, {
+        type: 'toast',
+        text: `🤝 Đạo hữu ${p.name} đã bước vào hợp lực đánh [Tam Nguyệt] cùng bạn (CO-OP 2/2)!`,
+        tone: 'gold',
+      });
+      if (openRoom.brain.pendingDialogueNpc) {
+        this.sendToPlayer(p.id, { type: 'ss2_phase_dialogue', npc: openRoom.brain.pendingDialogueNpc });
+      }
+    } else {
+      this.spawnTamNguyetBoss(p, now, p.id);
+      this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'ss2', x: p.x, y: p.y });
+      this.sendToPlayer(p.id, {
+        type: 'toast',
+        text: '🌑 Bước vào [Huyết Nguyệt Chi Giới] (1/2) — Một đạo hữu khác có thể vào cùng đánh [Tam Nguyệt]!',
+        tone: 'gold',
+      });
+    }
     this.scheduleNextAlarm(now, true).catch(() => {});
   }
 
   private leaveSs2World(p: OnlinePlayer, now: number, reason: 'retreat' | 'defeat' | 'victory') {
+    const instId = p.glitchInstId || p.id;
     this.ss2ReconnectCache.delete(p.id);
-    this.tamNguyetBrains.delete(p.id);
-    this.tamNguyetLastStepAt.delete(p.id);
-    this.entities = this.entities.filter((e) => !(e.worldId === 'ss2' && e.ownerId === p.id));
     p.worldId = 'sect';
     p.glitchInstId = undefined;
     p.x = 1920;
@@ -5374,6 +5444,20 @@ export class GameWorldDO extends DurableObject<Env> {
     p.mp = p.maxMp;
     p.lastTeleportAt = now;
     p.moveSeq += 1;
+    const remaining = this.getSs2RoomPlayers(instId);
+    if (remaining.length === 0 || reason === 'victory') {
+      this.tamNguyetBrains.delete(instId);
+      this.tamNguyetLastStepAt.delete(instId);
+      this.entities = this.entities.filter((e) => !(e.worldId === 'ss2' && e.ownerId === instId));
+    } else if (reason === 'defeat') {
+      for (const rp of remaining) {
+        this.sendToPlayer(rp.id, {
+          type: 'toast',
+          text: `⚠ Đồng đội ${p.name} đã bị Tam Nguyệt đánh gục! Hãy tiếp tục trụ vững để hạ gục boss!`,
+          tone: 'error',
+        });
+      }
+    }
     this.persistPlayer(p);
     this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'sect', x: p.x, y: p.y });
     if (reason === 'defeat') {
@@ -5386,10 +5470,12 @@ export class GameWorldDO extends DurableObject<Env> {
   }
 
   private handleSs2DialogueChoice(p: OnlinePlayer, npc: TamNguyetNpcId, choiceId: string, now: number) {
-    const brain = this.tamNguyetBrains.get(p.id);
-    const boss = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === p.id);
+    const instId = p.glitchInstId || p.id;
+    const brain = this.tamNguyetBrains.get(instId);
+    const boss = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === instId);
     if (!brain || !boss) return;
     if (brain.pendingDialogueNpc !== npc) return;
+    const roomPlayers = this.getSs2RoomPlayers(instId);
     const def = TAM_NGUYET_RESCUE_DIALOGUES[npc];
     const isCorrect = choiceId === def.correctChoiceId;
     brain.pendingDialogueNpc = null;
@@ -5404,15 +5490,19 @@ export class GameWorldDO extends DurableObject<Env> {
       boss.freedNpcs = [...brain.freedNpcs];
       if (isCorrect) {
         boss.hp = Math.max(1, Math.round(boss.hp - boss.maxHp * 0.06));
-        p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.25));
-        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: p.id, kind: 'dotpha', x: boss.x + 60, y: boss.y - 40 });
-        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: p.id, x: boss.x, y: boss.y - 110, text: '✨ TRƯỞNG LÃO ĐƯỢC GIẢI THOÁT!!', color: '#f5c451', kind: 'system' });
-        this.sendToPlayer(p.id, { type: 'toast', text: def.rescueSuccessText, tone: 'gold' });
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: instId, kind: 'dotpha', x: boss.x + 60, y: boss.y - 40 });
+        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: instId, x: boss.x, y: boss.y - 110, text: '✨ TRƯỞNG LÃO ĐƯỢC GIẢI THOÁT!!', color: '#f5c451', kind: 'system' });
+        for (const rp of roomPlayers) {
+          rp.hp = Math.min(rp.maxHp, rp.hp + Math.round(rp.maxHp * 0.25));
+          this.sendToPlayer(rp.id, { type: 'toast', text: `[${p.name}] ${def.rescueSuccessText}`, tone: 'gold' });
+        }
       } else {
         boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.03));
-        if (!p.godMode) p.hp = Math.max(1, Math.round(p.hp - p.maxHp * 0.12));
-        p.uiCorruptUntil = Math.max(p.uiCorruptUntil || 0, now + 4500);
-        this.sendToPlayer(p.id, { type: 'toast', text: def.trapFailText, tone: 'error' });
+        for (const rp of roomPlayers) {
+          if (!rp.godMode) rp.hp = Math.max(1, Math.round(rp.hp - rp.maxHp * 0.12));
+          rp.uiCorruptUntil = Math.max(rp.uiCorruptUntil || 0, now + 4500);
+          this.sendToPlayer(rp.id, { type: 'toast', text: `[${p.name}] ${def.trapFailText}`, tone: 'error' });
+        }
       }
       return;
     }
@@ -5424,62 +5514,72 @@ export class GameWorldDO extends DurableObject<Env> {
       boss.freedNpcs = [...brain.freedNpcs];
       if (isCorrect) {
         boss.hp = Math.max(1, Math.round(boss.hp - boss.maxHp * 0.06));
-        p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.3));
-        p.mp = Math.min(p.maxMp, p.mp + Math.round(p.maxMp * 0.35));
-        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: p.id, kind: 'dotpha', x: boss.x - 60, y: boss.y - 40 });
-        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: p.id, x: boss.x, y: boss.y - 110, text: '✨ CHƯỞNG QUỸ ĐƯỢC GIẢI THOÁT!!', color: '#38bdf8', kind: 'system' });
-        this.sendToPlayer(p.id, { type: 'toast', text: def.rescueSuccessText, tone: 'gold' });
+        this.pendingVfx.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: instId, kind: 'dotpha', x: boss.x - 60, y: boss.y - 40 });
+        this.pendingTexts.push({ id: crypto.randomUUID(), worldId: 'ss2', ownerId: instId, x: boss.x, y: boss.y - 110, text: '✨ CHƯỞNG QUỸ ĐƯỢC GIẢI THOÁT!!', color: '#38bdf8', kind: 'system' });
+        for (const rp of roomPlayers) {
+          rp.hp = Math.min(rp.maxHp, rp.hp + Math.round(rp.maxHp * 0.3));
+          rp.mp = Math.min(rp.maxMp, rp.mp + Math.round(rp.maxMp * 0.35));
+          this.sendToPlayer(rp.id, { type: 'toast', text: `[${p.name}] ${def.rescueSuccessText}`, tone: 'gold' });
+        }
       } else {
         boss.hp = Math.min(boss.maxHp, Math.round(boss.hp + boss.maxHp * 0.03));
-        if (!p.godMode) p.hp = Math.max(1, Math.round(p.hp - p.maxHp * 0.14));
-        p.controlsInvertedUntil = now + 3500;
-        this.sendToPlayer(p.id, { type: 'toast', text: def.trapFailText, tone: 'error' });
+        for (const rp of roomPlayers) {
+          if (!rp.godMode) rp.hp = Math.max(1, Math.round(rp.hp - rp.maxHp * 0.14));
+          rp.controlsInvertedUntil = now + 3500;
+          this.sendToPlayer(rp.id, { type: 'toast', text: `[${p.name}] ${def.trapFailText}`, tone: 'error' });
+        }
       }
       return;
     }
 
-    // Final Phase 3 Liberation (Đan Sư Thanh Huyền) -> VICTORY & SS2 REWARDS!
-    p.spiritStones += SS2_CLEAR_STONES;
-    p.immortalJade += SS2_CLEAR_JADE;
-    p.beastsKilled += 1;
-    p.inventory['manh_ky_uc_tam_vi'] = (p.inventory['manh_ky_uc_tam_vi'] || 0) + 1;
-    p.inventory['vat_pham_an_ss2'] = (p.inventory['vat_pham_an_ss2'] || 0) + 1;
-    if (!p.claimedAchievements) p.claimedAchievements = [];
-    if (!p.claimedAchievements.includes('tam_nguyet_slayer')) p.claimedAchievements.push('tam_nguyet_slayer');
-    if (!p.claimedAchievements.includes('witnessed_architect')) p.claimedAchievements.push('witnessed_architect');
-    p.titleId = 'tam_nguyet_slayer';
-    this.grantExp(p, 950_000, now);
-    this.sendToPlayer(p.id, {
-      type: 'toast',
-      text: isCorrect ? def.rescueSuccessText : def.trapFailText,
-      tone: 'gold',
-    });
-    this.sendToPlayer(p.id, {
-      type: 'ss2_victory',
-      spiritStones: SS2_CLEAR_STONES,
-      immortalJade: SS2_CLEAR_JADE,
-      titleName: 'Kẻ Phá Xiềng Tam Nguyệt',
-      architectWarning: `> [THE_ARCHITECT]: "Ấn tượng đấy, @${p.username || p.name}. Ta đã ghi mã linh hồn ngươi vào hàng đợi. Hẹn gặp tại Tầng Mã Gốc (SS3)..."`,
-    });
+    // Final Phase 3 Liberation (Đan Sư Thanh Huyền) -> VICTORY & SS2 REWARDS FOR ALL CO-OP PLAYERS!
+    const winners = roomPlayers.length > 0 ? roomPlayers : [p];
+    const winnerNames = winners.map((rp) => rp.name).join(' & ');
+    for (const rp of winners) {
+      rp.spiritStones += SS2_CLEAR_STONES;
+      rp.immortalJade += SS2_CLEAR_JADE;
+      rp.beastsKilled += 1;
+      rp.inventory['manh_ky_uc_tam_vi'] = (rp.inventory['manh_ky_uc_tam_vi'] || 0) + 1;
+      rp.inventory['vat_pham_an_ss2'] = (rp.inventory['vat_pham_an_ss2'] || 0) + 1;
+      if (!rp.claimedAchievements) rp.claimedAchievements = [];
+      if (!rp.claimedAchievements.includes('tam_nguyet_slayer')) rp.claimedAchievements.push('tam_nguyet_slayer');
+      if (!rp.claimedAchievements.includes('witnessed_architect')) rp.claimedAchievements.push('witnessed_architect');
+      rp.titleId = 'tam_nguyet_slayer';
+      this.grantExp(rp, 950_000, now);
+      this.sendToPlayer(rp.id, {
+        type: 'toast',
+        text: isCorrect ? def.rescueSuccessText : def.trapFailText,
+        tone: 'gold',
+      });
+      this.sendToPlayer(rp.id, {
+        type: 'ss2_victory',
+        spiritStones: SS2_CLEAR_STONES,
+        immortalJade: SS2_CLEAR_JADE,
+        titleName: 'Kẻ Phá Xiềng Tam Nguyệt',
+        architectWarning: `> [THE_ARCHITECT]: "Ấn tượng đấy, @${rp.username || rp.name}. Ta đã ghi mã linh hồn ngươi vào hàng đợi. Hẹn gặp tại Tầng Mã Gốc (SS3)..."`,
+      });
+    }
     this.pushChat(
       'system',
       'sys',
       'Huyết Nguyệt SS2',
       'TAM NGUYỆT',
       '#ff245b',
-      `🌕 ${p.name} đã giải cứu cả 3 NPC và đánh bại Boss Ẩn SS2 [Dị Hợp Thể · Tam Nguyệt], nhận danh hiệu [Kẻ Phá Xiềng Tam Nguyệt] + Mảnh Ký Ức (Tam Vị) & Vật Phẩm Ẩn (?)!`
+      `🌕 ${winnerNames} đã hợp lực giải cứu cả 3 NPC và đánh bại Boss Ẩn SS2 [Dị Hợp Thể · Tam Nguyệt], nhận danh hiệu [Kẻ Phá Xiềng Tam Nguyệt] + Mảnh Ký Ức (Tam Vị) & Vật Phẩm Ẩn (?)!`
     );
     this.broadcast({ type: 'leaderboard_update', leaderboard: this.getLeaderboard() });
-    this.leaveSs2World(p, now, 'victory');
+    for (const rp of winners) {
+      this.leaveSs2World(rp, now, 'victory');
+    }
   }
 
-  private applyTamNguyetActions(actions: TamNguyetAction[], p: OnlinePlayer, now: number) {
+  private applyTamNguyetActions(actions: TamNguyetAction[], roomPlayers: OnlinePlayer[], instId: string, now: number) {
     for (const act of actions) {
       if (act.type === 'whisper_text') {
         this.pendingTexts.push({
           id: crypto.randomUUID(),
           worldId: 'ss2',
-          ownerId: p.id,
+          ownerId: instId,
           x: act.x,
           y: act.y,
           text: act.text,
@@ -5490,7 +5590,7 @@ export class GameWorldDO extends DurableObject<Env> {
         this.pendingVfx.push({
           id: crypto.randomUUID(),
           worldId: 'ss2',
-          ownerId: p.id,
+          ownerId: instId,
           kind: act.vfxKind,
           x: act.x,
           y: act.y,
@@ -5503,7 +5603,7 @@ export class GameWorldDO extends DurableObject<Env> {
           this.pendingTexts.push({
             id: crypto.randomUUID(),
             worldId: 'ss2',
-            ownerId: p.id,
+            ownerId: instId,
             x: act.x,
             y: act.y - 68,
             text: act.label,
@@ -5512,34 +5612,42 @@ export class GameWorldDO extends DurableObject<Env> {
           });
         }
       } else if (act.type === 'kernel_cmd_execute') {
-        this.sendToPlayer(p.id, {
+        const tgt = roomPlayers.find((rp) => rp.id === act.targetId) || roomPlayers[0];
+        if (!tgt || tgt.worldId !== 'ss2') continue;
+        this.sendToPlayer(tgt.id, {
           type: 'ss2_kernel_cmd',
           commandText: act.commandText,
           kind: act.kind,
           terminalLines: act.terminalLines,
           durationMs: act.durationMs,
         });
-        p.uiCorruptUntil = Math.max(p.uiCorruptUntil || 0, now + act.durationMs);
+        tgt.uiCorruptUntil = Math.max(tgt.uiCorruptUntil || 0, now + act.durationMs);
         if (act.kind === 'hud_mem_spoof') {
-          p.fakeErrorUntil = Math.max(p.fakeErrorUntil || 0, now + act.durationMs);
+          tgt.fakeErrorUntil = Math.max(tgt.fakeErrorUntil || 0, now + act.durationMs);
         } else if (act.kind === 'skill_tendril_lock') {
           const slots: ('s1' | 's2' | 's3' | 's4')[] = ['s1', 's2', 's3', 's4'];
-          p.jammedSkillSlot = slots[Math.floor(Math.random() * slots.length)];
-          p.jammedSkillUntil = now + act.durationMs;
-          p.cdHackUntil = Math.max(p.cdHackUntil || 0, now + act.durationMs);
+          tgt.jammedSkillSlot = slots[Math.floor(Math.random() * slots.length)];
+          tgt.jammedSkillUntil = now + act.durationMs;
+          tgt.cdHackUntil = Math.max(tgt.cdHackUntil || 0, now + act.durationMs);
         } else if (act.kind === 'invert_controls') {
-          p.controlsInvertedUntil = now + act.durationMs;
-        } else if (act.kind === 'market_blood_tax' && act.drainMpPct && !p.godMode) {
-          p.mp = Math.max(0, Math.round(p.mp - p.maxMp * act.drainMpPct));
+          tgt.controlsInvertedUntil = now + act.durationMs;
+        } else if (act.kind === 'market_blood_tax' && act.drainMpPct && !tgt.godMode) {
+          tgt.mp = Math.max(0, Math.round(tgt.mp - tgt.maxMp * act.drainMpPct));
         } else if (act.kind === 'sutra_gravity') {
-          p.cdHackUntil = Math.max(p.cdHackUntil || 0, now + act.durationMs);
+          tgt.cdHackUntil = Math.max(tgt.cdHackUntil || 0, now + act.durationMs);
         }
       } else if (act.type === 'trigger_fake_brick') {
-        this.sendToPlayer(p.id, {
-          type: 'ss2_fake_brick',
-          commandText: act.commandText,
-        });
+        for (const rp of roomPlayers) {
+          if (rp.worldId === 'ss2') {
+            this.sendToPlayer(rp.id, {
+              type: 'ss2_fake_brick',
+              commandText: act.commandText,
+            });
+          }
+        }
       } else if (act.type === 'damage_player') {
+        const p = roomPlayers.find((rp) => rp.id === act.targetId);
+        if (!p || p.worldId !== 'ss2') continue;
         if (act.pullStrength && !p.godMode) {
           const dx = act.x - p.x;
           const dy = act.y - p.y;
@@ -5560,7 +5668,7 @@ export class GameWorldDO extends DurableObject<Env> {
         if (p.shieldUntil > now) finalDmg = Math.round(finalDmg * (act.pierceShield ? 0.78 : 0.55));
         p.hp = Math.max(0, p.hp - finalDmg);
         if (act.lifestealPct) {
-          const bossEnt = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === p.id);
+          const bossEnt = this.entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss' && e.ownerId === instId);
           if (bossEnt && bossEnt.hp > 0) {
             bossEnt.hp = Math.min(bossEnt.maxHp, bossEnt.hp + Math.round(bossEnt.maxHp * act.lifestealPct));
           }
@@ -5568,7 +5676,7 @@ export class GameWorldDO extends DurableObject<Env> {
         this.pendingVfx.push({
           id: crypto.randomUUID(),
           worldId: 'ss2',
-          ownerId: p.id,
+          ownerId: instId,
           kind: act.vfxKind,
           x: act.x,
           y: act.y,
@@ -5580,7 +5688,7 @@ export class GameWorldDO extends DurableObject<Env> {
         this.pendingTexts.push({
           id: crypto.randomUUID(),
           worldId: 'ss2',
-          ownerId: p.id,
+          ownerId: instId,
           x: p.x,
           y: p.y - 38,
           text: `-${finalDmg} ${act.tag}`,
@@ -5589,7 +5697,6 @@ export class GameWorldDO extends DurableObject<Env> {
         });
         if (p.hp <= 0) {
           this.leaveSs2World(p, now, 'defeat');
-          return;
         }
       }
     }
@@ -5612,34 +5719,38 @@ export class GameWorldDO extends DurableObject<Env> {
         const gInst = p.glitchInstId || p.id;
         const pVfx = vfx.filter((v) => {
           if (v.worldId && v.worldId !== p.worldId) return false;
-          if ((isTrial || isSs2) && v.ownerId && v.ownerId !== p.id) return false;
-          if (isGlitch && v.ownerId && v.ownerId !== gInst) return false;
+          if (isTrial && v.ownerId && v.ownerId !== p.id) return false;
+          if ((isGlitch || isSs2) && v.ownerId && v.ownerId !== gInst) return false;
           const d1 = Math.hypot(v.x - p.x, v.y - p.y);
           const d2 = v.tx !== undefined && v.ty !== undefined ? Math.hypot(v.tx - p.x, v.ty - p.y) : d1;
           return Math.min(d1, d2) <= 1150;
         });
         const pTexts = floatingTexts.filter((t) => {
           if (t.worldId && t.worldId !== p.worldId) return false;
-          if ((isTrial || isSs2) && t.ownerId && t.ownerId !== p.id) return false;
-          if (isGlitch && t.ownerId && t.ownerId !== gInst) return false;
+          if (isTrial && t.ownerId && t.ownerId !== p.id) return false;
+          if ((isGlitch || isSs2) && t.ownerId && t.ownerId !== gInst) return false;
           return Math.hypot(t.x - p.x, t.y - p.y) <= 1100;
         });
         this.sendToPlayer(p.id, {
           type: 'tick',
           self: this.toPrivate(p),
-          players: isTrial || isSs2
+          players: isTrial
             ? [this.toPublic(p)]
-            : p.worldId === 'pvp'
-              ? pvpPlayers
-              : isGlitch
-                ? Array.from(this.players.values())
-                    .filter((gp) => gp.worldId === 'glitch' && (gp.glitchInstId || gp.id) === gInst)
-                    .map((gp) => this.toPublic(gp))
-                : sectPlayers,
+            : isSs2
+              ? Array.from(this.players.values())
+                  .filter((sp) => sp.worldId === 'ss2' && (sp.glitchInstId || sp.id) === gInst)
+                  .map((sp) => this.toPublic(sp))
+              : p.worldId === 'pvp'
+                ? pvpPlayers
+                : isGlitch
+                  ? Array.from(this.players.values())
+                      .filter((gp) => gp.worldId === 'glitch' && (gp.glitchInstId || gp.id) === gInst)
+                      .map((gp) => this.toPublic(gp))
+                  : sectPlayers,
           entities: isTrial
             ? this.entities.filter((e) => e.worldId === 'trial' && e.ownerId === p.id)
             : isSs2
-              ? this.entities.filter((e) => e.worldId === 'ss2' && e.ownerId === p.id)
+              ? this.entities.filter((e) => e.worldId === 'ss2' && e.ownerId === gInst)
               : p.worldId === 'pvp'
                 ? pvpEnts
                 : isGlitch

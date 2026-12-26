@@ -140,6 +140,7 @@ export interface TamNguyetPlayerInput {
 
 export interface TamNguyetBrain {
   phase: 1 | 2 | 3;
+  coopScaled?: boolean;
   lastBreath: boolean;
   lastBreathTriggered: boolean;
   phase2EnteredAt: number;

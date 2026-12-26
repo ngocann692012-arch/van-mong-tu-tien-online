@@ -537,7 +537,16 @@ export function App() {
     }
   }, [self, sendMsg, showToast]);
 
-  const currentSs2Phase = entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss')?.tamNguyetPhase || 0;
+  const ss2BossEnt = entities.find((e) => e.worldId === 'ss2' && e.kind === 'tam_nguyet_boss');
+  const currentSs2Phase = ss2BossEnt?.tamNguyetPhase || 0;
+  const ss2FreedKey = ss2BossEnt?.freedNpcs?.join(',') || '';
+
+  // Auto-close Phase Rescue Dialogue if our Co-op teammate already resolved it!
+  useEffect(() => {
+    if (ss2PhaseDialogueNpc && ss2BossEnt?.freedNpcs?.includes(ss2PhaseDialogueNpc)) {
+      setSs2PhaseDialogueNpc(null);
+    }
+  }, [ss2PhaseDialogueNpc, ss2FreedKey]);
 
   // Auto-enter true Fullscreen ~20s BEFORE Fake Device Brick triggers (right upon entering Phase 2!)
   useEffect(() => {

@@ -655,6 +655,19 @@ export const HudOverlay: React.FC<Props> = ({
             <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#ffe4ef', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               ☾ {zalgoify('BOSS SS2: DỊ HỢP THỂ · TAM NGUYỆT', 1)} ☽
             </span>
+            <span
+              style={{
+                fontSize: isMobile ? 9 : 10,
+                fontWeight: 700,
+                padding: '1px 6px',
+                border: '1px solid ' + (players.filter((p) => p.worldId === 'ss2').length >= 2 ? '#59e8a8' : '#f5c451'),
+                background: players.filter((p) => p.worldId === 'ss2').length >= 2 ? 'rgba(16, 185, 129, 0.25)' : 'rgba(245, 196, 81, 0.18)',
+                color: players.filter((p) => p.worldId === 'ss2').length >= 2 ? '#72ffe0' : '#ffd984',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {players.filter((p) => p.worldId === 'ss2').length >= 2 ? '🤝 CO-OP 2/2' : '👤 1/2 CO-OP'}
+            </span>
           </div>
           <div
             className="px-bar-track"
