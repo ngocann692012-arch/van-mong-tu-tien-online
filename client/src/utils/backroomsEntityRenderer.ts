@@ -1,47 +1,27 @@
 // Crisp Pixel-Art Body-Horror Renderer for The Backrooms Level 0 — "Hắc Nịch Thể (The Hollow)"
-// Handcrafted pixel-grid humanoid drowned-tar monstrosity (NOT a spider!):
-// Exposed pale ribcage, tattered blue Sect robe shreds on hunched shoulders, long gaunt human arms
-// with 5-fingered claws dragging across damp carpet, bent human legs, crooked neck & unhinged
-// dripping jaw with uneven pixel teeth & hollow staring pinprick eyes beneath the low ceiling!
+// Renders handcrafted 96x96 pixel sprite sheet (/assets/sprites/hollow_boss_sheet.png?v=1)
+// at razor-sharp 2x integer pixel scale (192x192 world px), transitioning seamlessly from
+// Disguised Cultivator NPC -> 4-Stage Torso Split & Emergence -> Towering Hunched Drowned Horror!
 
 import type { HollowEntityState } from '../../../shared/backroomsEntityEngine';
 
-/** Snap helper for crisp pixel-art blocks at pixel size `P` */
-function pxRect(
-  ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  gw: number,
-  gh: number,
-  P: number,
-  color: string
-) {
-  ctx.fillStyle = color;
-  ctx.fillRect(Math.round(gx) * P, Math.round(gy) * P, Math.max(1, Math.round(gw)) * P, Math.max(1, Math.round(gh)) * P);
-}
+export const HOLLOW_SPRITE_URL = '/assets/sprites/hollow_boss_sheet.png?v=1';
 
-/** Draw pixelated line using discrete stepped pixel squares (zero blurry vector strokes!) */
-function pxLine(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  thickness: number,
-  P: number,
-  color: string
-) {
-  ctx.fillStyle = color;
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
-  const half = Math.floor(thickness / 2);
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const gx = Math.round(x0 + dx * t) - half;
-    const gy = Math.round(y0 + dy * t) - half;
-    ctx.fillRect(gx * P, gy * P, thickness * P, thickness * P);
+let cachedHollowSheet: HTMLImageElement | null = null;
+let startedHollowLoad = false;
+
+function getHollowSpriteSheet(passed?: HTMLImageElement | null): HTMLImageElement | null {
+  if (passed && passed.complete && passed.naturalWidth > 0) return passed;
+  if (!startedHollowLoad && typeof Image !== 'undefined') {
+    startedHollowLoad = true;
+    const img = new Image();
+    img.src = HOLLOW_SPRITE_URL;
+    cachedHollowSheet = img;
   }
+  if (cachedHollowSheet && cachedHollowSheet.complete && cachedHollowSheet.naturalWidth > 0) {
+    return cachedHollowSheet;
+  }
+  return null;
 }
 
 /** Draw pixel-art trapped Sect cultivator NPC (disguise before rupture) */
@@ -104,7 +84,7 @@ function drawDisguisedNpc(
     ctx.fillRect(0, -34, 6, 10);
     ctx.restore();
 
-    // Pitch-black gnarled hands & glossy skull pushing out from center split!
+    // Pitch-black gnarled silhouette pushing out from split torso!
     ctx.fillStyle = '#060609';
     ctx.fillRect(-Math.min(13, splitGap * 0.8), -26, Math.min(26, splitGap * 1.6), 28);
     ctx.fillStyle = '#384359';
@@ -188,23 +168,19 @@ function drawTornCorpseShell(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.restore();
 }
 
-/**
- * Draw CRISP HIGH-DETAIL PIXEL-ART HUMANOID HORROR ("Hắc Nịch Thể · The Hollow")!
- * NOT a spider: towering 3-meter emaciated wet black-tar humanoid horror forced to hunch
- * its exposed bone-ribbed spine & crooked skull under the low Backrooms ceiling, dragging
- * itself rapidly on giant 5-fingered human hands & bent legs with tattered Sect cloth scraps!
- */
-function drawPixelHollowHorror(
+/** Draw The Hollow from crisp 96x96 handcrafted sprite sheet (2x crisp scaling = 192x192px) */
+function drawHollowSpriteActor(
   ctx: CanvasRenderingContext2D,
+  sheet: HTMLImageElement | null,
   x: number,
   y: number,
   angle: number,
   stride: number,
   tSec: number,
-  crouchAmt: number, // 0 = rising upright, 1 = sharply hunched under low ceiling crawling!
-  isWarning: boolean, // Lunge or melee claw windup telegraph!
-  isLunging: boolean,
-  isVulnerable: boolean, // Exhausted / staggered 1.5x CRIT window!
+  row: number,
+  col: number,
+  isWarning: boolean,
+  isVulnerable: boolean,
   hitFlash: boolean,
   scaleMult = 1
 ) {
@@ -213,264 +189,77 @@ function drawPixelHollowHorror(
   ctx.imageSmoothingEnabled = false;
 
   const faceSign = Math.cos(angle) < 0 ? -1 : 1;
-  // Flip horizontally to face left/right cleanly in crisp pixel art!
-  ctx.scale(faceSign * scaleMult, scaleMult);
 
-  // Pixel unit size: 3px per art-pixel -> ~64x56 art-pixel sprite = ~192x168 towering crisp pixel horror!
-  const P = 3;
-
-  // Palette (Rich dark horror pixel-art ramps — glossy wet tar + exposed torn meat + wet bone + torn Sect cloth)
-  const C_OUT = hitFlash ? '#ffffff' : '#020204';
-  const C_TAR = hitFlash ? '#e2e8f0' : '#08090e';
-  const C_MID = hitFlash ? '#cbd5e1' : '#151924';
-  const C_HI = hitFlash ? '#ffffff' : '#323d54';
-  const C_GLINT = '#8ea7cc';
-  const C_FLESH_D = '#4a0610';
-  const C_FLESH = '#880f22';
-  const C_FLESH_B = '#c41c34';
-  const C_BONE_D = '#7d7466';
-  const C_BONE = '#d4cab8';
-  const C_CLOTH_D = '#1d3254';
-  const C_CLOTH = '#385d94';
-
-  const breath = Math.round(Math.sin(tSec * (isVulnerable ? 9 : 4.2)) * 1.1);
-  const bob = isVulnerable ? 4 : Math.round(Math.sin(stride * 2) * 1.6);
-
-  // 1) Wide Wet Stepped Pixel-Art Black Oil Pool beneath the giant body
-  pxRect(ctx, -26, 4, 52, 8, P, 'rgba(4, 4, 7, 0.85)');
-  pxRect(ctx, -22, 2, 44, 12, P, 'rgba(4, 4, 7, 0.78)');
-  pxRect(ctx, -18, 12, 36, 3, P, 'rgba(4, 4, 7, 0.55)');
-  // Wet glossy pixel reflections on the tar pool
-  pxRect(ctx, -16, 6, 7, 1, P, 'rgba(150, 178, 212, 0.32)');
-  pxRect(ctx, 5, 9, 9, 1, P, 'rgba(150, 178, 212, 0.28)');
-  pxRect(ctx, -6, 11, 5, 1, P, 'rgba(150, 178, 212, 0.22)');
-
-  // Crimson danger pixel ring when telegraphing Lunge or Claw Strike!
+  // Crimson danger pixel ring when telegraphing Lunge or Claw Strike, or gold ring when Staggered!
   if (isWarning) {
     ctx.strokeStyle = 'rgba(255, 28, 66, 0.92)';
     ctx.lineWidth = 3;
-    ctx.strokeRect(-28 * P, -2 * P, 56 * P, 16 * P);
+    ctx.strokeRect(-72, -16, 144, 34);
   } else if (isVulnerable) {
-    // Pale cyan-gold vulnerability ring indicating 1.5x CRIT counter window!
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
     ctx.lineWidth = 2.5;
-    ctx.strokeRect(-26 * P, 0, 52 * P, 14 * P);
+    ctx.strokeRect(-68, -14, 136, 30);
   }
 
-  // Anatomy coordinates in art-pixels (facing RIGHT before horizontal flip)
-  const hipX = -15;
-  const hipY = -12 + crouchAmt * 4 + bob;
-  const chestX = 4;
-  const chestY = -20 + crouchAmt * 7 + bob + breath;
+  ctx.scale(faceSign * scaleMult, scaleMult);
 
-  // Stride cycle for alternating human crawl gait (left arm + right leg, right arm + left leg)
-  const s1 = Math.sin(stride);
-  const s2 = Math.sin(stride + Math.PI);
-  const lift1 = Math.max(0, Math.cos(stride)) * 5;
-  const lift2 = Math.max(0, Math.cos(stride + Math.PI)) * 5;
+  if (sheet) {
+    const CELL = 96;
+    const DRAW = 192; // Exact 2x crisp pixel scaling!
+    const dx = -96;
+    const dy = -170; // Feet at y ~ +2px below entity origin
+    ctx.drawImage(sheet, col * CELL, row * CELL, CELL, CELL, dx, dy, DRAW, DRAW);
 
-  // Helper to draw an emaciated, knotted HUMAN leg (hip -> crooked knee -> ankle -> clawed foot)
-  const drawHumanLeg = (phaseSw: number, lift: number, backLayer: boolean) => {
-    const colMain = backLayer ? C_OUT : C_TAR;
-    const colMid = backLayer ? C_TAR : C_MID;
-    const footX = hipX - 8 + phaseSw * 10;
-    const footY = 7 + (backLayer ? -2 : 2) - lift;
-    // Tall emaciated human knee folding sharply upward beneath low ceiling
-    const kneeX = hipX - 5 + phaseSw * 5;
-    const kneeY = hipY - 12 + crouchAmt * 3;
-    // Thigh + shin
-    pxLine(ctx, hipX, hipY + 2, kneeX, kneeY, 4, P, C_OUT);
-    pxLine(ctx, hipX, hipY + 2, kneeX, kneeY, 2, P, colMid);
-    pxLine(ctx, kneeX, kneeY, footX, footY, 3, P, C_OUT);
-    pxLine(ctx, kneeX, kneeY, footX, footY, 1, P, colMain);
-    // Wet bony kneecap highlight
-    pxRect(ctx, kneeX - 1, kneeY - 1, 2, 2, P, backLayer ? C_MID : C_HI);
-    // Elongated gnarled human foot with pale claw tips digging into carpet
-    pxRect(ctx, footX - 2, footY - 1, 6, 2, P, C_OUT);
-    pxRect(ctx, footX + 3, footY, 2, 1, P, C_BONE_D);
-  };
-
-  // Helper to draw a terrifyingly long, gaunt HUMAN arm with giant 5-fingered claw hand!
-  const drawHumanArm = (phaseSw: number, lift: number, backLayer: boolean, raisedStrike: boolean) => {
-    const shX = chestX + (backLayer ? 3 : -1);
-    const shY = chestY + (backLayer ? -2 : 1);
-    let handX = chestX + 12 + phaseSw * 11;
-    let handY = 8 + (backLayer ? -3 : 2) - lift;
-    if (raisedStrike && !backLayer) {
-      // Reared back/up high to swipe & maul during telegraph!
-      handX = chestX + 20;
-      handY = chestY - 11;
-    } else if (isLunging) {
-      // Both giant hands lunging wide forward to grab & rip!
-      handX = chestX + 24 + (backLayer ? -3 : 3);
-      handY = 1 + (backLayer ? -4 : 3);
+    // Lightweight additive flash on player hit
+    if (hitFlash) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.55;
+      ctx.drawImage(sheet, col * CELL, row * CELL, CELL, CELL, dx, dy, DRAW, DRAW);
+      ctx.restore();
     }
-    const elbowX = (shX + handX) * 0.5 - 4;
-    const elbowY = Math.min(shY, handY) - (raisedStrike ? 8 : 10 - crouchAmt * 2);
 
-    // Upper gaunt humerus + knobby elbow + sinewy forearm
-    pxLine(ctx, shX, shY, elbowX, elbowY, 4, P, C_OUT);
-    pxLine(ctx, shX, shY, elbowX, elbowY, 2, P, backLayer ? C_TAR : C_MID);
-    pxLine(ctx, elbowX, elbowY, handX, handY, 3, P, C_OUT);
-    pxLine(ctx, elbowX, elbowY, handX, handY, 1, P, backLayer ? C_MID : C_HI);
-    // Wet glistening slime highlight + elbow drip
-    pxRect(ctx, elbowX, elbowY - 1, 2, 1, P, backLayer ? C_HI : C_GLINT);
-    const dripY = elbowY + 2 + Math.floor(((tSec * 2.5 + (backLayer ? 0.4 : 0)) % 1) * 12);
-    pxRect(ctx, elbowX, elbowY + 2, 1, 3, P, C_TAR);
-    pxRect(ctx, elbowX, dripY, 1, 2, P, C_OUT);
-
-    // GIANT 5-FINGERED HUMAN CLAW HAND (distinct splayed fingers!)
-    pxRect(ctx, handX - 2, handY - 2, 5, 4, P, C_OUT);
-    pxRect(ctx, handX - 1, handY - 1, 3, 2, P, C_MID);
-    // 4 splayed forward claws + opposable thumb
-    pxRect(ctx, handX + 3, handY - 3, 4, 1, P, C_OUT);
-    pxRect(ctx, handX + 4, handY - 1, 5, 1, P, C_OUT);
-    pxRect(ctx, handX + 3, handY + 1, 5, 1, P, C_OUT);
-    pxRect(ctx, handX + 1, handY + 2, 4, 1, P, C_OUT);
-    pxRect(ctx, handX - 3, handY + 1, 2, 2, P, C_OUT);
-    // Pale blood-stained claw tips
-    pxRect(ctx, handX + 6, handY - 3, 1, 1, P, C_BONE);
-    pxRect(ctx, handX + 8, handY - 1, 1, 1, P, C_FLESH_B);
-    pxRect(ctx, handX + 7, handY + 1, 1, 1, P, C_BONE);
-  };
-
-  // === BACK LIMBS ===
-  drawHumanLeg(s2, lift2, true);
-  drawHumanArm(s2, lift2, true, false);
-
-  // === MASSIVE HUNCHED HUMANOID TORSO, TWISTED SPINE & EXPOSED RIBCAGE ===
-  // Pelvis & emaciated waist curving sharply up into a huge hunched ribcage scraping the low ceiling
-  pxLine(ctx, hipX, hipY, chestX - 5, chestY + 2, 7, P, C_OUT);
-  pxLine(ctx, hipX, hipY, chestX - 5, chestY + 2, 5, P, C_TAR);
-
-  // Huge arched upper ribcage silhouette
-  pxRect(ctx, chestX - 14, chestY - 10, 22, 16, P, C_OUT);
-  pxRect(ctx, chestX - 12, chestY - 12, 18, 19, P, C_OUT);
-  pxRect(ctx, chestX - 11, chestY - 10, 17, 15, P, C_TAR);
-  pxRect(ctx, chestX - 9, chestY - 9, 13, 6, P, C_MID);
-
-  // Protruding jagged wet dorsal spine vertebrae arching along top of hunched back (scraping low ceiling!)
-  for (let v = 0; v < 6; v++) {
-    const vx = hipX + 2 + v * 4;
-    const vy = Math.round(hipY - 4 - Math.sin((v / 5) * Math.PI) * 12) + Math.round(crouchAmt * 2);
-    pxRect(ctx, vx, vy - 2, 2, 4, P, C_OUT);
-    pxRect(ctx, vx, vy - 2, 2, 1, P, v % 2 === 0 ? C_BONE_D : C_HI);
+    // Subtle live animated dripping droplets around crouched jaw & elbows
+    ctx.fillStyle = '#07070c';
+    for (let i = 0; i < 3; i++) {
+      const cyc = (tSec * 2.2 + i * 0.37) % 1;
+      const drX = 12 + i * 16;
+      const drY = -88 + i * 14 + Math.round(cyc * 76);
+      ctx.fillRect(drX, drY, 3, 6);
+    }
+  } else {
+    // Fallback crisp silhouette while PNG streams in (never looks like a spider)
+    const bob = Math.round(Math.sin(stride * 2) * 3);
+    ctx.fillStyle = hitFlash ? '#e2e8f0' : '#0b0c12';
+    ctx.fillRect(-34, -110 + bob, 46, 56);
+    ctx.fillRect(-44, -60, 18, 62);
+    ctx.fillRect(10, -96 + bob, 32, 34);
+    ctx.fillRect(18, -68, 12, 70);
+    ctx.fillStyle = '#2c4b82';
+    ctx.fillRect(-26, -106 + bob, 22, 16);
+    ctx.fillStyle = '#9b1124';
+    ctx.fillRect(-8, -94 + bob, 20, 18);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(28, -86 + bob, 4, 4);
+    ctx.fillRect(36, -86 + bob, 4, 4);
   }
-
-  // EXPOSED TORN CHEST CAVITY + WET PALE BONE RIBS (visceral body-horror detail!)
-  pxRect(ctx, chestX - 8, chestY - 3, 12, 8, P, C_FLESH_D);
-  pxRect(ctx, chestX - 6, chestY - 2, 9, 6, P, C_FLESH);
-  // Pulsating dark crimson heart/organ core inside ribs
-  const pulseW = Math.sin(tSec * 8.5) > 0 ? 3 : 2;
-  pxRect(ctx, chestX - 2, chestY, pulseW, 3, P, C_FLESH_B);
-  // 4 pale curving pixel ribs wrapping over the torn open cavity!
-  for (let r = 0; r < 4; r++) {
-    const rx = chestX - 7 + r * 3;
-    pxRect(ctx, rx, chestY - 4, 1, 7, P, C_BONE);
-    pxRect(ctx, rx + 1, chestY - 3, 1, 5, P, C_BONE_D);
-  }
-
-  // TATTERED BLUE SECT ROBE SHREDS (Lâm Thanh's torn robes still tangled on monster's hunched shoulders!)
-  pxRect(ctx, chestX - 5, chestY - 10, 8, 3, P, C_CLOTH_D);
-  pxRect(ctx, chestX - 3, chestY - 9, 5, 2, P, C_CLOTH);
-  pxRect(ctx, chestX - 9, chestY - 6, 3, 5, P, C_CLOTH_D);
-  pxRect(ctx, chestX - 8, chestY - 4, 2, 4, P, C_CLOTH);
-  // Trailing torn cloth rag fluttering behind hip
-  const ragSw = Math.round(Math.sin(tSec * 7) * 1.5);
-  pxRect(ctx, hipX - 4, hipY - 3 + ragSw, 5, 3, P, C_CLOTH_D);
-  pxRect(ctx, hipX - 6, hipY - 1 + ragSw, 3, 2, P, C_CLOTH);
-
-  // Wet glossy pixel rim lights across arched tar shoulders
-  pxRect(ctx, chestX - 8, chestY - 10, 8, 1, P, C_HI);
-  pxRect(ctx, chestX - 6, chestY - 10, 3, 1, P, C_GLINT);
-
-  // Hanging viscous black tar & crimson ichor strings dripping from belly/ribs to carpet!
-  for (let d = 0; d < 5; d++) {
-    const dx = chestX - 10 + d * 4;
-    const cyc = (tSec * 2.1 + d * 0.43) % 1;
-    const len = 3 + Math.floor((1 - cyc) * 4);
-    const dropY = chestY + 6 + Math.floor(cyc * 14);
-    pxRect(ctx, dx, chestY + 5, 1, len, P, d % 2 === 0 ? C_OUT : C_FLESH_D);
-    pxRect(ctx, dx, Math.min(8, dropY), 1, 2, P, C_OUT);
-  }
-
-  // === CROOKED SINEWY NECK & GROTESQUE BOWED HUMANOID SKULL (UNHINGED JAW!) ===
-  const twitchX = Math.sin(tSec * 43) > 0.84 ? Math.round((Math.random() - 0.5) * 2) : 0;
-  const twitchY = Math.cos(tSec * 39) > 0.84 ? Math.round((Math.random() - 0.5) * 2) : 0;
-  const headX = chestX + 10 + Math.round(crouchAmt * 6) + twitchX;
-  const headY = chestY - Math.round(10 - crouchAmt * 11) + twitchY; // Sharply bowed low beneath ceiling!
-
-  // Stretched crooked sinewy neck curving forward and DOWN
-  pxLine(ctx, chestX + 5, chestY - 6, headX - 2, headY - 2, 5, P, C_OUT);
-  pxLine(ctx, chestX + 5, chestY - 6, headX - 2, headY - 2, 2, P, C_MID);
-  pxLine(ctx, chestX + 6, chestY - 4, headX - 2, headY + 1, 1, P, C_FLESH_D);
-
-  // Cranium (elongated gaunt wet skull drenched in black oil & dripping matted hair tendrils)
-  pxRect(ctx, headX - 6, headY - 9, 13, 10, P, C_OUT);
-  pxRect(ctx, headX - 5, headY - 8, 11, 8, P, C_TAR);
-  // Pale drowned/corpse skin patches peeking through melting black tar on cheekbones & brow!
-  pxRect(ctx, headX - 3, headY - 7, 8, 2, P, C_MID);
-  pxRect(ctx, headX - 1, headY - 6, 5, 4, P, '#494e5c'); // Pallid drowned flesh
-  pxRect(ctx, headX + 1, headY - 5, 3, 2, P, '#7c8291');
-  // Wet glistening skull glint
-  pxRect(ctx, headX - 4, headY - 8, 5, 1, P, C_HI);
-  pxRect(ctx, headX - 2, headY - 8, 2, 1, P, C_GLINT);
-
-  // Dripping long matted wet hair / black tar tendrils hanging from back of head
-  for (let h = 0; h < 4; h++) {
-    const hLen = 5 + ((h * 3 + Math.floor(tSec * 5)) % 4);
-    pxRect(ctx, headX - 6 + h * 2, headY - 9 - 1, 1, hLen, P, C_OUT);
-  }
-
-  // Deep hollowed-out black eye sockets + staring piercing white pinprick pupils!
-  pxRect(ctx, headX - 1, headY - 4, 3, 3, P, '#010102');
-  pxRect(ctx, headX + 4, headY - 4, 3, 3, P, '#010102');
-  // Tiny jittering staring pupils
-  const pupilJ = Math.sin(tSec * 29) > 0.7 ? 1 : 0;
-  pxRect(ctx, headX + pupilJ, headY - 3, 1, 1, P, '#ffffff');
-  pxRect(ctx, headX + 5, headY - 3, 1, 1, P, '#ffffff');
-  // Black tears/oil streaming straight down from both sockets!
-  pxRect(ctx, headX, headY - 1, 1, 4, P, C_OUT);
-  pxRect(ctx, headX + 5, headY - 1, 1, 4, P, C_OUT);
-
-  // UNHINGED ELONGATED VERTICAL JAW (rips wide open during lunge/warning/screech!)
-  const jawDrop = isWarning || isLunging ? 8 : isVulnerable ? 5 : 3 + Math.round(Math.abs(Math.sin(tSec * 6.5)) * 2);
-  // Gaping dark-crimson gullet interior
-  pxRect(ctx, headX - 3, headY + 1, 10, jawDrop + 2, P, C_OUT);
-  pxRect(ctx, headX - 2, headY + 1, 8, jawDrop, P, C_FLESH_D);
-  pxRect(ctx, headX - 1, headY + 2, 6, Math.max(1, jawDrop - 2), P, C_FLESH);
-  // Lower stretched dripping black mandible
-  pxRect(ctx, headX - 3, headY + 1 + jawDrop, 10, 3, P, C_OUT);
-  pxRect(ctx, headX - 2, headY + 1 + jawDrop, 8, 1, P, C_MID);
-  // Uneven jagged pale pixel teeth (upper + lower fangs!)
-  pxRect(ctx, headX - 1, headY + 1, 1, 2, P, C_BONE);
-  pxRect(ctx, headX + 1, headY + 1, 1, 3, P, C_BONE);
-  pxRect(ctx, headX + 3, headY + 1, 1, 2, P, C_BONE);
-  pxRect(ctx, headX + 5, headY + 1, 1, 3, P, C_BONE);
-  pxRect(ctx, headX, headY + jawDrop - 1, 1, 2, P, C_BONE_D);
-  pxRect(ctx, headX + 2, headY + jawDrop - 1, 1, 2, P, C_BONE);
-  pxRect(ctx, headX + 4, headY + jawDrop - 1, 1, 2, P, C_BONE_D);
-  // Drooling wet slime strings hanging off unhinged chin!
-  pxRect(ctx, headX - 1, headY + 4 + jawDrop, 1, 3 + Math.round(Math.sin(tSec * 10) * 1.5), P, C_OUT);
-  pxRect(ctx, headX + 3, headY + 4 + jawDrop, 1, 4 + Math.round(Math.cos(tSec * 12) * 1.5), P, C_FLESH_D);
-
-  // === FRONT LIMBS (drawn over torso for rich 3D depth!) ===
-  drawHumanLeg(s1, lift1, false);
-  drawHumanArm(s1, lift1, false, isWarning);
 
   ctx.restore();
 }
 
-/** Draw all world-space elements of Hắc Nịch Thể (NPC, Transformation, Pixel Horror, Gore, Trails, Tendrils, Player Shreds) */
+/** Draw all world-space elements of Hắc Nịch Thể */
 export function drawHollowWorldLayer(
   ctx: CanvasRenderingContext2D,
   st: HollowEntityState,
   now: number,
   tSec: number,
   playerX: number,
-  playerY: number
+  playerY: number,
+  spriteImg?: HTMLImageElement | null
 ) {
   if (st.phase === 'dormant' && !st.playerDeathActive) return;
+
+  const sheet = getHollowSpriteSheet(spriteImg);
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -478,14 +267,14 @@ export function drawHollowWorldLayer(
   // 1) Glistening black wet slime puddles left on damp yellow carpet
   for (const tr of st.trails) {
     const ageP = (now - tr.bornAt) / Math.max(1, tr.maxAgeMs);
-    const a = Math.max(0, 1 - ageP) * 0.74;
+    const a = Math.max(0, 1 - ageP) * 0.72;
     const rx = Math.round(tr.r);
-    const ry = Math.round(tr.r * 0.52);
+    const ry = Math.round(tr.r * 0.5);
     ctx.fillStyle = `rgba(6, 6, 10, ${a.toFixed(3)})`;
     ctx.fillRect(Math.round(tr.x - rx), Math.round(tr.y - ry * 0.5), rx * 2, ry);
     ctx.fillRect(Math.round(tr.x - rx * 0.7), Math.round(tr.y - ry * 0.8), Math.round(rx * 1.4), Math.round(ry * 1.6));
-    ctx.fillStyle = `rgba(170, 190, 215, ${(a * 0.28).toFixed(3)})`;
-    ctx.fillRect(Math.round(tr.x - rx * 0.35), Math.round(tr.y - 1), Math.max(3, Math.round(rx * 0.45)), 2);
+    ctx.fillStyle = `rgba(170, 190, 215, ${(a * 0.25).toFixed(3)})`;
+    ctx.fillRect(Math.round(tr.x - rx * 0.35), Math.round(tr.y - 1), Math.max(3, Math.round(rx * 0.4)), 2);
   }
 
   // 2) Lingering torn NPC corpse shell once transformation past 1550ms
@@ -526,32 +315,30 @@ export function drawHollowWorldLayer(
   } else if (st.phase === 'transforming') {
     const el = now - st.transformStartedAt;
     if (el < 750) {
-      // Stage 1: Convulsion, neck snap & black slime oozing from eyes/mouth
       const p = el / 750;
       const sx = (Math.random() - 0.5) * (4 + p * 8);
       const sy = (Math.random() - 0.5) * (3 + p * 6);
       drawDisguisedNpc(ctx, st.x, st.y, tSec, sx, sy, p > 0.35, p, 0);
     } else if (el < 1550) {
-      // Stage 2: Torso literally splits open vertically from inside!
       const p = (el - 750) / 800;
       const splitGap = 3 + p * 24;
       drawDisguisedNpc(ctx, st.x, st.y, tSec, (Math.random() - 0.5) * 6, 0, true, 1, splitGap);
     } else if (el < 2250) {
-      // Stage 3: Towering pixel-art humanoid nightmare climbs up out of split human shell!
       const p = (el - 1550) / 700;
       const ang = Math.atan2(playerY - st.y, playerX - st.x);
-      drawPixelHollowHorror(ctx, st.x, st.y - p * 16, ang, tSec * 5, tSec, 0.06, false, false, false, false, 0.45 + p * 0.72);
+      drawHollowSpriteActor(ctx, sheet, st.x, st.y - p * 12, ang, tSec * 4, tSec, 1, 2, false, false, false, 0.48 + p * 0.52);
     } else {
-      // Stage 4: Massive hunched spine slams into low acoustic ceiling -> plaster dust showers down -> drops onto hands & knees!
       const p = Math.min(1, (el - 2250) / 650);
       const ang = Math.atan2(playerY - st.y, playerX - st.x);
+      // Heavy falling ceiling plaster & dust particles across giant hunched back
       ctx.fillStyle = 'rgba(224, 214, 168, 0.88)';
       for (let i = 0; i < 30; i++) {
         const dx = st.x + Math.sin(i * 19.7) * 86;
-        const dy = st.y - 118 + ((p * 135 + i * 11) % 135);
+        const dy = st.y - 135 + ((p * 145 + i * 11) % 145);
         ctx.fillRect(Math.round(dx), Math.round(dy), i % 3 === 0 ? 6 : 3, i % 3 === 0 ? 6 : 3);
       }
-      drawPixelHollowHorror(ctx, st.x, st.y, ang, tSec * 9, tSec, 0.08 + p * 0.92, p > 0.65, false, false, false, 1.18);
+      const col = p < 0.55 ? 0 : 1;
+      drawHollowSpriteActor(ctx, sheet, st.x, st.y, ang, tSec * 6, tSec, 1, col, p > 0.55, false, false, 1);
     }
   } else if (st.phase === 'hunting') {
     // Active Pixelated Viscous Tendril Snare snapping down hallway
@@ -576,49 +363,72 @@ export function drawHollowWorldLayer(
 
     const isWarning = now < st.lungeWindupUntil || st.meleeStrikePending;
     const isLunging = now < st.lungeUntil;
-    const isVulnerable = now < st.vulnerableUntil || now < st.staggerUntil;
+    const isFlinch = now < st.staggerUntil || now < st.flinchUntil;
+    const isExhausted = now < st.vulnerableUntil && !isLunging && !isWarning;
 
-    drawPixelHollowHorror(
+    // Choose exact sprite sheet row/col matching combat state!
+    let row = 0;
+    let col = Math.floor((st.stridePhase * 1.15) % 4);
+    if (isWarning) {
+      row = 1;
+      col = 0; // Raised claw overhead windup!
+    } else if (isLunging) {
+      row = 1;
+      col = 1; // Giant bloody two-hand slash lunge!
+    } else if (isFlinch) {
+      row = 1;
+      col = 2; // Stagger recoil in pain!
+    } else if (isExhausted) {
+      row = 1;
+      col = 3; // Heavy exhausted panting pose!
+    } else if (Math.hypot(st.vx, st.vy) < 10) {
+      row = 0;
+      col = Math.floor((tSec * 3.5) % 2) === 0 ? 0 : 2; // Idle breathing subtle shift
+    }
+
+    drawHollowSpriteActor(
       ctx,
+      sheet,
       st.x,
       st.y,
       st.angle,
       st.stridePhase,
       tSec,
-      1,
+      row,
+      col,
       isWarning,
-      isLunging,
-      isVulnerable,
+      now < st.vulnerableUntil || now < st.staggerUntil,
       now < st.hitFlashUntil,
-      1.22
+      1
     );
 
-    // Towering Horror HP Bar & Counterplay State Cue above giant pixel monster
+    // Towering Horror HP Bar & Counterplay State Cue above sprite
     const hpPct = Math.max(0, Math.min(1, st.hp / Math.max(1, st.maxHp)));
-    const bw = 124;
+    const bw = 128;
     const bx = Math.round(st.x - bw / 2);
-    const by = Math.round(st.y - 114);
+    const by = Math.round(st.y - 160);
     ctx.fillStyle = 'rgba(8, 6, 10, 0.92)';
     ctx.fillRect(bx - 2, by - 2, bw + 4, 11);
-    ctx.fillStyle = isVulnerable ? '#f59e0b' : '#be123c';
+    ctx.fillStyle = now < st.vulnerableUntil || now < st.staggerUntil ? '#f59e0b' : '#be123c';
     ctx.fillRect(bx, by, Math.round(bw * hpPct), 7);
     ctx.font = 'bold 12px monospace';
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#050508';
+    const isVuln = now < st.vulnerableUntil || now < st.staggerUntil;
     const statusTxt = isWarning
       ? '⚠ SẮP VỒ — NÉ NGAY! (K)'
-      : isVulnerable
+      : isVuln
         ? 'HẮC NỊCH THỂ · CHOÁNG (x1.5 DMG!)'
         : 'HẮC NỊCH THỂ';
     ctx.strokeText(statusTxt, st.x, by - 7);
-    ctx.fillStyle = isWarning ? '#ff4d6d' : isVulnerable ? '#fde047' : '#f8fafc';
+    ctx.fillStyle = isWarning ? '#ff4d6d' : isVuln ? '#fde047' : '#f8fafc';
     ctx.fillText(statusTxt, st.x, by - 7);
   } else if (st.phase === 'dead') {
     const deadP = Math.min(1, (now - st.deadAt) / 3000);
     ctx.fillStyle = `rgba(6, 6, 9, ${(0.9 * (1 - deadP * 0.4)).toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(st.x, st.y + 16, 78 + deadP * 40, 36 + deadP * 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(st.x, st.y + 12, 78 + deadP * 40, 34 + deadP * 18, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -693,7 +503,7 @@ export function drawHollowScreenOverlay(
     }
   }
 
-  // 1.5) Live Escape / Survival Hint Bar during Hunting so player knows how to ESCAPE or FIGHT!
+  // 1.5) Live Escape / Survival Hint Bar during Hunting
   if (st.phase === 'hunting' && !st.playerDeathActive) {
     const barW = Math.min(280, viewW - 40);
     const bx = Math.round((viewW - barW) * 0.5);
@@ -724,7 +534,7 @@ export function drawHollowScreenOverlay(
     }
   }
 
-  // 2) Fluorescent Blackout Ability — Plunges screen pitch-dark except narrow glow around player!
+  // 2) Fluorescent Blackout Ability
   if (st.phase === 'hunting' && now < st.blackoutUntil) {
     const rem = st.blackoutUntil - now;
     const alpha = rem < 300 ? (rem / 300) * 0.88 : 0.88;

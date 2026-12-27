@@ -81,8 +81,9 @@ export interface HollowEntityState {
   lungeHitDone: boolean;
   nextLungeAt: number;
   vulnerableUntil: number; // Post-lunge exhaustion window (takes 1.5x CRIT damage!)
-  meleeWindupUntil: number; // Clear 0.35s claw windup before melee bite so player can dodge!
+  meleeWindupUntil: number; // Clear 0.42s claw windup before melee bite so player can dodge!
   meleeStrikePending: boolean;
+  recoilUntil: number; // Post-hit separation recoil so monster NEVER glues onto player!
   nextTendrilAt: number;
   nextBlackoutAt: number;
   blackoutUntil: number;
@@ -172,6 +173,7 @@ export function createInitialHollowState(now: number, playerPower: number): Holl
     vulnerableUntil: 0,
     meleeWindupUntil: 0,
     meleeStrikePending: false,
+    recoilUntil: 0,
     nextTendrilAt: 0,
     nextBlackoutAt: 0,
     blackoutUntil: 0,
@@ -364,6 +366,7 @@ export function repelHollowFromPlayer(
   st.lungeUntil = 0;
   st.meleeWindupUntil = 0;
   st.meleeStrikePending = false;
+  st.recoilUntil = Math.max(st.recoilUntil, now + 900);
   st.hitFlashUntil = now + 220;
   return true;
 }
@@ -629,21 +632,21 @@ export function stepHollowEngine(
 
   if (los) {
     st.losDurationMs = Math.min(4000, st.losDurationMs + dt * 1000);
-    st.lostSightMs = Math.max(0, st.lostSightMs - dt * 1800);
+    st.lostSightMs = Math.max(0, st.lostSightMs - dt * 1500);
   } else {
-    st.losDurationMs = Math.max(0, st.losDurationMs - dt * 1400);
-    if (distToPlayer >= 320) {
-      // Faster escape gauge when player puts distance + walls between them!
-      const rate = distToPlayer >= 740 ? 1.45 : distToPlayer >= 520 ? 1.05 : 0.65;
+    st.losDurationMs = Math.max(0, st.losDurationMs - dt * 1600);
+    if (distToPlayer >= 280) {
+      // Faster escape gauge when player breaks LOS and puts distance between them!
+      const rate = distToPlayer >= 680 ? 1.6 : distToPlayer >= 460 ? 1.2 : 0.8;
       st.lostSightMs += dt * 1000 * rate;
     }
   }
-  st.escapeProgress = Math.max(0, Math.min(1, st.lostSightMs / 6500));
+  st.escapeProgress = Math.max(0, Math.min(1, st.lostSightMs / 5000));
 
   // SUCCESSFUL ESCAPE! Player broke line-of-sight and outmaneuvered it through the maze!
-  if (st.lostSightMs >= 6500 && !los && distToPlayer >= 560) {
+  if (st.lostSightMs >= 5000 && !los && distToPlayer >= 460) {
     st.phase = 'dormant';
-    st.dormantUntil = now + 38000; // Safe breathing room for 38s to hunt Exit Door or Almond Water!
+    st.dormantUntil = now + 45000; // Safe breathing room for 45s to hunt Exit Door or Almond Water!
     st.lostSightMs = 0;
     st.escapeProgress = 0;
     st.path = [];
@@ -653,6 +656,7 @@ export function stepHollowEngine(
     st.lungeUntil = 0;
     st.meleeWindupUntil = 0;
     st.meleeStrikePending = false;
+    st.recoilUntil = 0;
     out.escapedPursuit = true;
     out.floatingText = { x: px, y: py - 42, text: 'ĐÃ CẮT ĐUÔI HẮC NỊCH THỂ!', color: '#72ffe0' };
     return out;
@@ -723,73 +727,104 @@ export function stepHollowEngine(
     out.sfxCue = 'tendril';
   }
 
-  // Trigger Ability: Telegraphed Viscous Lunge Pounce (0.55s windup -> 0.42s lunge -> 0.95s EXHAUSTED vulnerable window!)
+  // Trigger Ability: Telegraphed Viscous Lunge Pounce (0.65s windup -> 0.42s lunge -> 1.15s EXHAUSTED vulnerable window!)
   if (
     now >= st.nextLungeAt &&
     now > st.staggerUntil &&
     now > st.vulnerableUntil &&
+    now > st.recoilUntil &&
     !st.meleeStrikePending &&
     los &&
-    distToPlayer >= 130 &&
-    distToPlayer <= 330
+    distToPlayer >= 150 &&
+    distToPlayer <= 310
   ) {
     const ang = Math.atan2(py - st.y, px - st.x);
     st.lungeDirX = Math.cos(ang);
     st.lungeDirY = Math.sin(ang);
     st.angle = ang;
-    st.lungeWindupUntil = now + 550;
-    st.lungeUntil = now + 970;
-    st.vulnerableUntil = now + 1920; // 0.95s panting recovery after pounce — 1.5x CRIT counter window!
+    st.lungeWindupUntil = now + 650;
+    st.lungeUntil = now + 1070;
+    st.vulnerableUntil = now + 2220; // 1.15s panting recovery after pounce — 1.5x CRIT counter window!
     st.lungeHitDone = false;
-    st.nextLungeAt = now + 7200;
+    st.nextLungeAt = now + 8200;
     out.sfxCue = 'lunge';
   }
 
-  // Trigger Telegraphed Melee Claw Strike (0.35s visible claw-raise so player can sidestep or dash!)
+  // Trigger Telegraphed Melee Claw Strike (0.42s visible claw-raise + minimum 1.85s interval + recoil step-back!)
   if (
     !st.meleeStrikePending &&
-    distToPlayer <= 72 &&
-    now >= st.lastMeleeAt + 1450 &&
+    distToPlayer <= 86 &&
+    now >= st.lastMeleeAt + 1850 &&
     now > st.staggerUntil &&
     now > st.lungeUntil &&
-    now > st.lungeWindupUntil
+    now > st.lungeWindupUntil &&
+    now > st.recoilUntil
   ) {
     st.meleeStrikePending = true;
-    st.meleeWindupUntil = now + 350;
+    st.meleeWindupUntil = now + 420;
     st.angle = Math.atan2(py - st.y, px - st.x);
   }
 
   if (st.meleeStrikePending && now >= st.meleeWindupUntil) {
     st.meleeStrikePending = false;
     st.lastMeleeAt = now;
-    if (distToPlayer <= 78 && !playerDashing) {
+    if (distToPlayer <= 90 && !playerDashing) {
       out.sfxCue = 'maul';
       out.cameraShake = 11;
+      // Post-bite separation recoil so it NEVER glues onto the player!
+      st.recoilUntil = now + 950;
+      const rx = distToPlayer > 1 ? (st.x - px) / distToPlayer : 1;
+      const ry = distToPlayer > 1 ? (st.y - py) / distToPlayer : 0;
+      const back = resolveBackroomsMove(st.x, st.y, st.x + rx * 52, st.y + ry * 52, 18);
+      st.x = back.x;
+      st.y = back.y;
       if (!playerGodMode) {
-        out.playerDamagePct = 0.21;
+        out.playerDamagePct = 0.20;
       }
     }
   }
 
-  // Movement physics — Fair! Base 214 (player walks at 230!) so smart corridor turns & dashes let you kite or escape!
+  // HARD MINIMUM SEPARATION: NEVER walk on top of the player's body ("không dính vô người")!
+  const MIN_STANDOFF = 64;
+  if (now >= st.lungeUntil && distToPlayer > 0.5 && distToPlayer < MIN_STANDOFF) {
+    const pushOut = Math.min(28, (MIN_STANDOFF - distToPlayer) * Math.min(1, dt * 10));
+    const ux = (st.x - px) / distToPlayer;
+    const uy = (st.y - py) / distToPlayer;
+    const pushed = resolveBackroomsMove(st.x, st.y, st.x + ux * pushOut, st.y + uy * pushOut, 18);
+    st.x = pushed.x;
+    st.y = pushed.y;
+  }
+
+  // Movement physics — Fair & NERFED speed! Base 162, LOS stalk 192 (always slower than player 230 walk!), stops cleanly at standoff 68px!
   let moveX = 0;
   let moveY = 0;
-  let speed = st.losDurationMs > 1400 ? 256 : 214;
+  let speed = st.losDurationMs > 1600 ? 192 : 162;
 
   if (now < st.staggerUntil) {
     speed = 0;
   } else if (now < st.lungeWindupUntil || st.meleeStrikePending) {
-    speed = 35;
+    speed = 0;
     st.angle = Math.atan2(py - st.y, px - st.x);
   } else if (now < st.lungeUntil) {
-    speed = 420;
+    speed = distToPlayer < 52 ? 80 : 350;
     moveX = st.lungeDirX;
     moveY = st.lungeDirY;
+  } else if (now < st.recoilUntil) {
+    // Slow backing-off recovery right after striking player
+    speed = 35;
+    if (distToPlayer < 90 && distToPlayer > 1) {
+      moveX = (st.x - px) / distToPlayer;
+      moveY = (st.y - py) / distToPlayer;
+    }
   } else if (now < st.vulnerableUntil) {
-    // Exhausted dragging recovery right after a pounce!
-    speed = 55;
+    // Exhausted panting recovery right after a pounce!
+    speed = 42;
+  } else if (distToPlayer <= 68) {
+    // Hold melee standoff distance instead of glomming onto player's coordinates!
+    speed = 0;
+    st.angle = Math.atan2(py - st.y, px - st.x);
   } else {
-    if (now < st.flinchUntil) speed *= 0.58;
+    if (now < st.flinchUntil) speed *= 0.52;
     if (los && distToPlayer < 260) {
       const ang = Math.atan2(py - st.y, px - st.x);
       moveX = Math.cos(ang);
@@ -836,14 +871,15 @@ export function stepHollowEngine(
     st.vy = 0;
   }
 
-  // Lunge Pounce Contact Check (25% MaxHP, dodgeable with Dash K or stepping sideways!)
+  // Lunge Pounce Contact Check (22% MaxHP, dodgeable with Dash K or stepping sideways! Triggers recoil so it doesn't glue!)
   if (now < st.lungeUntil && !st.lungeHitDone && distToPlayer <= 68 && !playerDashing) {
     st.lungeHitDone = true;
     st.lastMeleeAt = now;
+    st.recoilUntil = now + 850;
     out.sfxCue = 'maul';
-    out.cameraShake = 15;
+    out.cameraShake = 14;
     if (!playerGodMode) {
-      out.playerDamagePct = 0.25;
+      out.playerDamagePct = 0.22;
     }
   }
 

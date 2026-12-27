@@ -54,6 +54,7 @@ import {
 import {
   drawHollowScreenOverlay,
   drawHollowWorldLayer,
+  HOLLOW_SPRITE_URL,
 } from '../utils/backroomsEntityRenderer';
 import { sfx } from '../utils/sfx';
 import { getCachedMapImage, getSeaPreviewImage, preloadMapImage, preloadMapImagesBatch, warmAllSeaPreviews } from '../utils/mapImageCache';
@@ -1163,6 +1164,7 @@ export const GameCanvas: React.FC<Props> = ({
           '/assets/sprites/unknown_vfx_sheet.png?v=2',
           '/assets/sprites/tam_nguyet_sheet.png?v=2',
           '/assets/sprites/tam_nguyet_vfx_sheet.png?v=1',
+          HOLLOW_SPRITE_URL,
           ...(mPvp ? [mPvp.skyBackdrop, ...mPvp.islands.map((i: { file: string }) => i.file), ...(mPvp.occluders || []).map((o: { file: string }) => o.file)] : []),
           ...(mTrial ? [mTrial.skyBackdrop, ...mTrial.islands.map((i: { file: string }) => i.file)] : []),
           ...(mGlitch ? [mGlitch.skyBackdrop, ...mGlitch.islands.map((i: { file: string }) => i.file)] : []),
@@ -3881,6 +3883,11 @@ export const GameCanvas: React.FC<Props> = ({
         return true;
       });
 
+      // Backrooms Level 0 Independent Predator Entity (Hắc Nịch Thể: Disguised NPC -> Rupture -> Towering Hunched Horror -> Shred-Death!)
+      if (isBackrooms && hollowRef.current) {
+        drawHollowWorldLayer(ctx, hollowRef.current, now, tSec, lp.x, lp.y, imgCache.get(HOLLOW_SPRITE_URL));
+      }
+
       // Procedural Pixel Spark Bursts
       burstsRef.current = burstsRef.current.filter((bp) => {
         bp.life += dt;
@@ -3932,11 +3939,6 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.restore();
         }
       }
-      }
-
-      // Backrooms Level 0 Independent Predator Entity (Hắc Nịch Thể: Disguised NPC -> Rupture -> Low-Ceiling Crawler -> Shred-Death!)
-      if (isBackrooms && hollowRef.current) {
-        drawHollowWorldLayer(ctx, hollowRef.current, now, tSec, lp.x, lp.y);
       }
 
       // Real-Time 60fps PvP Ultimate Super-Move World Choreography (Dragons, 28 Swords, Plasma Beam, Blood Eye, Stage)
