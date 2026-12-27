@@ -159,6 +159,15 @@ export function App() {
     sendMsg({ type: 'basic_attack' });
   }, [sendMsg]);
 
+  const triggerDash = useCallback(() => {
+    const cur = selfRef.current;
+    if (!cur) return;
+    const now = Date.now();
+    if (!cur.godMode && (cur.cooldowns?.['dash'] || 0) > now) return;
+    sfx.ngukiem();
+    sendMsg({ type: 'dash' });
+  }, [sendMsg]);
+
   const triggerCastSkill = useCallback(
     (skillId: 's1' | 's2' | 's3' | 's4') => {
       const cur = selfRef.current;
@@ -194,7 +203,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261227-v5';
+    const APP_CLIENT_REV = '20261227-v6';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -515,6 +524,8 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
       } else if (e.key.toLowerCase() === 'q') {
         sfx.healPotion();
         sendMsg({ type: 'quick_heal' });
+      } else if (e.key === 'Shift' || e.key.toLowerCase() === 'k') {
+        triggerDash();
       } else if (e.key.toLowerCase() === 'e') {
         if ((self.overdriveCharge || 0) >= 100 && (self.overdriveUntil || 0) <= Date.now()) {
           sfx.breakthrough();
@@ -793,6 +804,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         unknownBoss={entities.find((e) => e.kind === 'unknown_boss' && e.respawnAt <= Date.now()) || null}
         onLeaveGlitch={() => sendMsg({ type: 'leave_glitch_world' })}
         onQuickHeal={handleQuickHeal}
+        onDash={triggerDash}
         onActivateOverdrive={() => sendMsg({ type: 'activate_overdrive' })}
         onOpenGuide={() => setActiveGuide({ mode: 'full', stepIndex: 0 })}
         nearbyNpc={

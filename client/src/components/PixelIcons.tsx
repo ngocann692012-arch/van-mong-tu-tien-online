@@ -417,6 +417,29 @@ export const PixelIcon: React.FC<{ name: string; size?: number }> = ({ name, siz
           <rect x="7" y="8" width="2" height="2" fill="#ff385c" />
         </svg>
       );
+    case 'weapon_co_than_an':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="2" width="8" height="2" fill="#dc142c" />
+          <rect x="2" y="4" width="2" height="8" fill="#dc142c" />
+          <rect x="12" y="4" width="2" height="8" fill="#dc142c" />
+          <rect x="4" y="12" width="8" height="2" fill="#dc142c" />
+          <rect x="5" y="5" width="6" height="6" fill="#7a0009" />
+          <rect x="7" y="4" width="2" height="8" fill="#ff2a2a" />
+          <rect x="4" y="7" width="8" height="2" fill="#ff2a2a" />
+          <rect x="7" y="7" width="2" height="2" fill="#ffe0e0" />
+        </svg>
+      );
+    case 'dash':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="2" y="4" width="6" height="2" fill="#72ffe0" />
+          <rect x="4" y="7" width="9" height="2" fill="#ffffff" />
+          <rect x="11" y="5" width="2" height="6" fill="#72ffe0" />
+          <rect x="13" y="7" width="2" height="2" fill="#ffe27a" />
+          <rect x="2" y="10" width="7" height="2" fill="#3ec79a" />
+        </svg>
+      );
     case 'shield':
       return (
         <svg viewBox="0 0 16 16" style={s}>
@@ -425,18 +448,6 @@ export const PixelIcon: React.FC<{ name: string; size?: number }> = ({ name, siz
           <rect x="4" y="9" width="8" height="3" fill="#2a9472" />
           <rect x="6" y="12" width="4" height="2" fill="#1b6b52" />
           <rect x="5" y="5" width="2" height="4" fill="#c9ffed" />
-        </svg>
-      );
-    case 'sword':
-      return (
-        <svg viewBox="0 0 16 16" style={s}>
-          <rect x="11" y="2" width="3" height="3" fill="#e2f1ff" />
-          <rect x="9" y="4" width="3" height="3" fill="#7ee6ff" />
-          <rect x="7" y="6" width="3" height="3" fill="#4da8da" />
-          <rect x="5" y="8" width="3" height="3" fill="#f5c451" />
-          <rect x="3" y="7" width="2" height="2" fill="#f5c451" />
-          <rect x="7" y="11" width="2" height="2" fill="#f5c451" />
-          <rect x="2" y="11" width="3" height="3" fill="#9c6428" />
         </svg>
       );
     case 'compass':

@@ -50,6 +50,7 @@ export interface PlayerPublicState {
   deviationKind?: 'none' | 'injured' | 'tau_hoa' | 'bao_the';
   deviationUntil?: number;
   stunnedUntil?: number;
+  dashIframeUntil?: number;
   overdriveUntil?: number;
   moveSeq?: number;
 }
@@ -488,7 +489,8 @@ export type ClientMessage =
   | { type: 'minigame_trigram_claim'; floor: number }
   | { type: 'minigame_stone_cut'; tier: 'pham' | 'linh' | 'hondon' }
   | { type: 'claim_codex_milestone'; milestoneId: string }
-  | { type: 'buy_wandering_offer'; offerIdx: number };
+  | { type: 'buy_wandering_offer'; offerIdx: number }
+  | { type: 'dash'; angle?: number };
 
 // Server -> Client WebSocket messages
 export type ServerMessage =

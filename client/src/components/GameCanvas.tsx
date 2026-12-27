@@ -547,7 +547,11 @@ export const GameCanvas: React.FC<Props> = ({
   const textListRef = useRef<ActiveFloatingText[]>([]);
   const burstsRef = useRef<BurstParticle[]>([]);
   const ringsRef = useRef<ShockRing[]>([]);
-  const shakeRef = useRef({ amp: 0, flashAlpha: 0, flashColor: '#b8e8ff' });
+  const shakeRef = useRef({ amp: 0, flashAlpha: 0, flashColor: '#b8e8ff', zoomPunch: 0 });
+  const afterimagesRef = useRef<
+    { x: number; y: number; facing: FacingDir; skinIdx: number; col: number; color: string; life: number; maxLife: number }[]
+  >([]);
+  const hpTrailRef = useRef<Map<string, number>>(new Map());
 
   // Clear lingering VFX / texts / screen shake whenever switching worlds (sect <-> pvp <-> trial <-> ss2)
   useEffect(() => {
@@ -556,8 +560,10 @@ export const GameCanvas: React.FC<Props> = ({
     burstsRef.current = [];
     ringsRef.current = [];
     entityVisRef.current.clear();
+    afterimagesRef.current = [];
+    hpTrailRef.current.clear();
     ss2RiftTriggeredRef.current = false;
-    shakeRef.current = { amp: 0, flashAlpha: 0, flashColor: '#b8e8ff' };
+    shakeRef.current = { amp: 0, flashAlpha: 0, flashColor: '#b8e8ff', zoomPunch: 0 };
     const isMob = typeof window !== 'undefined' && window.innerWidth < 768;
     if (self.worldId === 'ss2') {
       cameraRef.current.zoom = isMob ? 0.56 : 0.72;
@@ -582,16 +588,20 @@ export const GameCanvas: React.FC<Props> = ({
         if (v.kind === 'boss_telegraph') continue;
 
         const shakeFalloff = dist <= 560 ? Math.max(0, 1 - dist / 560) : 0;
-        const applyShake = (amp: number, flashAlpha = 0, flashColor = '#b8e8ff') => {
+        const applyShake = (amp: number, flashAlpha = 0, flashColor = '#b8e8ff', zoomPunch = 0) => {
           if (shakeFalloff <= 0.02) return;
           const nextAmp = amp * shakeFalloff;
           const nextFlash = flashAlpha * shakeFalloff;
+          const nextZoom = zoomPunch * shakeFalloff;
           if (nextAmp >= shakeRef.current.amp) {
             shakeRef.current.amp = nextAmp;
           }
           if (nextFlash > shakeRef.current.flashAlpha) {
             shakeRef.current.flashAlpha = nextFlash;
             shakeRef.current.flashColor = flashColor;
+          }
+          if (nextZoom > shakeRef.current.zoomPunch) {
+            shakeRef.current.zoomPunch = nextZoom;
           }
         };
 
@@ -677,14 +687,14 @@ export const GameCanvas: React.FC<Props> = ({
           v.kind !== 'dotpha'
         ) {
           const isUlt = v.kind === 'vl_huyet_long' || v.skillId === 'vl_phong_rong_mau';
-          applyShake(isUlt ? 13 : 5.5, isUlt ? 0.22 : 0.04, '#e0164a');
+          applyShake(isUlt ? 14 : 6, isUlt ? 0.24 : 0.05, '#b80012', isUlt ? 0.032 : 0.01);
           const bx = isUlt ? v.x : v.tx ?? v.x;
           const by = isUlt ? v.y : v.ty ?? v.y;
-          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 330 : 140, color: '#e0164a', life: 0, maxLife: isUlt ? 0.95 : 0.48 });
+          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 335 : 145, color: '#b80012', life: 0, maxLife: isUlt ? 0.95 : 0.48 });
           if (isUlt) {
-            ringsRef.current.push({ x: bx, y: by, maxRadius: 210, color: '#ffd070', life: -0.14, maxLife: 0.72 });
+            ringsRef.current.push({ x: bx, y: by, maxRadius: 215, color: '#ff2a2a', life: -0.14, maxLife: 0.72 });
           }
-          spawnBursts(bx, by - 24, isUlt ? 58 : 22, ['#e0164a', '#ff3868', '#ffd070', '#ffffff'], isUlt ? 330 : 215, 60);
+          spawnBursts(bx, by - 24, isUlt ? 64 : 24, ['#7a0009', '#b80012', '#e60016', '#ff2a2a', '#ffe0e0'], isUlt ? 340 : 225, 60);
         } else if (
           (v.casterSkinId === 'special_huyetnhan' ||
             v.kind === 'huyet_trao' ||
@@ -778,6 +788,10 @@ export const GameCanvas: React.FC<Props> = ({
         if (t.worldId && curSelf && t.worldId !== curSelf.worldId) continue;
         if (Math.hypot(t.x - lp.x, t.y - lp.y) > 1050) continue;
         textListRef.current.push({ ...t, startedAt: now });
+        if (t.kind === 'crit' && Math.hypot(t.x - lp.x, t.y - lp.y) <= 460) {
+          shakeRef.current.zoomPunch = Math.max(shakeRef.current.zoomPunch, 0.015);
+          shakeRef.current.amp = Math.max(shakeRef.current.amp, 2.8);
+        }
       }
     }
   }, [incomingTexts]);
@@ -891,7 +905,7 @@ export const GameCanvas: React.FC<Props> = ({
           '/assets/sprites/ultraman_vfx_sheet.png?v=4',
           '/assets/sprites/mio_vfx_sheet.png?v=4',
           '/assets/sprites/huyetnhan_vfx_sheet.png?v=1',
-          '/assets/sprites/vuonglam_vfx_sheet.webp?v=1',
+          '/assets/sprites/vuonglam_vfx_sheet.webp?v=2',
           '/assets/sprites/ult_huyetnhan_dragon.webp?v=1',
           '/assets/sprites/ult_thanhhuyen_dragon.webp?v=1',
           '/assets/sprites/ult_ultraman_spacium.webp?v=1',
@@ -1196,27 +1210,31 @@ export const GameCanvas: React.FC<Props> = ({
       const shakeY = shk.amp > 0.2 ? (Math.random() * 2 - 1) * shk.amp : 0;
       shk.amp *= Math.pow(0.015, dt);
       shk.flashAlpha = Math.max(0, shk.flashAlpha - dt * 2.2);
+      shk.zoomPunch *= Math.pow(0.004, dt);
 
-      // Flying sword trail particles while Ngự Kiếm + Special Skin footsteps (Yui sakura / Thanh Huyền jade / Huyết Nhãn crimson)
+      // Flying sword trail particles while Ngự Kiếm + Special Skin footsteps (Yui / Thanh Huyền / Huyết Nhãn / Vương Lâm Đỏ Máu)
       const isYuiSelf = curSelf.skinId === 'admin_yui';
       const isThSelf = curSelf.skinId === 'special_thanhhuyen';
       const isHnSelf = curSelf.skinId === 'special_huyetnhan';
-      if ((curSelf.flying && Math.random() < 0.55) || ((isYuiSelf || isThSelf || isHnSelf) && (Math.abs(vx) > 8 || Math.abs(vy) > 8) && Math.random() < 0.38)) {
+      const isVlSelf = curSelf.skinId === 'special_vuonglam';
+      if ((curSelf.flying && Math.random() < 0.55) || ((isYuiSelf || isThSelf || isHnSelf || isVlSelf) && (Math.abs(vx) > 8 || Math.abs(vy) > 8) && Math.random() < 0.38)) {
         burstsRef.current.push({
           x: lp.x + (lp.facing === 'right' ? -14 : 14) + (Math.random() * 14 - 7),
           y: lp.y - 4 + (Math.random() * 8 - 4),
-          vx: -vx * 0.15 + (isYuiSelf || isThSelf || isHnSelf ? (Math.random() * 24 - 12) : 0),
+          vx: -vx * 0.15 + (isYuiSelf || isThSelf || isHnSelf || isVlSelf ? (Math.random() * 24 - 12) : 0),
           vy: -vy * 0.15,
-          size: isYuiSelf || isThSelf || isHnSelf ? 5 : 4,
+          size: isYuiSelf || isThSelf || isHnSelf || isVlSelf ? 5 : 4,
           color: isYuiSelf
             ? (Math.random() > 0.35 ? '#ffb8e6' : '#ffe27a')
             : isThSelf
             ? (Math.random() > 0.35 ? '#a9eedf' : '#c3b6d0')
+            : isVlSelf
+            ? (Math.random() > 0.3 ? '#b80012' : '#ff2a2a')
             : isHnSelf
             ? (Math.random() > 0.35 ? '#ff245b' : '#ffd466')
             : (Math.random() > 0.4 ? '#8ce2ff' : '#72ffe0'),
           life: 0,
-          maxLife: isYuiSelf || isThSelf || isHnSelf ? 0.55 : 0.35,
+          maxLife: isYuiSelf || isThSelf || isHnSelf || isVlSelf ? 0.55 : 0.35,
           gravity: isYuiSelf ? 16 : -20,
         });
       }
@@ -1224,7 +1242,7 @@ export const GameCanvas: React.FC<Props> = ({
       const cw = canvas.width;
       const ch = canvas.height;
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const zoom = cam.zoom * dpr;
+      const zoom = cam.zoom * (1 + shk.zoomPunch) * dpr;
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#0d1424';
@@ -1952,6 +1970,49 @@ export const GameCanvas: React.FC<Props> = ({
 
       renderables.sort((a, b) => a.y - b.y);
 
+      // ARPG Target Lock-On Reticle around nearest in-range enemy/boss!
+      {
+        const wRange = (WEAPON_MAP[curSelf.weaponId || 'kiem']?.basicAttack.range || 240) + 25;
+        let lockEnt: WorldEntityState | null = null;
+        let lockBest = wRange * wRange;
+        for (const item of renderables) {
+          if (item.kind !== 'entity') continue;
+          const e = item.ent;
+          if (e.respawnAt > now || e.hp <= 0) continue;
+          if (e.kind !== 'demon_beast' && e.kind !== 'dummy' && e.kind !== 'trial_boss' && e.kind !== 'tower_boss' && e.kind !== 'world_boss' && e.kind !== 'unknown_boss' && e.kind !== 'tam_nguyet_boss') continue;
+          const d2 = (e.x - lp.x) ** 2 + (e.y - lp.y) ** 2;
+          if (d2 < lockBest) {
+            lockBest = d2;
+            lockEnt = e;
+          }
+        }
+        if (lockEnt) {
+          const rx = lockEnt.x;
+          const ry = lockEnt.y;
+          const rad = lockEnt.kind === 'tam_nguyet_boss' ? 88 : lockEnt.kind === 'trial_boss' || lockEnt.kind === 'tower_boss' || lockEnt.kind === 'world_boss' ? 60 : 34;
+          const br = Math.round(rad + Math.sin(tSec * 7) * 3);
+          ctx.save();
+          ctx.strokeStyle = lockEnt.aggro ? '#ff2a2a' : '#ffe27a';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry + 4, br, Math.round(br * 0.44), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          // 4 crisp corner brackets around target silhouette
+          const bOff = br * 0.72;
+          const cLen = 10;
+          for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const cx = Math.round(rx + sx * bOff);
+            const cy = Math.round(ry - 26 + sy * bOff * 0.6);
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - sy * cLen);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(cx - sx * cLen, cy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
       // Draw ground-layer boss/monster telegraph warning circles underneath entities & players!
       const teleNow = performance.now();
       for (const v of vfxListRef.current) {
@@ -1973,7 +2034,7 @@ export const GameCanvas: React.FC<Props> = ({
       const ultraVfxImg = imgCache.get('/assets/sprites/ultraman_vfx_sheet.png?v=4');
       const mioVfxImg = imgCache.get('/assets/sprites/mio_vfx_sheet.png?v=4');
       const huyetNhanVfxImg = imgCache.get('/assets/sprites/huyetnhan_vfx_sheet.png?v=1');
-      const vuongLamVfxImg = getCachedMapImage('/assets/sprites/vuonglam_vfx_sheet.webp?v=1') || imgCache.get('/assets/sprites/vuonglam_vfx_sheet.webp?v=1') || undefined;
+      const vuongLamVfxImg = getCachedMapImage('/assets/sprites/vuonglam_vfx_sheet.webp?v=2') || imgCache.get('/assets/sprites/vuonglam_vfx_sheet.webp?v=2') || undefined;
       const ultHuyetNhanImg = getCachedMapImage('/assets/sprites/ult_huyetnhan_dragon.webp?v=1') || imgCache.get('/assets/sprites/ult_huyetnhan_dragon.webp?v=1') || undefined;
       const ultThanhHuyenImg = getCachedMapImage('/assets/sprites/ult_thanhhuyen_dragon.webp?v=1') || imgCache.get('/assets/sprites/ult_thanhhuyen_dragon.webp?v=1') || undefined;
       const ultUltramanImg = getCachedMapImage('/assets/sprites/ult_ultraman_spacium.webp?v=1') || imgCache.get('/assets/sprites/ult_ultraman_spacium.webp?v=1') || undefined;
@@ -2182,8 +2243,13 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.fillText(titleTxt, Math.round(ent.x), Math.round(labelY - 2));
 
             const bw = 112;
+            const prevTrail = hpTrailRef.current.get(ent.id) ?? ent.hp;
+            const nextTrail = ent.hp >= prevTrail ? ent.hp : Math.max(ent.hp, prevTrail - ent.maxHp * dt * 0.55);
+            hpTrailRef.current.set(ent.id, nextTrail);
             ctx.fillStyle = '#090d18';
             ctx.fillRect(Math.round(ent.x - bw / 2), Math.round(labelY + 8), bw, 9);
+            ctx.fillStyle = '#ffe8a3';
+            ctx.fillRect(Math.round(ent.x - bw / 2 + 1), Math.round(labelY + 9), Math.round((bw - 2) * (nextTrail / Math.max(1, ent.maxHp))), 7);
             ctx.fillStyle = '#ff4260';
             ctx.fillRect(Math.round(ent.x - bw / 2 + 1), Math.round(labelY + 9), Math.round((bw - 2) * (ent.hp / Math.max(1, ent.maxHp))), 7);
             continue;
@@ -2770,8 +2836,13 @@ export const GameCanvas: React.FC<Props> = ({
 
           if ((ent.kind === 'dummy' || ent.kind === 'demon_beast') && ent.hp < ent.maxHp) {
             const bw = 54;
+            const prevTrail = hpTrailRef.current.get(ent.id) ?? ent.hp;
+            const nextTrail = ent.hp >= prevTrail ? ent.hp : Math.max(ent.hp, prevTrail - ent.maxHp * dt * 0.65);
+            hpTrailRef.current.set(ent.id, nextTrail);
             ctx.fillStyle = '#0a0e18';
             ctx.fillRect(Math.round(ent.x - bw / 2), Math.round(labelY + 5), bw, 7);
+            ctx.fillStyle = '#ffe8a3';
+            ctx.fillRect(Math.round(ent.x - bw / 2 + 1), Math.round(labelY + 6), Math.round((bw - 2) * (nextTrail / ent.maxHp)), 5);
             ctx.fillStyle = '#de4c5e';
             ctx.fillRect(Math.round(ent.x - bw / 2 + 1), Math.round(labelY + 6), Math.round((bw - 2) * (ent.hp / ent.maxHp)), 5);
           }
@@ -2828,6 +2899,35 @@ export const GameCanvas: React.FC<Props> = ({
             const dh = 104;
             const hoverY = p.flying ? -14 + Math.sin(tSec * 5) * 4 : 0;
 
+            // Spawn ghostly afterimages when actively dashing or surging in Overdrive
+            if (((p.dashIframeUntil || 0) > Date.now() || ((p.overdriveUntil || 0) > Date.now() && Math.hypot(p.vx, p.vy) > 90)) && Math.random() < 0.72) {
+              afterimagesRef.current.push({
+                x: p.x,
+                y: visualY + hoverY,
+                facing: p.facing,
+                skinIdx,
+                col,
+                color: p.skinId === 'special_vuonglam' ? '#b80012' : p.skinId === 'special_huyetnhan' ? '#ff1c4b' : '#72ffe0',
+                life: 0,
+                maxLife: 0.28,
+              });
+            }
+
+            // Overdrive Aura Ring ("Thiên Nhân Hợp Nhất")
+            if ((p.overdriveUntil || 0) > Date.now()) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              const odCol = p.skinId === 'special_vuonglam' ? '#ff1a24' : '#f5c451';
+              const odPulse = 0.65 + 0.35 * Math.sin(tSec * 14);
+              ctx.strokeStyle = odCol;
+              ctx.globalAlpha = 0.8 * odPulse;
+              ctx.lineWidth = 3.5;
+              ctx.beginPath();
+              ctx.ellipse(p.x, visualY + 4, 40, 17, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
             ctx.save();
             ctx.translate(Math.round(p.x), Math.round(visualY + hoverY));
             if (p.facing === 'left') ctx.scale(-1, 1);
@@ -2857,12 +2957,22 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.fillRect(Math.round(orbX - 1), Math.round(orbY - 2), 2, 4);
               ctx.fillStyle = '#ffd466';
               ctx.fillRect(Math.round(p.x - 18 + Math.sin(tSec * 2.6) * 7), Math.round(visualY - 20 + hoverY), 3, 3);
+            } else if (p.skinId === 'special_vuonglam') {
+              const sealX = p.x + Math.cos(tSec * 2.8 + p.x * 0.02) * 23;
+              const sealY = visualY - 36 + hoverY + Math.sin(tSec * 3.4) * 8;
+              ctx.fillStyle = '#7a0009';
+              ctx.fillRect(Math.round(sealX - 4), Math.round(sealY - 4), 8, 8);
+              ctx.fillStyle = '#ff2a2a';
+              ctx.fillRect(Math.round(sealX - 2), Math.round(sealY - 2), 4, 4);
+              ctx.fillStyle = '#dc142c';
+              ctx.fillRect(Math.round(p.x - 19 + Math.sin(tSec * 2.5) * 8), Math.round(visualY - 22 + hoverY), 3, 4);
             }
             if (
               p.skinId !== 'admin_yui' &&
               p.skinId !== 'special_ultraman' &&
               p.skinId !== 'special_mio' &&
               p.skinId !== 'special_huyetnhan' &&
+              p.skinId !== 'special_vuonglam' &&
               (p.skinId !== 'special_thanhhuyen' || p.weaponId === 'ngoclong')
             ) {
               drawHeldWeapon(ctx, p.weaponId || 'kiem', p.x, visualY + hoverY, p.facing, p.anim === 'cast', tSec, p.weaponLevel || 0);
@@ -2904,12 +3014,20 @@ export const GameCanvas: React.FC<Props> = ({
                   ? 'rgba(255, 130, 204, 0.9)'
                   : p.skinId === 'special_thanhhuyen'
                   ? 'rgba(169, 238, 223, 0.92)'
+                  : p.skinId === 'special_vuonglam'
+                  ? 'rgba(220, 20, 44, 0.92)'
+                  : p.skinId === 'special_huyetnhan'
+                  ? 'rgba(255, 28, 75, 0.9)'
                   : 'rgba(96, 255, 208, 0.85)';
               ctx.fillStyle =
                 p.skinId === 'admin_yui'
                   ? 'rgba(255, 130, 204, 0.14)'
                   : p.skinId === 'special_thanhhuyen'
                   ? 'rgba(97, 175, 177, 0.16)'
+                  : p.skinId === 'special_vuonglam'
+                  ? 'rgba(184, 0, 18, 0.18)'
+                  : p.skinId === 'special_huyetnhan'
+                  ? 'rgba(255, 28, 75, 0.15)'
                   : 'rgba(62, 199, 154, 0.14)';
               ctx.lineWidth = 3;
               ctx.beginPath();
@@ -3203,6 +3321,24 @@ export const GameCanvas: React.FC<Props> = ({
         return true;
       });
 
+      // Dash Ghost Afterimages (drawn before bursts)
+      afterimagesRef.current = afterimagesRef.current.filter((ag) => {
+        ag.life += dt;
+        if (ag.life >= ag.maxLife) return false;
+        if (!cultImg || !cultMeta) return false;
+        const a = (1 - ag.life / ag.maxLife) * 0.48;
+        const fw = cultMeta.frameWidth || 56;
+        const fh = cultMeta.frameHeight || 56;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a;
+        ctx.translate(Math.round(ag.x), Math.round(ag.y));
+        if (ag.facing === 'left') ctx.scale(-1, 1);
+        ctx.drawImage(cultImg, ag.col * fw, ag.skinIdx * fh, fw, fh, -52, -92, 104, 104);
+        ctx.restore();
+        return true;
+      });
+
       // Procedural Pixel Spark Bursts
       burstsRef.current = burstsRef.current.filter((bp) => {
         bp.life += dt;
@@ -3263,6 +3399,17 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.globalAlpha = shakeRef.current.flashAlpha;
         ctx.fillRect(0, 0, cw, ch);
         ctx.globalAlpha = 1;
+      }
+
+      // Low-HP Danger Crimson Edge Vignette (HP < 32%)
+      if (curSelf.maxHp > 0 && curSelf.hp / curSelf.maxHp < 0.32 && curSelf.hp > 0) {
+        const lowAlpha = (0.14 + 0.12 * Math.abs(Math.sin(tSec * 6))) * (1 - curSelf.hp / (curSelf.maxHp * 0.32));
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.28, cw / 2, ch / 2, Math.max(cw, ch) * 0.72);
+        vg.addColorStop(0, 'rgba(180, 0, 16, 0)');
+        vg.addColorStop(1, `rgba(180, 0, 16, ${Math.min(0.45, lowAlpha).toFixed(3)})`);
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, cw, ch);
       }
 
       // Screen-space Blood Moon Eclipse tint on Sect when all 3 NPCs vanished in SS2 Ritual

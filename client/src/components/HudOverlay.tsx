@@ -60,6 +60,7 @@ interface Props {
   unknownBoss?: WorldEntityState | null;
   onLeaveGlitch?: () => void;
   onQuickHeal?: () => void;
+  onDash?: () => void;
   onActivateOverdrive?: () => void;
   onOpenGuide?: () => void;
   nearbyNpc?: WorldEntityState | null;
@@ -99,6 +100,7 @@ export const HudOverlay: React.FC<Props> = ({
   unknownBoss,
   onLeaveGlitch,
   onQuickHeal,
+  onDash,
   onActivateOverdrive,
   onOpenGuide,
   nearbyNpc,
@@ -172,6 +174,7 @@ export const HudOverlay: React.FC<Props> = ({
   const totalHealPotions = MARKET_POTION_IDS.reduce((sum, id) => sum + (self.inventory[id] || 0), 0);
   const healCdLeftMs = Math.max(0, (self.cooldowns?.['quick_heal'] || 0) - nowTick);
   const healLockedLeftMs = Math.max(0, (self.healLockedUntil || 0) - nowTick);
+  const dashCdLeftMs = Math.max(0, (self.cooldowns?.['dash'] || 0) - nowTick);
   const activeQuest = QUESTS.find((q) => q.id === self.activeQuestId) || QUESTS[0];
   const questDone = self.questProgress >= activeQuest.targetCount;
 
@@ -1662,6 +1665,50 @@ export const HudOverlay: React.FC<Props> = ({
 
         return (
           <>
+            {/* STANDALONE SEPARATE THÂN PHÁP DASH BUTTON */}
+            <button
+              className={`px-btn skill-arc-btn ${dashCdLeftMs <= 0 ? 'px-btn-gold' : ''}`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onDash?.();
+              }}
+              title="Thân Pháp Lướt Né (Shift / K) — Miễn nhiễm sát thương 0.4s & dễ kích hoạt Né Hoàn Hảo"
+              style={{
+                position: 'absolute',
+                ...(isCompactPortrait
+                  ? {
+                      left: 10 + healBtnSize + 8,
+                      bottom: showJoystick ? 184 : 58,
+                    }
+                  : {
+                      right: Math.round((isMobile ? 8 : 14) + atkSize / 2 + radius + skSize / 2 + (isMobile ? 16 : 24) + healBtnSize + 8),
+                      bottom: isShortLandscape ? 8 : 14,
+                    }),
+                width: healBtnSize,
+                height: healBtnSize,
+                flexDirection: 'column',
+                padding: 3,
+                gap: 1,
+                borderColor: dashCdLeftMs <= 0 ? '#72ffe0' : '#475569',
+                boxShadow: '0 4px 10px rgba(0, 0, 0, 0.65)',
+                pointerEvents: 'auto',
+                zIndex: 22,
+              }}
+            >
+              <PixelIcon name="dash" size={isShortLandscape ? 16 : isMobile ? 18 : 22} />
+              <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 9 : 10, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                Lướt
+              </span>
+              {!isMobile && (
+                <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 8, color: '#96ffe0' }}>Shift</span>
+              )}
+              {dashCdLeftMs > 0 && (
+                <div className="skill-cd-overlay">
+                  {(dashCdLeftMs / 1000).toFixed(1)}s
+                </div>
+              )}
+            </button>
+
             {/* STANDALONE SEPARATE QUICK-HEAL POTION BUTTON (Never overlaps any skill button!) */}
             <button
               className={`px-btn skill-arc-btn ${totalHealPotions > 0 ? 'px-btn-jade' : ''}`}

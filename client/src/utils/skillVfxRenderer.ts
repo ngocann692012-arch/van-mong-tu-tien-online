@@ -1673,28 +1673,29 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
   ctx.restore();
 }
 
-/** SSR Exclusive VFX: Vương Lâm · Cổ Thần [SSR] (Trảm Nguyệt, Ma Trận, Huyết Ấn, Vực Thẳm & Phóng Rồng Máu) */
+/** SSR Exclusive VFX: Vương Lâm · Cổ Thần [SSR] — Pure Blood Red (Đỏ Máu) Trảm Nguyệt, Ma Trận, Huyết Ấn, Vực Thẳm & Rồng Máu */
 function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, vlImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.8 ? 1 : Math.max(0.05, (1 - prog) / 0.2);
-  const CRIMSON = '#e0164a';
-  const SCARLET = '#ff3868';
-  const GOLD = '#ffd070';
+  const DARK_BLOOD = '#7a0009';
+  const BLOOD = '#b80012';
+  const SCARLET = '#ec0814';
+  const HOT_BLOOD = '#ff2a2a';
   const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
 
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // 1) ULTIMATE SSR: Phóng Rồng Máu · Cổ Thần (Surging directional Ancient Blood Dragon tearing 420px across battlefield!)
+  // 1) ULTIMATE SSR: Phóng Rồng Máu · Cổ Thần (Surging Blood-Red Ancient Dragon tearing 460px across battlefield!)
   if (v.kind === 'vl_huyet_long' || sid === 'vl_phong_rong_mau' || v.kind === 'vankiem') {
     const rad = Math.min(480, v.radius || 460);
-    if (prog < 0.16) drawTelegraphRing(ctx, v.x, v.y, rad * 0.75, CRIMSON, prog / 0.16);
-    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.78, prog * Math.PI * 3.4, CRIMSON, 10, alpha);
-    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.48, -prog * Math.PI * 4.5, GOLD, 6, alpha * 0.9);
-    // Ancient God Golden-Crimson Halo behind caster
-    drawCounterRotatingHalos(ctx, v.x, v.y - 26, 118, 220, 3, GOLD, CRIMSON, prog);
+    if (prog < 0.16) drawTelegraphRing(ctx, v.x, v.y, rad * 0.75, BLOOD, prog / 0.16);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.78, prog * Math.PI * 3.4, BLOOD, 10, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.48, -prog * Math.PI * 4.5, SCARLET, 6, alpha * 0.92);
+    // Ancient God Deep Blood-Red Halos behind caster
+    drawCounterRotatingHalos(ctx, v.x, v.y - 26, 118, 220, 3, BLOOD, DARK_BLOOD, prog);
     // Blood Formation eruption under caster
-    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 12, 260, 260, 0, false, 0.9, true, 128);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 12, 265, 265, 0, false, 0.94, true, 128);
 
     // Colossal Surging Blood Dragon racing forward along cast angle!
     const travel = Math.min(1, prog * 1.18);
@@ -1703,21 +1704,21 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
     const dy = v.y - 42 + Math.sin(ang) * surgeDist * 0.65;
     const flipX = Math.cos(ang) < 0;
     const drawRot = flipX ? ang - Math.PI : ang;
-    const scale = 0.85 + Math.sin(travel * Math.PI) * 0.35;
+    const scale = 0.88 + Math.sin(travel * Math.PI) * 0.34;
     drawGridInterpFrame(ctx, vlImg, 4, 256, 160, prog * 7, 7, dx, dy, 540 * scale, 320 * scale, drawRot * 0.65, flipX, 1.0, true, 512);
-    // Secondary trailing blood dragon echo
-    if (prog > 0.14) {
-      const dx2 = v.x + Math.cos(ang) * (surgeDist - 95);
-      const dy2 = v.y - 34 + Math.sin(ang) * (surgeDist - 95) * 0.65;
-      drawGridInterpFrame(ctx, vlImg, 4, 256, 160, Math.max(0, prog * 7 - 1.4), 7, dx2, dy2, 410 * scale, 240 * scale, drawRot * 0.65, flipX, 0.58, true, 512);
+    // Secondary dark-blood shadow dragon echo
+    if (prog > 0.12) {
+      const dx2 = v.x + Math.cos(ang) * (surgeDist - 90);
+      const dy2 = v.y - 34 + Math.sin(ang) * (surgeDist - 90) * 0.65;
+      drawGridInterpFrame(ctx, vlImg, 4, 256, 160, Math.max(0, prog * 7 - 1.2), 7, dx2, dy2, 410 * scale, 240 * scale, drawRot * 0.65, flipX, 0.62, true, 512);
     }
-    // Impact shockwave explosion near end of dragon lunge
-    if (prog > 0.55) {
-      const ep = clamp01((prog - 0.55) / 0.45);
-      drawImpactFlashBurst(ctx, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 175, SCARLET, ep);
-      drawGridInterpFrame(ctx, vlImg, 8, 128, 128, 4 + ep * 3, 7, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 320, 320, 0, false, 0.95, true, 256);
+    // Visceral blood-red shockwave detonation near end of dragon lunge
+    if (prog > 0.52) {
+      const ep = clamp01((prog - 0.52) / 0.48);
+      drawImpactFlashBurst(ctx, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 180, HOT_BLOOD, ep);
+      drawGridInterpFrame(ctx, vlImg, 8, 128, 128, 4 + ep * 3, 7, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 325, 325, 0, false, 0.96, true, 256);
     }
-    drawLingeringEmbers(ctx, dx, dy, 220, 18, [CRIMSON, SCARLET, GOLD, '#ffffff'], prog, 8.2);
+    drawLingeringEmbers(ctx, dx, dy, 225, 20, [DARK_BLOOD, BLOOD, SCARLET, HOT_BLOOD, '#ffe0e0'], prog, 8.2);
     ctx.restore();
     return;
   }
@@ -1727,11 +1728,11 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
     const cx = v.tx ?? v.x;
     const cy = v.ty ?? v.y;
     const rad = Math.min(230, v.radius || 210);
-    if (prog < 0.18) drawTelegraphRing(ctx, cx, cy, rad, CRIMSON, prog / 0.18);
-    drawGroundRuneArray(ctx, cx, cy, rad * 0.88, prog * Math.PI * 3.0, CRIMSON, 8, alpha);
-    drawSkyBeam(ctx, cx, cy, 68, 340, CRIMSON, prog);
-    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy - 38, rad * 1.45, rad * 1.45, 0, false, 1.0, true, 256);
-    drawLingeringEmbers(ctx, cx, cy, rad * 0.75, 12, [CRIMSON, GOLD, '#ffffff'], prog, 5.4);
+    if (prog < 0.18) drawTelegraphRing(ctx, cx, cy, rad, BLOOD, prog / 0.18);
+    drawGroundRuneArray(ctx, cx, cy, rad * 0.88, prog * Math.PI * 3.0, BLOOD, 8, alpha);
+    drawSkyBeam(ctx, cx, cy, 68, 340, SCARLET, prog);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy - 38, rad * 1.48, rad * 1.48, 0, false, 1.0, true, 256);
+    drawLingeringEmbers(ctx, cx, cy, rad * 0.78, 14, [DARK_BLOOD, BLOOD, HOT_BLOOD, '#ffe0e0'], prog, 5.4);
     ctx.restore();
     return;
   }
@@ -1739,24 +1740,25 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
   // 3) SKILL 1: Triệu Hồi Ma Trận (Dash + Blood Formation Pillar Eruption)
   if (v.kind === 'vl_ma_tran' || sid === 'vl_trieu_hoi_ma_tran' || v.kind === 'hothe') {
     const rad = Math.min(195, v.radius || 175);
-    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.85, prog * Math.PI * 3.2, CRIMSON, 8, alpha);
-    drawCounterRotatingHalos(ctx, v.x, v.y - 18, 72, 145, 2, GOLD, CRIMSON, prog);
-    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 22, rad * 1.5, rad * 1.5, 0, false, 0.98, true, 128);
-    drawLingeringEmbers(ctx, v.x, v.y, rad * 0.7, 10, [SCARLET, GOLD], prog, 4.1);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.86, prog * Math.PI * 3.2, BLOOD, 8, alpha);
+    drawCounterRotatingHalos(ctx, v.x, v.y - 18, 72, 145, 2, SCARLET, DARK_BLOOD, prog);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 22, rad * 1.52, rad * 1.52, 0, false, 0.98, true, 128);
+    drawLingeringEmbers(ctx, v.x, v.y, rad * 0.72, 12, [DARK_BLOOD, SCARLET, HOT_BLOOD], prog, 4.1);
     ctx.restore();
     return;
   }
 
   // 4) SKILL 3: Vực Thẳm Huyết (Blood Abyss Vortex Heal)
   if (v.kind === 'vl_vuc_tham' || sid === 'vl_vuc_tham_huyet' || v.kind === 'danhoi') {
-    drawGroundRuneArray(ctx, v.x, v.y, 130, -prog * Math.PI * 3.8, GOLD, 6, alpha);
-    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y + 4, 290, 175, 0, false, 0.96, true, 384);
-    drawLingeringEmbers(ctx, v.x, v.y - 18, 105, 12, [GOLD, SCARLET, '#ffffff'], prog, 3.3);
+    drawGroundRuneArray(ctx, v.x, v.y, 132, -prog * Math.PI * 3.8, BLOOD, 6, alpha);
+    drawSkyBeam(ctx, v.x, v.y, 50, 210, SCARLET, prog);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y + 4, 295, 180, 0, false, 0.96, true, 384);
+    drawLingeringEmbers(ctx, v.x, v.y - 18, 108, 14, [DARK_BLOOD, SCARLET, HOT_BLOOD, '#ffe0e0'], prog, 3.3);
     ctx.restore();
     return;
   }
 
-  // 5) BASIC ATTACK: Trảm Nguyệt (Crimson Crescent Wave traveling to target + impact pillar)
+  // 5) BASIC ATTACK: Trảm Nguyệt (Blood-Red Crescent Wave traveling to target + visceral blood slash flash)
   const dist = v.tx !== undefined && v.ty !== undefined ? Math.hypot(v.tx - v.x, v.ty - v.y) : 230;
   const tx = v.tx ?? v.x + Math.cos(ang) * dist;
   const ty = v.ty ?? v.y + Math.sin(ang) * dist;
@@ -1765,11 +1767,11 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
   const cy = v.y - 22 + (ty - v.y) * travel;
   const flipX = Math.cos(ang) < 0;
   const drawRot = flipX ? ang - Math.PI : ang;
-  drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy, 155, 155, drawRot, flipX, 0.98, true, 0);
+  drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy, 160, 160, drawRot, flipX, 0.98, true, 0);
   if (sid === 'basic_vl_combo3' || prog > 0.5) {
-    drawImpactFlashBurst(ctx, tx, ty - 18, sid === 'basic_vl_combo3' ? 92 : 52, SCARLET, clamp01((prog - 0.4) / 0.6));
+    drawImpactFlashBurst(ctx, tx, ty - 18, sid === 'basic_vl_combo3' ? 96 : 54, HOT_BLOOD, clamp01((prog - 0.4) / 0.6));
   }
-  drawLingeringEmbers(ctx, cx, cy + 8, 46, 6, [CRIMSON, GOLD, '#ffffff'], prog, 2.2);
+  drawLingeringEmbers(ctx, cx, cy + 8, 48, 7, [DARK_BLOOD, BLOOD, HOT_BLOOD, '#ffe0e0'], prog, 2.2);
   ctx.restore();
 }
 

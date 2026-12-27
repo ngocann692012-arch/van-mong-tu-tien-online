@@ -521,11 +521,11 @@ export function executeBasicAttack(
       ty: impactY,
       angle: ang,
       radius: splashR,
-      color: isSealBurst ? '#fbbf24' : weapon.color,
+      color: isSealBurst ? '#dc142c' : weapon.color,
     });
 
     if (isSealBurst) {
-      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 48, text: 'CỔ THẦN HUYẾT ẤN!', color: '#fbbf24', kind: 'crit' });
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 48, text: 'CỔ THẦN HUYẾT ẤN!', color: '#ff2a2a', kind: 'crit' });
     }
 
     for (const e of entities) {
