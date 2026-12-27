@@ -407,7 +407,7 @@ export function applyPlayerAttackToHollow(
     return { hit: false, dmg: 0, killed: false };
   }
   const dist = Math.hypot(st.x - px, st.y - py);
-  if (dist > range + 42) return { hit: false, dmg: 0, killed: false };
+  if (dist > range + 84) return { hit: false, dmg: 0, killed: false };
 
   const dmg = Math.max(120, Math.round(damage));
   st.hp = Math.max(0, st.hp - dmg);
@@ -689,17 +689,17 @@ export function stepHollowEngine(
     st.vy = (res.y - st.y) / Math.max(0.001, dt);
     st.x = res.x;
     st.y = res.y;
-    st.stridePhase += dt * (speed / 26);
+    st.stridePhase += dt * (speed / 38);
 
-    // Leave glistening black wet slime puddles & droplets along carpet
-    if (now - st.lastTrailAt >= (now < st.lungeUntil ? 55 : 135)) {
+    // Leave wide glistening black wet slime puddles & droplets along carpet
+    if (now - st.lastTrailAt >= (now < st.lungeUntil ? 55 : 130)) {
       st.lastTrailAt = now;
       st.trails.push({
-        x: st.x + (Math.random() - 0.5) * 14,
-        y: st.y + 8 + (Math.random() - 0.5) * 8,
-        r: now < st.lungeUntil ? 12 + Math.random() * 6 : 7 + Math.random() * 5,
+        x: st.x + (Math.random() - 0.5) * 32,
+        y: st.y + 18 + (Math.random() - 0.5) * 14,
+        r: now < st.lungeUntil ? 20 + Math.random() * 10 : 14 + Math.random() * 8,
         bornAt: now,
-        maxAgeMs: 6500,
+        maxAgeMs: 7000,
       });
       if (st.trails.length > 48) st.trails.shift();
     }
@@ -708,8 +708,8 @@ export function stepHollowEngine(
     st.vy = 0;
   }
 
-  // Contact / Maul Damage Check (~32% MaxHP per claw strike, 38% on lunge!)
-  const hitRadius = now < st.lungeUntil ? 48 : 38;
+  // Contact / Maul Damage Check (~31% MaxHP per claw strike, 36% on lunge!)
+  const hitRadius = now < st.lungeUntil ? 72 : 58;
   if (distToPlayer <= hitRadius && !playerDashing) {
     const isLungeHit = now < st.lungeUntil && !st.lungeHitDone;
     if (isLungeHit || now - st.lastMeleeAt >= 920) {

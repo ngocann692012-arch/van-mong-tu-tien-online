@@ -174,29 +174,31 @@ function drawHollowCrawler(
 
   const faceSign = Math.cos(angle) < 0 ? -1 : 1;
 
-  // Wet glistening black puddle directly under the entity
-  ctx.fillStyle = 'rgba(5, 5, 8, 0.78)';
+  const bodyColor = hitFlash ? '#e2e8f0' : '#040406';
+  const midColor = hitFlash ? '#cbd5e1' : '#101219';
+  const rimColor = hitFlash ? '#ffffff' : '#3a4357';
+  const dripColor = '#07070b';
+
+  // Wet glistening black puddle directly under the giant entity
+  ctx.fillStyle = 'rgba(4, 4, 7, 0.84)';
   ctx.beginPath();
-  ctx.ellipse(0, 14, 28 + (isLunging ? 8 : 0), 12, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 16, 36 + (isLunging ? 12 : 0), 15, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(148, 168, 194, 0.22)';
-  ctx.fillRect(-12, 12, 9, 2);
-  ctx.fillRect(6, 16, 7, 2);
+  ctx.fillStyle = 'rgba(165, 188, 218, 0.28)';
+  ctx.fillRect(-18, 13, 12, 2);
+  ctx.fillRect(8, 18, 10, 2);
+  ctx.fillRect(-4, 21, 7, 1.5);
 
   // Crimson-black pounce telegraph ring during Lunge windup!
   if (isWindingUp) {
-    ctx.strokeStyle = 'rgba(255, 28, 66, 0.85)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(255, 24, 62, 0.9)';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(0, 10, 38, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 12, 46, 21, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  const bodyColor = hitFlash ? '#e2e8f0' : '#050507';
-  const rimColor = hitFlash ? '#ffffff' : '#2c3342';
-  const dripColor = '#09090d';
-
-  // 4 Articulated Spindly Wet Black Limbs (2-segment IK crawl stride!)
+  // 4 Articulated Giant Spindly Wet Black Limbs (2-segment IK crawl stride + elongated claws!)
   const legOffsets = [
     { side: -1, front: 1, phase: 0 },
     { side: 1, front: 1, phase: Math.PI },
@@ -204,87 +206,125 @@ function drawHollowCrawler(
     { side: 1, front: -1, phase: Math.PI * 1.5 },
   ];
 
-  const torsoY = -14 + crouchAmt * 10 + Math.sin(stride * 2) * 2.2;
-  const headX = faceSign * (14 + crouchAmt * 13);
-  const headY = torsoY - (18 - crouchAmt * 15); // Sharply ducked low to avoid low Backrooms ceiling!
+  const torsoY = -20 + crouchAmt * 11 + Math.sin(stride * 2) * 2.4;
+  const headX = faceSign * (18 + crouchAmt * 17);
+  const headY = torsoY - (22 - crouchAmt * 18); // Sharply bowed low beneath acoustic ceiling!
 
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const lg of legOffsets) {
     const sw = Math.sin(stride + lg.phase);
-    const lift = Math.max(0, Math.cos(stride + lg.phase)) * 10;
-    const rootX = lg.front * faceSign * 10;
+    const lift = Math.max(0, Math.cos(stride + lg.phase)) * 12;
+    const rootX = lg.front * faceSign * 13;
     const rootY = torsoY + 2;
-    const footX = lg.front * faceSign * 22 + sw * 16;
-    const footY = 12 + lg.side * 6 - lift;
-    // High bent insectoid/humanoid elbow/knee joint hunched below low ceiling
-    const kneeX = (rootX + footX) * 0.5 + lg.side * 8;
-    const kneeY = Math.min(rootY, footY) - (14 + (1 - crouchAmt) * 8);
+    const footX = lg.front * faceSign * 28 + sw * 20;
+    const footY = 15 + lg.side * 7 - lift;
+    // Tall bent spider-humanoid elbow/knee joint hunched tightly below low ceiling
+    const kneeX = (rootX + footX) * 0.5 + lg.side * 11;
+    const kneeY = Math.min(rootY, footY) - (19 + (1 - crouchAmt) * 10);
 
     // Thick wet black outer limb
     ctx.strokeStyle = bodyColor;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7.5;
     ctx.beginPath();
     ctx.moveTo(rootX, rootY);
     ctx.lineTo(kneeX, kneeY);
     ctx.lineTo(footX, footY);
     ctx.stroke();
 
+    // Knobby joint bulge
+    ctx.fillStyle = midColor;
+    ctx.beginPath();
+    ctx.arc(kneeX, kneeY, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
     // Wet specular highlight streak along slimy black skin
     ctx.strokeStyle = rimColor;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(rootX, rootY - 1);
     ctx.lineTo(kneeX, kneeY - 1);
+    ctx.lineTo((kneeX + footX) * 0.5, (kneeY + footY) * 0.5 - 1);
     ctx.stroke();
 
-    // Sharp clawed fingers digging into carpet
+    // Three elongated razor claws digging into damp carpet
     ctx.fillStyle = bodyColor;
-    ctx.fillRect(Math.round(footX - 3), Math.round(footY - 1), 6, 4);
+    ctx.fillRect(Math.round(footX - 4), Math.round(footY - 1), 9, 3.5);
+    ctx.fillRect(Math.round(footX + faceSign * 3), Math.round(footY + 1), 4, 2.5);
+    ctx.fillRect(Math.round(footX - faceSign * 2), Math.round(footY + 2), 3, 2.5);
   }
 
-  // Hunched Elongated Spine / Wet Tar Torso
+  // Massive Hunched Elongated Spine / Wet Tar Torso
   ctx.save();
   ctx.fillStyle = bodyColor;
   ctx.beginPath();
-  ctx.ellipse(0, torsoY, 20 + crouchAmt * 6, 13 - crouchAmt * 3, faceSign * 0.15 * crouchAmt, 0, Math.PI * 2);
+  ctx.ellipse(0, torsoY, 26 + crouchAmt * 8, 16 - crouchAmt * 3.5, faceSign * 0.16 * crouchAmt, 0, Math.PI * 2);
   ctx.fill();
-  // Spine ribs & glossy wet water highlights on arched back
+  // Protruding jagged wet dorsal vertebrae ridges scraping low ceiling!
+  for (let v = -3; v <= 3; v++) {
+    const vx = v * 6.5;
+    const vy = torsoY - 12 + Math.abs(v) * 1.4;
+    ctx.fillStyle = bodyColor;
+    ctx.fillRect(Math.round(vx - 2), Math.round(vy - 3), 4, 6);
+    ctx.fillStyle = rimColor;
+    ctx.fillRect(Math.round(vx - 1), Math.round(vy - 2), 2, 2);
+  }
+  // Glossy wet water highlights across hunched back
   ctx.fillStyle = rimColor;
-  ctx.fillRect(-10, torsoY - 7, 16, 2);
-  ctx.fillRect(-4, torsoY - 4, 10, 2);
-  // Hanging viscous slime/water drips falling off belly & spine!
-  for (let d = -2; d <= 2; d++) {
-    const dropCycle = (tSec * 2.4 + d * 0.71) % 1;
+  ctx.fillRect(-14, torsoY - 8, 22, 2);
+  ctx.fillRect(-6, torsoY - 4, 14, 2);
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.35)';
+  ctx.fillRect(-10, torsoY - 8, 7, 1.5);
+  // Hanging viscous slime/water strings & drips falling off belly & spine!
+  for (let d = -3; d <= 3; d++) {
+    const dropCycle = (tSec * 2.3 + d * 0.63) % 1;
     const dx = d * 7;
-    const dy = torsoY + 6 + dropCycle * 16;
+    const dy = torsoY + 8 + dropCycle * 20;
     ctx.fillStyle = dripColor;
-    ctx.fillRect(Math.round(dx), Math.round(torsoY + 5), 2, Math.round(4 + (1 - dropCycle) * 5));
-    ctx.fillRect(Math.round(dx), Math.round(dy), 2, 3);
+    ctx.fillRect(Math.round(dx), Math.round(torsoY + 6), 2.5, Math.round(6 + (1 - dropCycle) * 7));
+    ctx.fillRect(Math.round(dx), Math.round(dy), 2.5, 4);
   }
   ctx.restore();
 
-  // Ducked Head (Bowed forward beneath low ceiling, trembling slightly, twin piercing white pinprick eyes!)
-  const headTwitchX = Math.sin(tSec * 41) > 0.85 ? (Math.random() - 0.5) * 4 : 0;
-  const headTwitchY = Math.cos(tSec * 37) > 0.85 ? (Math.random() - 0.5) * 3 : 0;
+  // Giant Bowed Skull (Pressed down beneath low ceiling, trembling violently, wide black slit maw & twin piercing pinprick eyes!)
+  const headTwitchX = Math.sin(tSec * 41) > 0.84 ? (Math.random() - 0.5) * 4.5 : 0;
+  const headTwitchY = Math.cos(tSec * 37) > 0.84 ? (Math.random() - 0.5) * 3.5 : 0;
   const hx = Math.round(headX + headTwitchX);
   const hy = Math.round(headY + headTwitchY);
 
+  // Thick bent neck connecting hunched spine to bowed skull
+  ctx.strokeStyle = bodyColor;
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(faceSign * 14, torsoY - 4);
+  ctx.quadraticCurveTo(faceSign * 22, torsoY - 14, hx, hy);
+  ctx.stroke();
+
   ctx.fillStyle = bodyColor;
   ctx.beginPath();
-  ctx.ellipse(hx, hy, 11, 13, faceSign * 0.35, 0, Math.PI * 2);
+  ctx.ellipse(hx, hy, 14, 16, faceSign * 0.38, 0, Math.PI * 2);
   ctx.fill();
-  // Wet sheen on pitch-black skull
+  // Wet glistening sheen on pitch-black skull
   ctx.fillStyle = rimColor;
-  ctx.fillRect(hx - 4, hy - 9, 6, 2);
+  ctx.fillRect(hx - 6, hy - 11, 9, 2.5);
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.35)';
+  ctx.fillRect(hx - 4, hy - 11, 4, 1.5);
+  // Gaping dark wet jaw slit with faint jagged pale teeth hints
+  ctx.fillStyle = '#1b0308';
+  ctx.fillRect(hx + faceSign * 2 - 4, hy + 4, 8, 5 + (isLunging ? 3 : 0));
+  ctx.fillStyle = '#d6d3d1';
+  ctx.fillRect(hx + faceSign * 2 - 3, hy + 4, 1.5, 2);
+  ctx.fillRect(hx + faceSign * 2, hy + 4, 1.5, 2.5);
+  ctx.fillRect(hx + faceSign * 2 + 3, hy + 4, 1.5, 2);
   // Dripping wet jaw tendrils
   ctx.fillStyle = dripColor;
-  ctx.fillRect(hx - 4, hy + 8, 2, 6 + Math.round(Math.sin(tSec * 9) * 2));
-  ctx.fillRect(hx + 2, hy + 9, 2, 5 + Math.round(Math.cos(tSec * 11) * 2));
+  ctx.fillRect(hx - 5, hy + 10, 2.5, 9 + Math.round(Math.sin(tSec * 9) * 3));
+  ctx.fillRect(hx + 2, hy + 11, 2.5, 8 + Math.round(Math.cos(tSec * 11) * 3));
+  ctx.fillRect(hx + faceSign * 6, hy + 9, 2, 7 + Math.round(Math.sin(tSec * 13) * 2));
   // Piercing tiny pale white pinprick eyes staring dead at the player!
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(hx + faceSign * 3 - 2, hy - 2, 2, 2);
-  ctx.fillRect(hx + faceSign * 3 + 3, hy - 2, 2, 2);
+  ctx.fillRect(hx + faceSign * 4 - 3, hy - 3, 2.5, 2.5);
+  ctx.fillRect(hx + faceSign * 4 + 3, hy - 3, 2.5, 2.5);
 
   ctx.restore();
 }
@@ -366,43 +406,43 @@ export function drawHollowWorldLayer(
       const splitGap = 3 + p * 22;
       drawDisguisedNpc(ctx, st.x, st.y, tSec, (Math.random() - 0.5) * 5, 0, true, 1, splitGap);
     } else if (el < 2250) {
-      // Stage 3: Pitch-black slimy monster crawls out of split corpse!
+      // Stage 3: Towering pitch-black slimy nightmare bursts out of split human shell!
       const p = (el - 1550) / 700;
       const ang = Math.atan2(playerY - st.y, playerX - st.x);
-      drawHollowCrawler(ctx, st.x, st.y - p * 8, ang, tSec * 6, tSec, 0.15, false, false, false, 0.55 + p * 0.55);
+      drawHollowCrawler(ctx, st.x, st.y - p * 18, ang, tSec * 6, tSec, 0.08, false, false, false, 0.72 + p * 1.55);
     } else {
-      // Stage 4: Hits low acoustic ceiling (plaster dust falls!) -> ducks head sharply & drops into 4-leg crawl!
+      // Stage 4: Massive hunched back slams into low acoustic ceiling (heavy plaster dust falls!) -> ducks head sharply & drops into 4-leg crawl!
       const p = Math.min(1, (el - 2250) / 650);
       const ang = Math.atan2(playerY - st.y, playerX - st.x);
-      // Falling ceiling dust particles
-      ctx.fillStyle = 'rgba(224, 214, 168, 0.75)';
-      for (let i = 0; i < 14; i++) {
-        const dx = st.x + Math.sin(i * 19.7) * 32;
-        const dy = st.y - 54 + ((p * 75 + i * 9) % 75);
-        ctx.fillRect(Math.round(dx), Math.round(dy), 3, 3);
+      // Heavy falling ceiling plaster & dust particles across giant silhouette
+      ctx.fillStyle = 'rgba(224, 214, 168, 0.85)';
+      for (let i = 0; i < 26; i++) {
+        const dx = st.x + Math.sin(i * 19.7) * 76;
+        const dy = st.y - 110 + ((p * 125 + i * 11) % 125);
+        ctx.fillRect(Math.round(dx), Math.round(dy), i % 3 === 0 ? 5 : 3, i % 3 === 0 ? 5 : 3);
       }
-      drawHollowCrawler(ctx, st.x, st.y, ang, tSec * 12, tSec, 0.15 + p * 0.85, p > 0.65, false, false, 1.1);
+      drawHollowCrawler(ctx, st.x, st.y, ang, tSec * 10, tSec, 0.1 + p * 0.9, p > 0.62, false, false, 2.28);
     }
   } else if (st.phase === 'hunting') {
-    // Active Viscous Tendril Snare snapping down hallway
+    // Active Thick Viscous Tendril Snare snapping down hallway
     if (st.tendril) {
       const tp = Math.min(1, (now - st.tendril.bornAt) / st.tendril.durationMs);
       const reach = tp < 0.35 ? tp / 0.35 : Math.max(0, 1 - (tp - 0.35) / 0.65);
       const ex = st.tendril.x + (st.tendril.tx - st.tendril.x) * reach;
       const ey = st.tendril.y + (st.tendril.ty - st.tendril.y) * reach;
-      ctx.strokeStyle = '#07070a';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#060609';
+      ctx.lineWidth = 13;
       ctx.beginPath();
       ctx.moveTo(st.tendril.x, st.tendril.y);
       ctx.quadraticCurveTo(
-        (st.tendril.x + ex) * 0.5 + Math.sin(tSec * 40) * 16,
-        (st.tendril.y + ey) * 0.5 + Math.cos(tSec * 40) * 16,
+        (st.tendril.x + ex) * 0.5 + Math.sin(tSec * 40) * 20,
+        (st.tendril.y + ey) * 0.5 + Math.cos(tSec * 40) * 20,
         ex,
         ey
       );
       ctx.stroke();
-      ctx.strokeStyle = '#525b70';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#64708a';
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
 
@@ -417,27 +457,30 @@ export function drawHollowWorldLayer(
       now < st.lungeWindupUntil,
       now < st.lungeUntil,
       now < st.hitFlashUntil,
-      1.12
+      2.35
     );
 
-    // Compact Horror HP Bar above entity
+    // Towering Horror HP Bar above giant entity
     const hpPct = Math.max(0, Math.min(1, st.hp / Math.max(1, st.maxHp)));
-    const bw = 66;
+    const bw = 112;
     const bx = Math.round(st.x - bw / 2);
-    const by = Math.round(st.y - 46);
-    ctx.fillStyle = 'rgba(8, 6, 10, 0.86)';
-    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    const by = Math.round(st.y - 102);
+    ctx.fillStyle = 'rgba(8, 6, 10, 0.9)';
+    ctx.fillRect(bx - 2, by - 2, bw + 4, 10);
     ctx.fillStyle = '#be123c';
-    ctx.fillRect(bx, by, Math.round(bw * hpPct), 5);
-    ctx.font = 'bold 10px monospace';
+    ctx.fillRect(bx, by, Math.round(bw * hpPct), 6);
+    ctx.font = 'bold 12px monospace';
     ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#050508';
+    ctx.strokeText('HẮC NỊCH THỂ', st.x, by - 6);
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText('HẮC NỊCH THỂ', st.x, by - 4);
+    ctx.fillText('HẮC NỊCH THỂ', st.x, by - 6);
   } else if (st.phase === 'dead') {
     const deadP = Math.min(1, (now - st.deadAt) / 3000);
     ctx.fillStyle = `rgba(6, 6, 9, ${(0.9 * (1 - deadP * 0.4)).toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(st.x, st.y + 8, 34 + deadP * 18, 16 + deadP * 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(st.x, st.y + 16, 74 + deadP * 38, 34 + deadP * 18, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
