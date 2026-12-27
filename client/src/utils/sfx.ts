@@ -844,6 +844,70 @@ class CultivationAudio {
     [440, 587.33, 659.25, 880, 1174.66].forEach((f, idx) => this.tone(f, f * 1.015, 0.48, 'triangle', 0.065, 0.12 + idx * 0.05));
     this.noise(0.42, 1200, 0.8, 0.13, 0.15);
   }
+
+  backroomsHollow(cue: 'lure_cry' | 'rip' | 'screech' | 'lunge' | 'tendril' | 'blackout' | 'maul' | 'shred_death' | 'hollow_die') {
+    if (!this.enabled) return;
+    if (cue === 'lure_cry') {
+      // Uncanny echoing human-mimicry formant cry ("Cứu...") down a damp hallway
+      this.tone(415, 360, 0.42, 'triangle', 0.06, 0);
+      this.tone(830, 710, 0.38, 'sine', 0.032, 0.04);
+      this.tone(365, 310, 0.55, 'triangle', 0.045, 0.44);
+      return;
+    }
+    if (cue === 'rip') {
+      // Visceral wet flesh-tearing + bone crack + squelching slime
+      this.noise(0.55, 680, 0.9, 0.24, 0);
+      this.noise(0.38, 1950, 1.4, 0.18, 0.08);
+      this.tone(160, 42, 0.52, 'sawtooth', 0.16, 0.04);
+      this.noise(0.32, 420, 1.8, 0.16, 0.34);
+      return;
+    }
+    if (cue === 'screech') {
+      // Distorted inhuman wet-metallic shriek
+      this.tone(1280, 420, 0.72, 'sawtooth', 0.12, 0);
+      this.tone(1345, 390, 0.72, 'square', 0.075, 0.03);
+      this.noise(0.65, 2400, 1.6, 0.15, 0.04);
+      return;
+    }
+    if (cue === 'lunge') {
+      // Coiled wet hiss -> sudden whip pounce
+      this.noise(0.28, 1500, 1.2, 0.14, 0);
+      this.tone(320, 88, 0.32, 'sawtooth', 0.11, 0.24);
+      return;
+    }
+    if (cue === 'tendril') {
+      // Wet whip snap
+      this.noise(0.18, 2200, 1.5, 0.15, 0);
+      this.tone(580, 140, 0.16, 'triangle', 0.09, 0.02);
+      return;
+    }
+    if (cue === 'blackout') {
+      // Heavy electrical breaker slam + ballast power-down groan
+      this.tone(120, 38, 0.45, 'sawtooth', 0.16, 0);
+      this.noise(0.12, 3200, 2.2, 0.14, 0);
+      return;
+    }
+    if (cue === 'maul') {
+      // Heavy wet claw tear impact
+      this.noise(0.22, 920, 0.8, 0.22, 0);
+      this.tone(145, 38, 0.24, 'sawtooth', 0.18, 0);
+      return;
+    }
+    if (cue === 'shred_death') {
+      // Horrific multi-rip tearing barrage -> eerie single drip into blackout!
+      this.noise(0.65, 760, 0.7, 0.26, 0);
+      this.noise(0.45, 2100, 1.2, 0.2, 0.15);
+      this.tone(130, 28, 0.75, 'sawtooth', 0.22, 0);
+      this.noise(0.35, 1100, 1.1, 0.2, 0.45);
+      // Hollow water drip in pitch silence
+      this.tone(720, 1180, 0.06, 'sine', 0.06, 1.35);
+      this.tone(680, 1120, 0.06, 'sine', 0.05, 1.95);
+      return;
+    }
+    // hollow_die: boiling black slime dissolving
+    this.tone(240, 52, 0.85, 'sawtooth', 0.14, 0);
+    this.noise(0.9, 640, 1.2, 0.16, 0.05);
+  }
 }
 
 export const sfx = new CultivationAudio();

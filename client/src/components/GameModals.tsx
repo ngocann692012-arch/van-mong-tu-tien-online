@@ -817,6 +817,10 @@ export const GameModals: React.FC<Props> = ({
                           self.titleId === 'backrooms_escapee' ||
                           (self.claimedAchievements || []).includes('backrooms_escapee')
                         ),
+                        hollowDefeated: Boolean(
+                          self.titleId === 'hollow_survivor' ||
+                          (self.claimedAchievements || []).includes('hollow_survivor')
+                        ),
                       });
                       const equipped = self.titleId === t.id;
                       return (

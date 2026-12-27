@@ -70,7 +70,7 @@ interface Props {
   onOpenGuide?: () => void;
   nearbyNpc?: WorldEntityState | null;
   onInteractNpc?: (ent: WorldEntityState) => void;
-  backroomsNearby?: { kind: 'almond' | 'exit'; id: string; label: string } | null;
+  backroomsNearby?: { kind: 'almond' | 'exit' | 'hollow_npc'; id: string; label: string } | null;
   onBackroomsAction?: () => void;
   onAdminLeaveBackrooms?: () => void;
   ss2BossPhase?: number;
@@ -1756,7 +1756,7 @@ export const HudOverlay: React.FC<Props> = ({
               boxShadow: '0 4px 0 #121006, 0 0 20px rgba(236, 224, 146, 0.48)',
             }}
           >
-            <PixelIcon name={backroomsNearby.kind === 'exit' ? 'key' : 'flask'} size={15} />
+            <PixelIcon name={backroomsNearby.kind === 'exit' ? 'key' : backroomsNearby.kind === 'hollow_npc' ? 'chat' : 'flask'} size={15} />
             <span>[E] {backroomsNearby.label}</span>
           </button>
         </div>

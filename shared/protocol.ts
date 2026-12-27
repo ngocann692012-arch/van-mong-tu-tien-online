@@ -495,6 +495,11 @@ export type ClientMessage =
   | { type: 'minigame_stone_cut'; tier: 'pham' | 'linh' | 'hondon' }
   | { type: 'claim_codex_milestone'; milestoneId: string }
   | { type: 'buy_wandering_offer'; offerIdx: number }
+  | { type: 'enter_backrooms_l0' }
+  | { type: 'leave_backrooms_l0'; exitId?: string }
+  | { type: 'backrooms_pickup'; itemId: string }
+  | { type: 'backrooms_hollow_killed' }
+  | { type: 'backrooms_player_died' }
   | { type: 'dash'; angle?: number };
 
 // Server -> Client WebSocket messages
@@ -555,6 +560,7 @@ export type ServerMessage =
   | { type: 'ss2_kernel_cmd'; commandText: string; kind: string; terminalLines: string[]; durationMs: number }
   | { type: 'ss2_victory'; spiritStones: number; immortalJade: number; titleName: string; architectWarning?: string }
   | { type: 'backrooms_escaped'; spiritStones: number; immortalJade: number; titleName: string; distanceChunks: number }
+  | { type: 'backrooms_hollow_reward'; spiritStones: number; immortalJade: number; titleName: string }
   | {
       type: 'minigame_stone_result';
       tier: 'pham' | 'linh' | 'hondon';

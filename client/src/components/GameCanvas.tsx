@@ -42,6 +42,18 @@ import {
   getPvpSuperCameraMod,
   type PvpSuperAnimState,
 } from '../utils/pvpSuperAnim';
+import {
+  applyPlayerAttackToHollow,
+  createInitialHollowState,
+  startHollowTransformation,
+  stepHollowEngine,
+  triggerPlayerShredDeath,
+  type HollowEntityState,
+} from '../../../shared/backroomsEntityEngine';
+import {
+  drawHollowScreenOverlay,
+  drawHollowWorldLayer,
+} from '../utils/backroomsEntityRenderer';
 import { sfx } from '../utils/sfx';
 import { getCachedMapImage, getSeaPreviewImage, preloadMapImage, preloadMapImagesBatch, warmAllSeaPreviews } from '../utils/mapImageCache';
 import {
@@ -440,9 +452,18 @@ interface Props {
   collectedAlmonds?: string[];
   backroomsSanityBoostSeq?: number;
   onBackroomsEnterReady?: () => void;
-  onBackroomsNearbyChange?: (nearby: { kind: 'almond' | 'exit'; id: string; label: string } | null) => void;
+  onBackroomsNearbyChange?: (nearby: { kind: 'almond' | 'exit' | 'hollow_npc'; id: string; label: string } | null) => void;
   onBackroomsPickup?: (itemId: string) => void;
   onBackroomsExit?: (exitId: string) => void;
+  hollowDialogueOpen?: boolean;
+  hollowRuptureSeq?: number;
+  backroomsAttackEvent?: { seq: number; damage: number; range: number; isUlt: boolean } | null;
+  backroomsHealEventSeq?: number;
+  onBackroomsOpenHollowNpc?: () => void;
+  onBackroomsMimicChat?: (msg: { sender: string; text: string; distorted: boolean }) => void;
+  onBackroomsHollowDefeated?: () => void;
+  onBackroomsPlayerShredDead?: () => void;
+  onBackroomsLocalHpChange?: (hp: number) => void;
   pvpSuperTrigger?: Omit<PvpSuperAnimState, 'startedAt' | 'durationMs'> | null;
 }
 
@@ -491,6 +512,15 @@ export const GameCanvas: React.FC<Props> = ({
   onBackroomsNearbyChange,
   onBackroomsPickup,
   onBackroomsExit,
+  hollowDialogueOpen = false,
+  hollowRuptureSeq = 0,
+  backroomsAttackEvent = null,
+  backroomsHealEventSeq = 0,
+  onBackroomsOpenHollowNpc,
+  onBackroomsMimicChat,
+  onBackroomsHollowDefeated,
+  onBackroomsPlayerShredDead,
+  onBackroomsLocalHpChange,
   pvpSuperTrigger = null,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -511,6 +541,7 @@ export const GameCanvas: React.FC<Props> = ({
     ss2RitualVanished,
     backroomsNoclipCharge,
     collectedAlmonds,
+    hollowDialogueOpen,
   });
   stateRef.current = {
     self,
@@ -528,6 +559,7 @@ export const GameCanvas: React.FC<Props> = ({
     ss2RitualVanished,
     backroomsNoclipCharge,
     collectedAlmonds,
+    hollowDialogueOpen,
   };
 
   const callbacksRef = useRef({
@@ -543,6 +575,11 @@ export const GameCanvas: React.FC<Props> = ({
     onBackroomsNearbyChange,
     onBackroomsPickup,
     onBackroomsExit,
+    onBackroomsOpenHollowNpc,
+    onBackroomsMimicChat,
+    onBackroomsHollowDefeated,
+    onBackroomsPlayerShredDead,
+    onBackroomsLocalHpChange,
   });
   callbacksRef.current = {
     onClearAutoTarget,
@@ -557,6 +594,11 @@ export const GameCanvas: React.FC<Props> = ({
     onBackroomsNearbyChange,
     onBackroomsPickup,
     onBackroomsExit,
+    onBackroomsOpenHollowNpc,
+    onBackroomsMimicChat,
+    onBackroomsHollowDefeated,
+    onBackroomsPlayerShredDead,
+    onBackroomsLocalHpChange,
   };
   const lastNearbyNpcIdRef = useRef<string | null>(null);
   const lastBrNearbyKeyRef = useRef<string | null>(null);
@@ -570,7 +612,56 @@ export const GameCanvas: React.FC<Props> = ({
   const brSanityRef = useRef(100);
   const brHallucinationRef = useRef<BackroomsHallucination | null>(null);
   const brNextHallucAtRef = useRef(0);
+  const hollowRef = useRef<HollowEntityState | null>(null);
+  const brLocalHpRef = useRef<number>(self.maxHp || 1000);
   const pvpSuperRef = useRef<PvpSuperAnimState | null>(null);
+
+  useEffect(() => {
+    if (hollowRuptureSeq > 0 && hollowRef.current) {
+      startHollowTransformation(hollowRef.current, performance.now());
+    }
+  }, [hollowRuptureSeq]);
+
+  useEffect(() => {
+    if (backroomsHealEventSeq > 0 && stateRef.current.self.worldId === 'backrooms_l0') {
+      const mx = stateRef.current.self.maxHp || 1000;
+      brLocalHpRef.current = Math.min(mx, brLocalHpRef.current + Math.round(mx * 0.42));
+      callbacksRef.current.onBackroomsLocalHpChange?.(brLocalHpRef.current);
+    }
+  }, [backroomsHealEventSeq]);
+
+  useEffect(() => {
+    if (!backroomsAttackEvent || stateRef.current.self.worldId !== 'backrooms_l0') return;
+    const h = hollowRef.current;
+    if (!h) return;
+    const now = performance.now();
+    const res = applyPlayerAttackToHollow(
+      h,
+      localPosRef.current.x,
+      localPosRef.current.y,
+      backroomsAttackEvent.damage,
+      backroomsAttackEvent.range,
+      now,
+      backroomsAttackEvent.isUlt
+    );
+    if (res.hit) {
+      shakeRef.current.amp = Math.max(shakeRef.current.amp, backroomsAttackEvent.isUlt ? 10 : 5);
+      textListRef.current.push({
+        id: `br_hit_${now}_${Math.random()}`,
+        x: h.x + (Math.random() - 0.5) * 26,
+        y: h.y - 34,
+        text: `-${res.dmg.toLocaleString('en-US')}`,
+        color: backroomsAttackEvent.isUlt ? '#ffe28a' : '#ff6b8b',
+        kind: backroomsAttackEvent.isUlt ? 'crit' : 'damage',
+        startedAt: now,
+      });
+      if (res.killed) {
+        sfx.backroomsHollow('hollow_die');
+        shakeRef.current.amp = Math.max(shakeRef.current.amp, 16);
+        callbacksRef.current.onBackroomsHollowDefeated?.();
+      }
+    }
+  }, [backroomsAttackEvent]);
 
   useEffect(() => {
     if (pvpSuperTrigger) {
@@ -1240,14 +1331,27 @@ export const GameCanvas: React.FC<Props> = ({
         }
       }
 
-      if (isStunned || brDropLockMove) {
+      const hLockMove =
+        curSelf.worldId === 'backrooms_l0' &&
+        Boolean(
+          hollowRef.current &&
+            (hollowRef.current.phase === 'transforming' ||
+              hollowRef.current.phase === 'dialogue' ||
+              hollowRef.current.playerDeathActive)
+        );
+      if (isStunned || brDropLockMove || hLockMove) {
         dx = 0;
         dy = 0;
       } else if ((curSelf.controlsInvertedUntil || 0) > Date.now()) {
         dx = -dx;
         dy = -dy;
       }
-      const speed = (curSelf.flying && curSelf.worldId !== 'backrooms_l0' ? 410 : 230) * Math.max(0.75, 1 + (curSelf.talentSpeedPct || 0) / 100);
+      const hSlowMult =
+        curSelf.worldId === 'backrooms_l0' && hollowRef.current && now < hollowRef.current.playerSlowUntil ? 0.55 : 1;
+      const speed =
+        (curSelf.flying && curSelf.worldId !== 'backrooms_l0' ? 410 : 230) *
+        Math.max(0.75, 1 + (curSelf.talentSpeedPct || 0) / 100) *
+        hSlowMult;
       let vx = 0;
       let vy = 0;
       if (Math.hypot(dx, dy) > 0.05) {
@@ -1286,8 +1390,70 @@ export const GameCanvas: React.FC<Props> = ({
         }
       }
 
-      // Backrooms Level 0 Sanity Drift, Psychological Hallucinations & Nearby Almond Water / Exit Anomaly
+      // Backrooms Level 0 Sanity Drift, Independent Predator AI (Hắc Nịch Thể), Hallucinations & Nearby Interactables
       if (curSelf.worldId === 'backrooms_l0') {
+        if (!hollowRef.current) {
+          hollowRef.current = createInitialHollowState(now, curSelf.combatPower || 50_000);
+          brLocalHpRef.current = curSelf.maxHp || 1000;
+          callbacksRef.current.onBackroomsLocalHpChange?.(brLocalHpRef.current);
+        }
+        const hState = hollowRef.current;
+        if (stateRef.current.hollowDialogueOpen && hState.phase === 'luring') {
+          hState.phase = 'dialogue';
+        } else if (!stateRef.current.hollowDialogueOpen && hState.phase === 'dialogue') {
+          hState.phase = 'luring';
+        }
+        const playerDashing = (curSelf.cooldowns?.['dash'] || 0) - Date.now() > 2100;
+        const hOut = stepHollowEngine(
+          hState,
+          dt,
+          now,
+          lp.x,
+          lp.y,
+          lp.facing,
+          Boolean(curSelf.godMode),
+          playerDashing
+        );
+        if (hOut.sfxCue) sfx.backroomsHollow(hOut.sfxCue);
+        if (hOut.cameraShake) shakeRef.current.amp = Math.max(shakeRef.current.amp, hOut.cameraShake);
+        if (hOut.chatBroadcast) callbacksRef.current.onBackroomsMimicChat?.(hOut.chatBroadcast);
+        if (hOut.floatingText) {
+          textListRef.current.push({
+            id: `br_ft_${now}_${Math.random()}`,
+            x: hOut.floatingText.x,
+            y: hOut.floatingText.y,
+            text: hOut.floatingText.text,
+            color: hOut.floatingText.color,
+            kind: 'damage',
+            startedAt: now,
+          });
+        }
+        if (hOut.playerDamagePct && !curSelf.godMode && !hState.playerDeathActive) {
+          const maxHp = Math.max(100, curSelf.maxHp || 1000);
+          const dmgVal = Math.max(1, Math.round(maxHp * hOut.playerDamagePct));
+          brLocalHpRef.current = Math.max(0, brLocalHpRef.current - dmgVal);
+          callbacksRef.current.onBackroomsLocalHpChange?.(brLocalHpRef.current);
+          shakeRef.current.flashAlpha = 0.42;
+          shakeRef.current.flashColor = '#b91c1c';
+          textListRef.current.push({
+            id: `br_pdmg_${now}_${Math.random()}`,
+            x: lp.x,
+            y: lp.y - 36,
+            text: `-${dmgVal.toLocaleString('en-US')}`,
+            color: '#ff2a55',
+            kind: 'crit',
+            startedAt: now,
+          });
+          if (brLocalHpRef.current <= 0) {
+            triggerPlayerShredDeath(hState, lp.x, lp.y, now);
+            sfx.backroomsHollow('shred_death');
+            shakeRef.current.amp = 22;
+          }
+        }
+        if (hOut.openDeathModal) {
+          callbacksRef.current.onBackroomsPlayerShredDead?.();
+        }
+
         const distChunks = Math.hypot(lp.x - BR_SPAWN.x, lp.y - BR_SPAWN.y) / BR_CHUNK_PX;
         brSanityRef.current = Math.max(18, brSanityRef.current - dt * (0.32 + Math.min(0.4, distChunks * 0.04)));
 
@@ -1324,13 +1490,27 @@ export const GameCanvas: React.FC<Props> = ({
         }
 
         const collectedSet = new Set(stateRef.current.collectedAlmonds || []);
-        const nearExit = findBackroomsExitNear(lp.x, lp.y, 88);
-        const nearAlmond = !nearExit ? findBackroomsAlmondNear(lp.x, lp.y, 68) : null;
+        const nearHollowNpc =
+          hState.phase === 'luring' && Math.hypot(lp.x - hState.x, lp.y - hState.y) <= 95;
+        const nearExit = !nearHollowNpc ? findBackroomsExitNear(lp.x, lp.y, 88) : null;
+        const nearAlmond = !nearHollowNpc && !nearExit ? findBackroomsAlmondNear(lp.x, lp.y, 68) : null;
         const validAlmond = nearAlmond && !collectedSet.has(nearAlmond.id) ? nearAlmond : null;
-        const nextBrKey = nearExit ? `exit:${nearExit.id}` : validAlmond ? `almond:${validAlmond.id}` : null;
+        const nextBrKey = nearHollowNpc
+          ? 'hollow_npc:lam_thanh'
+          : nearExit
+            ? `exit:${nearExit.id}`
+            : validAlmond
+              ? `almond:${validAlmond.id}`
+              : null;
         if (nextBrKey !== lastBrNearbyKeyRef.current) {
           lastBrNearbyKeyRef.current = nextBrKey;
-          if (nearExit) {
+          if (nearHollowNpc) {
+            callbacksRef.current.onBackroomsNearbyChange?.({
+              kind: 'hollow_npc',
+              id: 'lam_thanh',
+              label: 'Nói chuyện: Lâm Thanh',
+            });
+          } else if (nearExit) {
             callbacksRef.current.onBackroomsNearbyChange?.({
               kind: 'exit',
               id: nearExit.id,
@@ -1347,6 +1527,7 @@ export const GameCanvas: React.FC<Props> = ({
           }
         }
       } else {
+        hollowRef.current = null;
         if (lastBrNearbyKeyRef.current !== null) {
           lastBrNearbyKeyRef.current = null;
           callbacksRef.current.onBackroomsNearbyChange?.(null);
@@ -1506,7 +1687,13 @@ export const GameCanvas: React.FC<Props> = ({
       }
       const superShakeX = superCam && superCam.shakeAmp > 0 ? (Math.random() - 0.5) * 2 * superCam.shakeAmp : 0;
       const superShakeY = superCam && superCam.shakeAmp > 0 ? (Math.random() - 0.5) * 2 * superCam.shakeAmp : 0;
-      const zoom = cam.zoom * (1 + shk.zoomPunch) * (superCam ? superCam.zoomMult : 1) * dpr;
+      const hTransformCamZoom =
+        curSelf.worldId === 'backrooms_l0' && hollowRef.current && hollowRef.current.phase === 'transforming'
+          ? 1.28
+          : curSelf.worldId === 'backrooms_l0' && hollowRef.current && hollowRef.current.playerDeathActive
+            ? 1.34
+            : 1;
+      const zoom = cam.zoom * (1 + shk.zoomPunch) * (superCam ? superCam.zoomMult : 1) * hTransformCamZoom * dpr;
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#0d1424';
@@ -3153,6 +3340,9 @@ export const GameCanvas: React.FC<Props> = ({
           }
         } else {
           const p = item.p;
+          if (item.isSelf && curSelf.worldId === 'backrooms_l0' && hollowRef.current?.playerDeathActive) {
+            continue;
+          }
           const realm = REALMS[Math.min(REALMS.length - 1, p.realmId)];
           const bridgeLift = getBridgeElevationAt(p.x, p.y, p.flying, curSelf.worldId);
           let noclipYOffset = 0;
@@ -3718,6 +3908,11 @@ export const GameCanvas: React.FC<Props> = ({
       }
       }
 
+      // Backrooms Level 0 Independent Predator Entity (Hắc Nịch Thể: Disguised NPC -> Rupture -> Low-Ceiling Crawler -> Shred-Death!)
+      if (isBackrooms && hollowRef.current) {
+        drawHollowWorldLayer(ctx, hollowRef.current, now, tSec, lp.x, lp.y);
+      }
+
       // Real-Time 60fps PvP Ultimate Super-Move World Choreography (Dragons, 28 Swords, Plasma Beam, Blood Eye, Stage)
       if (superAnim && superCam) {
         drawPvpSuperWorldLayer(ctx, superAnim, now, viewX, viewY, halfViewW * 2, halfViewH * 2);
@@ -3725,10 +3920,13 @@ export const GameCanvas: React.FC<Props> = ({
 
       ctx.restore();
 
-      // Backrooms Level 0 Claustrophobic Fluorescent Vignette & VHS Scanlines
+      // Backrooms Level 0 Claustrophobic Fluorescent Vignette & VHS Scanlines + Hollow Directional Arrow / Blackout / Shred Death
       if (isBackrooms) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         drawBackroomsAtmosphereOverlay(ctx, cw, ch, tSec, brSanityRef.current, brFrameMeta.inBlackout, brFrameMeta.flickerStrength);
+        if (hollowRef.current) {
+          drawHollowScreenOverlay(ctx, hollowRef.current, now, tSec, cw, ch, lp.x, lp.y);
+        }
       }
 
       // Ambient Screen-Space Pixel Weather (zero GC allocations, responsive to mobile & sea zones)
@@ -3976,8 +4174,17 @@ export const GameCanvas: React.FC<Props> = ({
     const { x: wx, y: wy } = worldPt;
 
     const now = Date.now();
-    // Click directly on Almond Water or Exit Anomaly inside Backrooms Level 0!
+    // Click directly on Disguised NPC, Almond Water or Exit Anomaly inside Backrooms Level 0!
     if (stateRef.current.self.worldId === 'backrooms_l0') {
+      const hSt = hollowRef.current;
+      if (hSt && hSt.phase === 'luring' && Math.hypot(wx - hSt.x, wy - hSt.y) <= 72) {
+        if (Math.hypot(localPosRef.current.x - hSt.x, localPosRef.current.y - hSt.y) <= 115) {
+          callbacksRef.current.onBackroomsOpenHollowNpc?.();
+          return;
+        }
+        clickTargetRef.current = { x: hSt.x, y: hSt.y };
+        return;
+      }
       const clickedExit = findBackroomsExitNear(wx, wy, 72);
       if (clickedExit) {
         if (Math.hypot(localPosRef.current.x - clickedExit.x, localPosRef.current.y - clickedExit.y) <= 95) {

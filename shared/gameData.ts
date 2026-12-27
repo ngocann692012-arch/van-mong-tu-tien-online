@@ -2132,7 +2132,7 @@ export interface TitleDef {
   unlockDesc: string;
   adminOnly?: boolean;
   glitch?: boolean;
-  glitchStyle?: 'paradox' | 'blood_moon' | 'liminal';
+  glitchStyle?: 'paradox' | 'blood_moon' | 'liminal' | 'hollow';
 }
 
 export const TITLES: TitleDef[] = [
@@ -2150,6 +2150,7 @@ export const TITLES: TitleDef[] = [
   { id: 'paradox_eraser', name: 'Kẻ Xóa Sổ Nghịch Lí', color: '#ff3ea5', unlockDesc: 'Đánh bại [Entity: Unknown] tại Vùng Lỗi', glitch: true, glitchStyle: 'paradox' },
   { id: 'tam_nguyet_slayer', name: 'Kẻ Phá Xiềng Tam Nguyệt', color: '#ff245b', unlockDesc: 'Giải cứu 3 NPC & tiêu diệt Boss Ẩn SS2 [Dị Hợp Thể · Tam Nguyệt]', glitch: true, glitchStyle: 'blood_moon' },
   { id: 'backrooms_escapee', name: 'Kẻ Thoát Khỏi Level 0', color: '#e8d46b', unlockDesc: 'Noclip xuống The Backrooms · Level 0 và tìm được Lối Thoát Thực Tại', glitch: true, glitchStyle: 'liminal' },
+  { id: 'hollow_survivor', name: 'Kẻ Sống Sót Qua Tiếng Kêu Cứu', color: '#e2e8f0', unlockDesc: 'Hạ gục Thực Thể Ký Sinh [Hắc Nịch Thể] tại The Backrooms · Level 0', glitch: true, glitchStyle: 'hollow' },
   { id: 'thien_dao', name: 'Thiên Đạo Chí Tôn', color: '#ffd56b', unlockDesc: 'Đặc quyền Đạo Tổ Admin', adminOnly: true },
 ];
 
@@ -2157,7 +2158,7 @@ export const TITLE_MAP: Record<string, TitleDef> = Object.fromEntries(TITLES.map
 
 export function isTitleUnlocked(
   titleId: string,
-  stats: { role: string; realmId: number; pillsCrafted: number; pvpKills: number; beastsKilled: number; unknownDefeated?: boolean; tamNguyetDefeated?: boolean; backroomsEscaped?: boolean }
+  stats: { role: string; realmId: number; pillsCrafted: number; pvpKills: number; beastsKilled: number; unknownDefeated?: boolean; tamNguyetDefeated?: boolean; backroomsEscaped?: boolean; hollowDefeated?: boolean }
 ): boolean {
   if (stats.role === 'admin') return true;
   switch (titleId) {
@@ -2189,6 +2190,8 @@ export function isTitleUnlocked(
       return Boolean(stats.tamNguyetDefeated);
     case 'backrooms_escapee':
       return Boolean(stats.backroomsEscaped);
+    case 'hollow_survivor':
+      return Boolean(stats.hollowDefeated);
     case 'thien_dao':
       return false;
     default:

@@ -1130,10 +1130,10 @@ export class GameWorldDO extends DurableObject<Env> {
           offlineReport,
           acSalt,
           serverTime: nowWs,
-          clientRev: '20261227-v14',
+          clientRev: '20261227-v15',
         };
         server.send(JSON.stringify(initMsg));
-        if (url.searchParams.get('cv') !== '20261227-v14') {
+        if (url.searchParams.get('cv') !== '20261227-v15') {
           server.send(
             JSON.stringify({
               type: 'toast',
@@ -2730,6 +2730,45 @@ export class GameWorldDO extends DurableObject<Env> {
         });
         break;
       }
+      case 'backrooms_hollow_killed': {
+        if (p.worldId !== 'backrooms_l0') return;
+        const alreadySlain = (p.claimedAchievements || []).includes('hollow_survivor');
+        const lastRew = this.backroomsLastRewardAt.get(p.id) || 0;
+        const rewardReady = !alreadySlain || now - lastRew >= 300_000;
+        const stones = rewardReady ? (alreadySlain ? 65_000 : 250_000) : 0;
+        const jade = rewardReady ? (alreadySlain ? 80 : 300) : 0;
+        if (rewardReady) {
+          this.backroomsLastRewardAt.set(p.id, now);
+          p.spiritStones += stones;
+          p.immortalJade += jade;
+          p.inventory['hanh_nhan_thuy'] = (p.inventory['hanh_nhan_thuy'] || 0) + (alreadySlain ? 2 : 5);
+        }
+        if (!alreadySlain) {
+          p.claimedAchievements = [...(p.claimedAchievements || []), 'hollow_survivor'];
+          p.titleId = 'hollow_survivor';
+        }
+        this.staticDirtyAccounts.add(p.id);
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, {
+          type: 'backrooms_hollow_reward',
+          spiritStones: stones,
+          immortalJade: jade,
+          titleName: 'Kẻ Sống Sót Qua Tiếng Kêu Cứu',
+        });
+        break;
+      }
+      case 'backrooms_player_died': {
+        if (p.worldId !== 'backrooms_l0') return;
+        p.hp = p.maxHp;
+        p.mp = p.maxMp;
+        this.leaveBackroomsLevel0(p, now, false);
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: 'Ngươi giật mình tỉnh giấc giữa Vân Mộng Đại Điện... quần áo vẫn còn mùi thảm ẩm mốc.',
+          tone: 'error',
+        });
+        break;
+      }
       case 'ss2_dialogue_choice':
         if (p.worldId === 'ss2') {
           this.handleSs2DialogueChoice(p, msg.npc, msg.choiceId, now);
@@ -3082,6 +3121,10 @@ export class GameWorldDO extends DurableObject<Env> {
               backroomsEscaped: Boolean(
                 p.titleId === 'backrooms_escapee' ||
                 (p.claimedAchievements || []).includes('backrooms_escapee')
+              ),
+              hollowDefeated: Boolean(
+                p.titleId === 'hollow_survivor' ||
+                (p.claimedAchievements || []).includes('hollow_survivor')
               ),
             })
           ) {

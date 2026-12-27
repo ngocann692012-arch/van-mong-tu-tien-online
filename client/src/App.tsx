@@ -34,6 +34,11 @@ import {
 } from './components/TamNguyetOverlays';
 import { FakeBrickBootOverlay } from './components/FakeBrickBootOverlay';
 import {
+  BackroomsDeathModal,
+  BackroomsMimicSubtitle,
+  BackroomsNpcLureModal,
+} from './components/BackroomsModals';
+import {
   resolvePvpSuperTheme,
   type PvpSuperAnimState,
   type PvpSuperTheme,
@@ -96,13 +101,21 @@ export function App() {
   const [autoTarget, setAutoTarget] = useState<{ x: number; y: number } | null>(null);
   const [backroomsNoclipCharge, setBackroomsNoclipCharge] = useState(0);
   const [backroomsDropSeq, setBackroomsDropSeq] = useState(0);
-  const [backroomsNearby, setBackroomsNearby] = useState<{ kind: 'almond' | 'exit'; id: string; label: string } | null>(null);
+  const [backroomsNearby, setBackroomsNearby] = useState<{ kind: 'almond' | 'exit' | 'hollow_npc'; id: string; label: string } | null>(null);
   const [collectedAlmonds, setCollectedAlmonds] = useState<string[]>([]);
   const [backroomsSanityBoostSeq, setBackroomsSanityBoostSeq] = useState(0);
+  const [hollowDialogueOpen, setHollowDialogueOpen] = useState(false);
+  const [hollowRuptureSeq, setHollowRuptureSeq] = useState(0);
+  const [brDeathModalOpen, setBrDeathModalOpen] = useState(false);
+  const [brLocalHp, setBrLocalHp] = useState<number | null>(null);
+  const [brHealEventSeq, setBrHealEventSeq] = useState(0);
+  const [brAttackEvent, setBrAttackEvent] = useState<{ seq: number; damage: number; range: number; isUlt: boolean } | null>(null);
+  const [brMimicMsg, setBrMimicMsg] = useState<{ id: number; sender: string; text: string; distorted: boolean } | null>(null);
+  const brMimicTimerRef = useRef<number | null>(null);
   const [pvpSuperTrigger, setPvpSuperTrigger] = useState<Omit<PvpSuperAnimState, 'startedAt' | 'durationMs'> | null>(null);
   const lastPvpSuperAtRef = useRef(0);
   const brNoclipRef = useRef({ count: 0, lastAt: 0, dropBusyUntil: 0 });
-  const backroomsNearbyRef = useRef<{ kind: 'almond' | 'exit'; id: string; label: string } | null>(null);
+  const backroomsNearbyRef = useRef<{ kind: 'almond' | 'exit' | 'hollow_npc'; id: string; label: string } | null>(null);
   backroomsNearbyRef.current = backroomsNearby;
 
   const remoteMovesRef = useRef<Map<string, RemoteMovePacket>>(new Map());
@@ -328,6 +341,15 @@ export function App() {
     dispatchOptimisticVfx(cur, 'basic', cid, true);
     sfx.basicSlash(cur.weaponId);
     sendMsg({ type: 'basic_attack', cid });
+    if (cur.worldId === 'backrooms_l0') {
+      const wDef = WEAPON_MAP[cur.weaponId || 'kiem'] || WEAPON_MAP.kiem;
+      setBrAttackEvent({
+        seq: castSeqRef.current,
+        damage: Math.max(1800, Math.round((cur.combatPower || 20000) * 0.42)),
+        range: wDef.basicAttack.range || 280,
+        isUlt: false,
+      });
+    }
     registerBackroomsCornerSpam(0.5);
   }, [dispatchOptimisticVfx, registerBackroomsCornerSpam, sendMsg]);
 
@@ -372,6 +394,19 @@ export function App() {
         try { navigator.vibrate(18); } catch { /* ignore */ }
       }
       sendMsg({ type: 'cast_skill', skillId, cid });
+      if (cur.worldId === 'backrooms_l0') {
+        if (skillId === 's3') {
+          setBrHealEventSeq((s) => s + 1);
+        } else {
+          const mult = skillId === 's4' ? 2.4 : skillId === 's2' ? 1.4 : 0.95;
+          setBrAttackEvent({
+            seq: castSeqRef.current,
+            damage: Math.max(3500, Math.round((cur.combatPower || 20000) * mult)),
+            range: skillId === 's4' ? 420 : 340,
+            isUlt: skillId === 's4',
+          });
+        }
+      }
     },
     [dispatchOptimisticVfx, registerBackroomsCornerSpam, sendMsg]
   );
@@ -409,7 +444,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261227-v14';
+    const APP_CLIENT_REV = '20261227-v15';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -740,8 +775,19 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             sfx.backroomsNoclip('exit');
             setCollectedAlmonds([]);
             setBackroomsNearby(null);
+            setHollowDialogueOpen(false);
+            setBrDeathModalOpen(false);
+            setBrLocalHp(null);
+            setBrMimicMsg(null);
             showToastRef.current(
               `THOÁT KHỎI LEVEL 0 (Cách ${msg.distanceChunks} chunk)! Nhận [${msg.titleName}] + ${msg.spiritStones.toLocaleString('en-US')} Đá + ${msg.immortalJade.toLocaleString('en-US')} Ngọc!`,
+              'gold'
+            );
+            break;
+          case 'backrooms_hollow_reward':
+            sfx.breakthrough();
+            showToastRef.current(
+              `HẠ GỤC HẮC NỊCH THỂ!! Mở khóa [${msg.titleName}] + ${msg.spiritStones.toLocaleString('en-US')} Đá + ${msg.immortalJade.toLocaleString('en-US')} Ngọc + 5 Hạnh Nhân Thủy!`,
               'gold'
             );
             break;
@@ -824,14 +870,19 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
       } else if (e.key.toLowerCase() === 'q') {
         sfx.healPotion();
         sendMsg({ type: 'quick_heal' });
+        if (self.worldId === 'backrooms_l0') setBrHealEventSeq((s) => s + 1);
       } else if (e.key.toLowerCase() === 'k' && !e.repeat) {
         triggerDash();
       } else if (e.key.toLowerCase() === 'e') {
         const brNear = backroomsNearbyRef.current;
         if (self.worldId === 'backrooms_l0' && brNear) {
-          if (brNear.kind === 'almond') {
+          if (brNear.kind === 'hollow_npc') {
+            sfx.click();
+            setHollowDialogueOpen(true);
+          } else if (brNear.kind === 'almond') {
             setCollectedAlmonds((prev) => (prev.includes(brNear.id) ? prev : [...prev, brNear.id]));
             setBackroomsSanityBoostSeq((s) => s + 1);
+            setBrHealEventSeq((s) => s + 1);
             sfx.pickup();
             sendMsg({ type: 'backrooms_pickup', itemId: brNear.id });
           } else {
@@ -904,6 +955,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
     }
     sfx.healPotion();
     sendMsg({ type: 'quick_heal' });
+    if (self.worldId === 'backrooms_l0') setBrHealEventSeq((s) => s + 1);
   }, [self, sendMsg, showToast]);
 
   const handleUseQuickPill = useCallback(() => {
@@ -952,10 +1004,16 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
     };
   }, [self?.worldId, currentSs2Phase >= 2]);
 
-  // Reset local 3-NPC ritual state whenever leaving Sect into SS2
+  // Reset local 3-NPC ritual state whenever leaving Sect into SS2 & Backrooms horror state when leaving Level 0
   useEffect(() => {
     if (self?.worldId === 'ss2') {
       setSs2RitualVanished([]);
+    }
+    if (self?.worldId !== 'backrooms_l0') {
+      setHollowDialogueOpen(false);
+      setBrDeathModalOpen(false);
+      setBrLocalHp(null);
+      setBrMimicMsg(null);
     }
   }, [self?.worldId]);
 
@@ -1073,6 +1131,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         onBackroomsPickup={(itemId) => {
           setCollectedAlmonds((prev) => (prev.includes(itemId) ? prev : [...prev, itemId]));
           setBackroomsSanityBoostSeq((s) => s + 1);
+          setBrHealEventSeq((s) => s + 1);
           sfx.pickup();
           sendMsg({ type: 'backrooms_pickup', itemId });
         }}
@@ -1080,6 +1139,20 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
           sfx.backroomsNoclip('exit');
           sendMsg({ type: 'leave_backrooms_l0', exitId });
         }}
+        hollowDialogueOpen={hollowDialogueOpen}
+        hollowRuptureSeq={hollowRuptureSeq}
+        backroomsAttackEvent={brAttackEvent}
+        backroomsHealEventSeq={brHealEventSeq}
+        onBackroomsOpenHollowNpc={() => setHollowDialogueOpen(true)}
+        onBackroomsMimicChat={(m) => {
+          const entry = { id: Date.now(), ...m };
+          setBrMimicMsg(entry);
+          if (brMimicTimerRef.current) window.clearTimeout(brMimicTimerRef.current);
+          brMimicTimerRef.current = window.setTimeout(() => setBrMimicMsg(null), 5200);
+        }}
+        onBackroomsHollowDefeated={() => sendMsg({ type: 'backrooms_hollow_killed' })}
+        onBackroomsPlayerShredDead={() => setBrDeathModalOpen(true)}
+        onBackroomsLocalHpChange={(hp) => setBrLocalHp(hp)}
         pvpSuperTrigger={pvpSuperTrigger}
       />
 
@@ -1103,7 +1176,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
       )}
 
       <HudOverlay
-        self={self}
+        self={self.worldId === 'backrooms_l0' && brLocalHp !== null ? { ...self, hp: brLocalHp } : self}
         players={players}
         entities={entities}
         lowMpWarnSlot={lowMpWarnSlot}
@@ -1152,9 +1225,13 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         onBackroomsAction={() => {
           const brNear = backroomsNearbyRef.current;
           if (!brNear) return;
-          if (brNear.kind === 'almond') {
+          if (brNear.kind === 'hollow_npc') {
+            sfx.click();
+            setHollowDialogueOpen(true);
+          } else if (brNear.kind === 'almond') {
             setCollectedAlmonds((prev) => (prev.includes(brNear.id) ? prev : [...prev, brNear.id]));
             setBackroomsSanityBoostSeq((s) => s + 1);
+            setBrHealEventSeq((s) => s + 1);
             sfx.pickup();
             sendMsg({ type: 'backrooms_pickup', itemId: brNear.id });
           } else {
@@ -1362,6 +1439,30 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         <FakeBrickBootOverlay
           commandText={fakeBrickState.commandText}
           onComplete={() => setFakeBrickState(null)}
+        />
+      )}
+
+      {self.worldId === 'backrooms_l0' && <BackroomsMimicSubtitle msg={brMimicMsg} />}
+
+      {self.worldId === 'backrooms_l0' && hollowDialogueOpen && (
+        <BackroomsNpcLureModal
+          playerName={self.name}
+          onTriggerRupture={() => {
+            setHollowDialogueOpen(false);
+            setHollowRuptureSeq((s) => s + 1);
+          }}
+        />
+      )}
+
+      {self.worldId === 'backrooms_l0' && brDeathModalOpen && (
+        <BackroomsDeathModal
+          playerName={self.name}
+          onRespawnSect={() => {
+            setBrDeathModalOpen(false);
+            setBrLocalHp(null);
+            setBrMimicMsg(null);
+            sendMsg({ type: 'backrooms_player_died' });
+          }}
         />
       )}
 
