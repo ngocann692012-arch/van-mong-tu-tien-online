@@ -266,6 +266,22 @@ class CultivationAudio {
     this.tone(720, 540, 0.045, 'square', 0.035);
   }
 
+  lowMp() {
+    this.unlockAndStartBgm();
+    this.tone(240, 150, 0.09, 'sawtooth', 0.055, 0);
+    this.tone(180, 130, 0.09, 'sawtooth', 0.045, 0.06);
+  }
+
+  hitConfirm(isCrit = false) {
+    if (!this.enabled) return;
+    if (isCrit) {
+      this.tone(1180, 580, 0.09, 'triangle', 0.06, 0);
+      this.noise(0.08, 2800, 1.4, 0.065, 0);
+    } else {
+      this.tone(190, 95, 0.06, 'sine', 0.05, 0);
+    }
+  }
+
   basicSlash(weaponId = 'kiem') {
     this.unlockAndStartBgm();
     if (weaponId === 'dao') {

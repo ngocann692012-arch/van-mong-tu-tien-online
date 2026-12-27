@@ -82,11 +82,13 @@ interface Props {
   bgmEnabled: boolean;
   showOtherPlayers: boolean;
   showJoystick: boolean;
+  showCutIns?: boolean;
   onTogglePixelateMap: () => void;
   onToggleSfx: () => void;
   onToggleBgm: () => void;
   onToggleOtherPlayers: () => void;
   onToggleJoystick: () => void;
+  onToggleCutIns?: () => void;
   onLogout: () => void;
   onClose: () => void;
   onSend: (msg: ClientMessage) => void;
@@ -118,11 +120,13 @@ export const GameModals: React.FC<Props> = ({
   bgmEnabled,
   showOtherPlayers,
   showJoystick,
+  showCutIns = true,
   onTogglePixelateMap,
   onToggleSfx,
   onToggleBgm,
   onToggleOtherPlayers,
   onToggleJoystick,
+  onToggleCutIns,
   onLogout,
   onClose,
   onSend,
@@ -3535,6 +3539,18 @@ export const GameModals: React.FC<Props> = ({
                   {showJoystick ? 'HIỂN THỊ' : 'ĐÃ ẨN'}
                 </button>
               </div>
+
+              {onToggleCutIns && (
+                <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>Cut-In Chân Dung Tuyệt Kỹ</div>
+                    <div style={{ fontSize: 12, color: '#9aa8c7' }}>Hiện dải ảnh chân dung & tên chiêu khi tung Ultimate</div>
+                  </div>
+                  <button className={`px-btn ${showCutIns ? 'px-btn-jade' : ''}`} onClick={onToggleCutIns}>
+                    {showCutIns ? 'ĐANG BẬT' : 'ĐANG TẮT'}
+                  </button>
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
                 <span style={{ fontSize: 12, color: '#9aa8c7' }}>Phím tắt: WASD/Click di chuyển · 1-4 Kỹ năng · Space Ngự Kiếm · C Tự Tu</span>

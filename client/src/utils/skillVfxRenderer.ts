@@ -2222,6 +2222,7 @@ export function renderUniqueSkillVfx(
 
   if (sid === 'van_kiem_quy_tong' || v.kind === 'vankiem') {
     const rad = Math.min(340, v.radius || 320);
+    drawDomainBackdrop(ctx, v.x, v.y, rad * 1.05, 'rgba(8, 18, 38, 0.42)', Math.sin(clamp01(prog) * Math.PI));
     drawGroundRuneArray(ctx, v.x, v.y, rad * 0.72, prog * Math.PI * 2.5, '#2b9be6', 10, alpha);
     drawGroundRuneArray(ctx, v.x, v.y, rad * 0.42, -prog * Math.PI * 3, '#e6b822', 6, alpha);
     drawSkyBeam(ctx, v.x, v.y, 62, 270, '#2b9be6', prog);
@@ -2328,6 +2329,7 @@ export function renderUniqueSkillVfx(
 
   if (sid === 'ma_dao_loan_vu' || v.kind === 'dao_whirl') {
     const r = (v.radius || 300) * (0.45 + 0.55 * prog);
+    drawDomainBackdrop(ctx, v.x, v.y, r * 1.05, 'rgba(34, 6, 6, 0.4)', Math.sin(clamp01(prog) * Math.PI));
     drawGroundRuneArray(ctx, v.x, v.y, r * 0.85, prog * Math.PI * 3, '#d92626', 8, alpha);
     ctx.save();
     ctx.translate(v.x, v.y - 20);
@@ -2417,6 +2419,7 @@ export function renderUniqueSkillVfx(
   if (sid === 'bach_dieu_trieu_phuong' || v.kind === 'thuong_barrage') {
     const ang = v.angle ?? 0;
     const rad = v.radius || 360;
+    drawDomainBackdrop(ctx, v.x, v.y, rad * 0.85, 'rgba(32, 16, 4, 0.38)', Math.sin(clamp01(prog) * Math.PI));
     drawGroundRuneArray(ctx, v.x, v.y, 120, prog * 3, '#ebb424', 8, alpha);
     ctx.save();
     // Phoenix wing arcs flanking caster
@@ -2526,6 +2529,7 @@ export function renderUniqueSkillVfx(
 
   if (sid === 'thien_hoa_luu_tinh' || v.kind === 'phap_meteor') {
     const rad = v.radius || 250;
+    drawDomainBackdrop(ctx, v.x, v.y, rad * 1.05, 'rgba(26, 6, 36, 0.42)', Math.sin(clamp01(prog) * Math.PI));
     // Crimson/magenta warning ring telegraph before meteor impact!
     if (prog < 0.48) {
       drawGroundRuneArray(ctx, v.x, v.y, rad * (0.4 + prog * 1.2), prog * 5, '#d61c63', 8, 0.9);
@@ -2622,6 +2626,7 @@ export function renderUniqueSkillVfx(
     // Unrolling Golden Scroll Painting + Ink Mountains + Cyan Spirit Blossoms!
     const rad = Math.min(340, v.radius || 340);
     const open = Math.min(1, prog * 1.7);
+    drawDomainBackdrop(ctx, v.x, v.y, rad * 1.02, 'rgba(8, 20, 32, 0.38)', Math.sin(clamp01(prog) * Math.PI));
     drawGroundRuneArray(ctx, v.x, v.y, rad * 0.78 * open, prog * 2, '#24b896', 8, alpha);
     // Horizontal golden scroll rollers opening left & right
     for (const dir of [-1, 1]) {
@@ -2711,6 +2716,7 @@ export function renderUniqueSkillVfx(
 
   if (sid === 'luu_tinh_tien_vu' || v.kind === 'cung_rain') {
     const r = v.radius || 240;
+    drawDomainBackdrop(ctx, v.x, v.y, r * 1.05, 'rgba(8, 28, 16, 0.38)', Math.sin(clamp01(prog) * Math.PI));
     drawGroundRuneArray(ctx, v.x, v.y, r * 0.85, prog * 3, '#24c45a', 8, alpha);
     ctx.save();
     for (let i = 0; i < 20; i++) {
@@ -2765,6 +2771,7 @@ export function renderUniqueSkillVfx(
   if (sid === 'bao_tap_cuong_phien') {
     // Super Tempest Eye + 4 orbiting mini-tornadoes!
     const rad = Math.min(350, v.radius || 340);
+    drawDomainBackdrop(ctx, v.x, v.y, rad * 1.02, 'rgba(6, 24, 34, 0.4)', Math.sin(clamp01(prog) * Math.PI));
     drawGroundRuneArray(ctx, v.x, v.y, rad * 0.72, prog * Math.PI * 4, '#1bb8d4', 10, alpha);
     ctx.save();
     for (let t = 0; t < 4; t++) {

@@ -605,7 +605,8 @@ export const GameCanvas: React.FC<Props> = ({
           if (shakeFalloff <= 0.02) return;
           const nextAmp = amp * shakeFalloff;
           const nextFlash = flashAlpha * shakeFalloff;
-          const nextZoom = zoomPunch * shakeFalloff;
+          const resolvedZoom = zoomPunch > 0 ? zoomPunch : amp >= 10 ? 0.026 : 0;
+          const nextZoom = resolvedZoom * shakeFalloff;
           if (nextAmp >= shakeRef.current.amp) {
             shakeRef.current.amp = nextAmp;
           }
@@ -2831,9 +2832,12 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.fill();
 
           ctx.save();
-          ctx.translate(Math.round(ent.x), Math.round(ent.y + 10 + beastBob));
+          const hitActive = ent.hitFlashUntil > Date.now();
+          const hitJitterX = hitActive ? Math.round((Math.sin(tSec * 90 + ent.x) || 1) * 3) : 0;
+          const hitJitterY = hitActive ? -2 : 0;
+          ctx.translate(Math.round(ent.x + hitJitterX), Math.round(ent.y + 10 + beastBob + hitJitterY));
           if (ent.kind === 'demon_beast' && ent.facing === 'left') ctx.scale(-1, 1);
-          if (ent.hitFlashUntil > Date.now()) {
+          if (hitActive) {
             ctx.filter = 'brightness(2.2)';
           }
           ctx.drawImage(
@@ -2939,18 +2943,27 @@ export const GameCanvas: React.FC<Props> = ({
               });
             }
 
-            // Overdrive Aura Ring ("Thiên Nhân Hợp Nhất")
+            // Overdrive Aura Ring & Orbiting Pixel Runes ("Thiên Nhân Hợp Nhất")
             if ((p.overdriveUntil || 0) > Date.now()) {
               ctx.save();
-              ctx.globalCompositeOperation = 'lighter';
-              const odCol = p.skinId === 'special_vuonglam' ? '#ff1a24' : '#f5c451';
+              const odCol = p.skinId === 'special_vuonglam' ? '#d40814' : p.skinId === 'special_huyetnhan' ? '#e01644' : p.skinId === 'special_thanhhuyen' ? '#3ec79a' : '#f5c451';
               const odPulse = 0.65 + 0.35 * Math.sin(tSec * 14);
-              ctx.strokeStyle = odCol;
-              ctx.globalAlpha = 0.8 * odPulse;
-              ctx.lineWidth = 3.5;
+              ctx.strokeStyle = 'rgba(12, 6, 18, 0.5)';
+              ctx.lineWidth = 5.5;
               ctx.beginPath();
-              ctx.ellipse(p.x, visualY + 4, 40, 17, 0, 0, Math.PI * 2);
+              ctx.ellipse(p.x, visualY + 4, 41, 18, 0, 0, Math.PI * 2);
               ctx.stroke();
+              ctx.strokeStyle = odCol;
+              ctx.globalAlpha = 0.85 * odPulse;
+              ctx.lineWidth = 3;
+              ctx.stroke();
+              for (let r = 0; r < 4; r++) {
+                const ra = tSec * 4.5 + (r * Math.PI) / 2;
+                const rx = Math.round(p.x + Math.cos(ra) * 34);
+                const ry = Math.round(visualY - 22 + Math.sin(ra) * 14);
+                ctx.fillStyle = odCol;
+                ctx.fillRect(rx - 2, ry - 2, 5, 5);
+              }
               ctx.restore();
             }
 
@@ -3400,7 +3413,7 @@ export const GameCanvas: React.FC<Props> = ({
         return true;
       });
 
-      // LAYER 4: Foreground Mist
+      // LAYER 4: Foreground Mist + Ambient Per-World Pixel Weather Particles
       ctx.imageSmoothingEnabled = !pxMap;
       for (const cl of cloudInstances) {
         if (!cl.fg) continue;
@@ -3416,6 +3429,41 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       ctx.restore();
+
+      // Ambient Screen-Space Pixel Weather (zero GC allocations, responsive to mobile & sea zones)
+      {
+        const wid = curSelf.worldId || 'sect';
+        const isSnow = wid === 'sea_bang_phong';
+        const isEmber = wid === 'sea_hoa_linh' || wid === 'sea_xich_huyet' || wid === 'ss2';
+        const isStorm = wid === 'sea_loi_kiep' || wid === 'sea_hu_vo';
+        const isPetals = wid === 'sect' || wid === 'sea_lac_diep' || wid === 'sea_tien_linh';
+        if (isSnow || isEmber || isStorm || isPetals) {
+          const count = cw < 700 ? 16 : 26;
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.save();
+          for (let i = 0; i < count; i++) {
+            const seed = i * 73.13;
+            const speedY = isStorm ? 420 : isEmber ? -68 : isSnow ? 52 : 34;
+            const speedX = isStorm ? -90 : isEmber ? 18 : 26;
+            const px = (((seed * 19 + tSec * speedX + Math.sin(tSec * 1.4 + i) * 22) % cw) + cw) % cw;
+            const py = (((seed * 31 + tSec * speedY) % ch) + ch) % ch;
+            if (isStorm) {
+              ctx.fillStyle = 'rgba(130, 224, 255, 0.36)';
+              ctx.fillRect(Math.round(px), Math.round(py), 2, 12);
+            } else if (isEmber) {
+              ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 92, 38, 0.65)' : 'rgba(255, 200, 82, 0.55)';
+              ctx.fillRect(Math.round(px), Math.round(py), 3, 3);
+            } else if (isSnow) {
+              ctx.fillStyle = 'rgba(220, 245, 255, 0.62)';
+              ctx.fillRect(Math.round(px), Math.round(py), i % 3 === 0 ? 4 : 3, i % 3 === 0 ? 4 : 3);
+            } else {
+              ctx.fillStyle = wid === 'sect' ? (i % 3 === 0 ? 'rgba(255, 190, 220, 0.58)' : 'rgba(255, 232, 148, 0.42)') : 'rgba(110, 232, 180, 0.52)';
+              ctx.fillRect(Math.round(px), Math.round(py), 4, 3);
+            }
+          }
+          ctx.restore();
+        }
+      }
 
       // Screen impact flash overlay (Lôi Pháp / Đột Phá / Vạn Kiếm)
       if (shakeRef.current.flashAlpha > 0.01) {

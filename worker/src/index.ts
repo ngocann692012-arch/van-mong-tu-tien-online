@@ -265,6 +265,8 @@ export class GameWorldDO extends DurableObject<Env> {
   lastCombatAt = 0;
   lastInputAt = 0;
   nextAlarmAt = 0;
+  activeClientCastCid?: string;
+  staticDirtyAccounts = new Set<string>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -1117,10 +1119,10 @@ export class GameWorldDO extends DurableObject<Env> {
           offlineReport,
           acSalt,
           serverTime: nowWs,
-          clientRev: '20261227-v9',
+          clientRev: '20261227-v10',
         };
         server.send(JSON.stringify(initMsg));
-        if (url.searchParams.get('cv') !== '20261227-v9') {
+        if (url.searchParams.get('cv') !== '20261227-v10') {
           server.send(
             JSON.stringify({
               type: 'toast',
@@ -1604,7 +1606,7 @@ export class GameWorldDO extends DurableObject<Env> {
     const inCombat = hasAggro || nowMs - this.lastCombatAt < 6500;
     const anyMoving = Array.from(this.players.values()).some((p) => Math.hypot(p.vx, p.vy) > 5);
     const isActive = anyMoving || nowMs - this.lastInputAt < 16000;
-    const delay = hasGlitchFight ? 200 : inCombat ? 900 : isActive ? 2500 : 12000;
+    const delay = hasGlitchFight ? 240 : inCombat ? 1150 : isActive ? 3200 : 18000;
     const targetAt = nowMs + delay;
     if (force || this.nextAlarmAt === 0 || targetAt + 250 < this.nextAlarmAt) {
       this.nextAlarmAt = targetAt;
@@ -1859,7 +1861,27 @@ export class GameWorldDO extends DurableObject<Env> {
     this.ctx.storage.sql.exec('DELETE FROM glitch_sessions WHERE account_id = ?', accountId);
   }
 
-  private toPublic(p: OnlinePlayer): PlayerPublicState {
+  private toPublic(p: OnlinePlayer): PlayerPublicState;
+  private toPublic(p: OnlinePlayer, lite: boolean): Partial<PlayerPublicState> & { id: string; x: number; y: number };
+  private toPublic(p: OnlinePlayer, lite = false): PlayerPublicState | (Partial<PlayerPublicState> & { id: string; x: number; y: number }) {
+    if (lite) {
+      return {
+        id: p.id, username: p.username, name: p.name, role: p.role, skinId: p.skinId, weaponId: p.weaponId, worldId: p.worldId, realmId: p.realmId,
+        level: p.level || 1, exp: Math.round(p.exp || 0), maxExp: p.maxExp || expForLevel(p.level || 1),
+        towerFloor: p.towerFloor || 0, partnerName: p.partnerName || null, titleId: p.titleId,
+        x: p.x, y: p.y, vx: p.vx, vy: p.vy, facing: p.facing, anim: p.anim, flying: p.flying,
+        meditating: p.meditating, autoCultivate: p.autoCultivate, godMode: p.godMode, shieldUntil: p.shieldUntil,
+        hp: Math.round(p.hp), maxHp: p.maxHp, mp: Math.round(p.mp), maxMp: p.maxMp,
+        atk: p.atk, critChance: p.critChance, combatPower: p.combatPower,
+        pvpKills: p.pvpKills, beastsKilled: p.beastsKilled, weaponLevel: p.weaponLevel || 0, petId: p.petId, sectName: p.sectName,
+        deviationKind: (p.deviationUntil || 0) > Date.now() ? p.deviationKind : 'none',
+        deviationUntil: (p.deviationUntil || 0) > Date.now() ? p.deviationUntil : 0,
+        stunnedUntil: (p.stunnedUntil || 0) > Date.now() ? p.stunnedUntil : 0,
+        dashIframeUntil: (p.dashIframeUntil || 0) > Date.now() ? p.dashIframeUntil : 0,
+        overdriveUntil: (p.overdriveUntil || 0) > Date.now() ? p.overdriveUntil : 0,
+        moveSeq: p.moveSeq,
+      };
+    }
     return {
       id: p.id, username: p.username, name: p.name, role: p.role, skinId: p.skinId, weaponId: p.weaponId, worldId: p.worldId, realmId: p.realmId,
       level: p.level || 1, exp: Math.round(p.exp || 0), maxExp: p.maxExp || expForLevel(p.level || 1),
@@ -1880,9 +1902,34 @@ export class GameWorldDO extends DurableObject<Env> {
     };
   }
 
-  private toPrivate(p: OnlinePlayer): PlayerPrivateState {
+  private toPrivate(p: OnlinePlayer): PlayerPrivateState;
+  private toPrivate(p: OnlinePlayer, lite: boolean): Partial<PlayerPrivateState> & { id: string; worldId: WorldId; x: number; y: number };
+  private toPrivate(p: OnlinePlayer, lite = false): PlayerPrivateState | (Partial<PlayerPrivateState> & { id: string; worldId: WorldId; x: number; y: number }) {
+    if (lite) {
+      return {
+        ...this.toPublic(p, true),
+        worldId: p.worldId,
+        tuVi: Math.round(p.tuVi), maxTuVi: p.maxTuVi, spiritStones: p.spiritStones, immortalJade: p.immortalJade,
+        qiPerSec: p.qiPerSec, qiMultiplier: p.qiMultiplier, doublePillUntil: p.doublePillUntil, tuLinhBuffUntil: p.tuLinhBuffUntil, tribulationBuffUntil: p.tribulationBuffUntil,
+        inventory: p.inventory, activeQuestId: p.activeQuestId, questProgress: p.questProgress, cooldowns: p.cooldowns,
+        statPointsFree: getFreeStatPoints(p.level || 1, p.statPoints),
+        activeTowerFloor: p.activeTowerFloor || 0,
+        worldBoss: p.worldId === 'sect' ? this.getWorldBossBanner() : null,
+        uiCorruptUntil: p.uiCorruptUntil || 0,
+        fakeErrorUntil: p.fakeErrorUntil || 0,
+        cdHackUntil: p.cdHackUntil || 0,
+        jammedSkillSlot: (p.jammedSkillUntil || 0) > Date.now() ? p.jammedSkillSlot || null : null,
+        jammedSkillUntil: (p.jammedSkillUntil || 0) > Date.now() ? p.jammedSkillUntil || 0 : 0,
+        controlsInvertedUntil: (p.controlsInvertedUntil || 0) > Date.now() ? p.controlsInvertedUntil || 0 : 0,
+        healLockedUntil: (p.healLockedUntil || 0) > Date.now() ? p.healLockedUntil || 0 : 0,
+        ss2GlobalUnlocked: this.ss2GlobalUnlocked,
+        overdriveCharge: Math.min(100, Math.round(p.overdriveCharge || 0)),
+        comboCount: (p.lastComboAt || 0) + 5000 > Date.now() ? p.comboCount || 0 : 0,
+        worldEvent: this.worldEvent && this.worldEvent.endsAt > Date.now() ? this.worldEvent : null,
+      };
+    }
     return {
-      ...this.toPublic(p),
+      ...this.toPublic(p, false) as PlayerPublicState,
       tuVi: Math.round(p.tuVi), maxTuVi: p.maxTuVi, spiritStones: p.spiritStones, immortalJade: p.immortalJade,
       qiPerSec: p.qiPerSec, qiMultiplier: p.qiMultiplier, doublePillUntil: p.doublePillUntil, tuLinhBuffUntil: p.tuLinhBuffUntil, tribulationBuffUntil: p.tribulationBuffUntil,
       unlockedSkins: p.unlockedSkins || [],
@@ -3047,12 +3094,22 @@ export class GameWorldDO extends DurableObject<Env> {
       case 'basic_attack': {
         this.lastCombatAt = now;
         p.meditating = false;
-        this.runBasicAttack(p, msg.aimAngle, now);
+        this.activeClientCastCid = typeof msg.cid === 'string' ? msg.cid : undefined;
+        try {
+          this.runBasicAttack(p, msg.aimAngle, now);
+        } finally {
+          this.activeClientCastCid = undefined;
+        }
         break;
       }
       case 'cast_skill':
         this.lastCombatAt = now;
-        this.handleCastSkill(p, msg.skillId, msg.targetX, msg.targetY, msg.aimAngle, now);
+        this.activeClientCastCid = typeof msg.cid === 'string' ? msg.cid : undefined;
+        try {
+          this.handleCastSkill(p, msg.skillId, msg.targetX, msg.targetY, msg.aimAngle, now);
+        } finally {
+          this.activeClientCastCid = undefined;
+        }
         break;
       case 'draw_ink': {
         if (p.weaponId !== 'hoa' || !Array.isArray(msg.points) || msg.points.length < 3) return;
@@ -3817,7 +3874,7 @@ export class GameWorldDO extends DurableObject<Env> {
         p.immortalJade += jadeBonus;
         p.pillsCrafted += qty;
         if (hits === 3) p.minigameStats.perfectPills += 1;
-        this.advanceQuest(p, 'pill', qty);
+        this.advanceQuest(p, 'craft_pill', qty);
         this.grantExp(p, 90 + hits * 65, now);
         this.persistPlayer(p);
         const grade = hits === 3 ? 'Cực Phẩm' : hits === 2 ? 'Thượng Phẩm' : hits === 1 ? 'Trung Phẩm' : 'Hạ Phẩm';
@@ -4636,6 +4693,19 @@ export class GameWorldDO extends DurableObject<Env> {
     }
 
     if (
+      msg.type !== 'move' &&
+      msg.type !== 'basic_attack' &&
+      msg.type !== 'cast_skill' &&
+      msg.type !== 'chat' &&
+      msg.type !== 'dash' &&
+      msg.type !== 'toggle_meditate' &&
+      msg.type !== 'toggle_auto' &&
+      msg.type !== 'toggle_fly'
+    ) {
+      this.staticDirtyAccounts.add(p.id);
+    }
+
+    if (
       this.pendingVfx.length > 0 ||
       this.pendingTexts.length > 0 ||
       msg.type === 'basic_attack' ||
@@ -4756,6 +4826,7 @@ export class GameWorldDO extends DurableObject<Env> {
       pushVfx: (v) =>
         this.pendingVfx.push({
           ...v,
+          cid: v.cid ?? this.activeClientCastCid,
           worldId: v.worldId ?? p.worldId,
           ownerId: v.ownerId ?? (p.worldId === 'trial' ? p.id : p.worldId === 'glitch' || p.worldId === 'ss2' ? (p.glitchInstId || p.id) : undefined),
         }),
@@ -5575,7 +5646,7 @@ export class GameWorldDO extends DurableObject<Env> {
         if (p.worldId === 'glitch' && (now - p.lastSavedAt >= 10000)) {
           this.saveGlitchSessionSql(p);
         }
-        if (now - p.lastSavedAt >= 45000) {
+        if (now - p.lastSavedAt >= 60000) {
         p.lastSavedAt = now;
         this.persistPlayer(p);
       }
@@ -6866,6 +6937,12 @@ export class GameWorldDO extends DurableObject<Env> {
       const floatingTexts = this.pendingTexts.splice(0);
       const sectPlayers = this.getPublicPlayers('sect');
       const pvpPlayers = this.getPublicPlayers('pvp');
+      const sectPlayersLite = Array.from(this.players.values())
+        .filter((sp) => sp.worldId === 'sect')
+        .map((sp) => this.toPublic(sp, true));
+      const pvpPlayersLite = Array.from(this.players.values())
+        .filter((sp) => sp.worldId === 'pvp')
+        .map((sp) => this.toPublic(sp, true));
       const glitchPlayers = this.getPublicPlayers('glitch');
       const sectEnts = this.entities.filter((e) => e.worldId === 'sect');
       const pvpEnts = this.entities.filter((e) => e.worldId === 'pvp');
@@ -6876,6 +6953,7 @@ export class GameWorldDO extends DurableObject<Env> {
         const isSs2 = p.worldId === 'ss2';
         const isSea = isSeaWorld(p.worldId);
         const gInst = p.glitchInstId || p.id;
+        const needFullStatic = this.staticDirtyAccounts.delete(p.id);
         const pVfx = vfx.filter((v) => {
           if (v.worldId && v.worldId !== p.worldId) return false;
           if (isTrial && v.ownerId && v.ownerId !== p.id) return false;
@@ -6890,24 +6968,36 @@ export class GameWorldDO extends DurableObject<Env> {
           if ((isGlitch || isSs2) && t.ownerId && t.ownerId !== gInst) return false;
           return Math.hypot(t.x - p.x, t.y - p.y) <= 1100;
         });
+        const sectFilteredEnts = needFullStatic
+          ? sectEnts
+          : sectEnts.filter(
+              (e) =>
+                e.kind === 'elder' ||
+                e.kind === 'alchemist' ||
+                e.kind === 'merchant' ||
+                e.kind === 'world_boss' ||
+                e.hp < e.maxHp ||
+                Math.hypot(e.x - p.x, e.y - p.y) <= 1650
+            );
         this.sendToPlayer(p.id, {
           type: 'tick',
-          self: this.toPrivate(p),
+          lite: !needFullStatic,
+          self: this.toPrivate(p, !needFullStatic),
           players: isTrial
-            ? [this.toPublic(p)]
+            ? [this.toPublic(p, !needFullStatic)]
             : isSea
-              ? this.getPublicPlayers(p.worldId)
+              ? Array.from(this.players.values())
+                  .filter((sp) => sp.worldId === p.worldId)
+                  .map((sp) => this.toPublic(sp, !needFullStatic))
               : isSs2
                 ? Array.from(this.players.values())
                     .filter((sp) => sp.worldId === 'ss2' && (sp.glitchInstId || sp.id) === gInst)
-                    .map((sp) => this.toPublic(sp))
+                    .map((sp) => this.toPublic(sp, !needFullStatic))
                 : p.worldId === 'pvp'
-                  ? pvpPlayers
+                  ? (needFullStatic ? pvpPlayers : pvpPlayersLite)
                   : isGlitch
-                    ? Array.from(this.players.values())
-                        .filter((gp) => gp.worldId === 'glitch' && (gp.glitchInstId || gp.id) === gInst)
-                        .map((gp) => this.toPublic(gp))
-                    : sectPlayers,
+                    ? glitchPlayers.filter((gp) => (this.players.get(gp.id)?.glitchInstId || gp.id) === gInst)
+                    : (needFullStatic ? sectPlayers : sectPlayersLite),
           entities: isTrial
             ? this.entities.filter((e) => e.worldId === 'trial' && e.ownerId === p.id)
             : isSea
@@ -6918,7 +7008,7 @@ export class GameWorldDO extends DurableObject<Env> {
                   ? pvpEnts
                   : isGlitch
                     ? glitchEnts.filter((e) => !e.ownerId || e.ownerId === gInst)
-                    : sectEnts,
+                    : sectFilteredEnts,
           vfx: pVfx.length ? pVfx : undefined,
           floatingTexts: pTexts.length ? pTexts : undefined,
         });

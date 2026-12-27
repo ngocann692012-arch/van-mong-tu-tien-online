@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MARKET_POTION_IDS, PVP_ZONES, WEAPON_MAP, ZONES } from '../../shared/gameData';
+import { MARKET_POTION_IDS, PVP_ZONES, SKINS, WEAPON_MAP, ZONES } from '../../shared/gameData';
 import type {
   AdminPlayerSummary,
   AntiCheatLogEntry,
@@ -106,6 +106,30 @@ export function App() {
   const toastTimer = useRef<number | null>(null);
   const tokenRef = useRef<string | null>(token);
   tokenRef.current = token;
+  const playerCacheRef = useRef<Map<string, PlayerPublicState>>(new Map());
+  const entitiesRef = useRef<WorldEntityState[]>([]);
+  entitiesRef.current = entities;
+  const livePosRef = useRef<{ x: number; y: number; facing: string }>({ x: 1920, y: 1270, facing: 'down' });
+  const castSeqRef = useRef(0);
+  const consumedCidsRef = useRef<Map<string, number>>(new Map());
+  const lastCutInAtRef = useRef(0);
+  const [lowMpWarnSlot, setLowMpWarnSlot] = useState<'s1' | 's2' | 's3' | 's4' | null>(null);
+  const [cutInBanner, setCutInBanner] = useState<{
+    id: number;
+    title: string;
+    subtitle: string;
+    accent: string;
+    portraitUrl?: string;
+    skinRow: number;
+  } | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
+  const [showCutIns, setShowCutIns] = useState(() => {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem('vmt_cutins') !== '0' : true;
+    } catch {
+      return true;
+    }
+  });
 
   const clearSession = useCallback((notifyServer = false) => {
     const oldToken = tokenRef.current;
@@ -148,6 +172,78 @@ export function App() {
   const lastBasicAtRef = useRef(0);
   const skillTapGuardRef = useRef<Record<string, number>>({});
 
+  const dispatchOptimisticVfx = useCallback(
+    (cur: PlayerPrivateState, skillId: string, cid: string, isBasic: boolean) => {
+      const px = livePosRef.current.x || cur.x;
+      const py = livePosRef.current.y || cur.y;
+      const wDef = WEAPON_MAP[cur.weaponId || 'kiem'] || WEAPON_MAP.kiem;
+      const facing = livePosRef.current.facing || cur.facing || 'right';
+      const fallbackAng = facing === 'left' ? Math.PI : facing === 'up' ? -Math.PI / 2 : facing === 'down' ? Math.PI / 2 : 0;
+      const nearHostile = entitiesRef.current.find(
+        (e) =>
+          e.worldId === cur.worldId &&
+          e.respawnAt <= Date.now() &&
+          e.hp > 0 &&
+          (e.kind === 'dummy' || e.kind === 'demon_beast' || e.kind === 'trial_boss' || e.kind === 'tower_boss' || e.kind === 'world_boss' || e.kind === 'unknown_boss' || e.kind === 'tam_nguyet_boss') &&
+          Math.hypot(e.x - px, e.y - py) <= 460
+      );
+      const ang = nearHostile ? Math.atan2(nearHostile.y - py, nearHostile.x - px) : fallbackAng;
+      const tx = nearHostile ? nearHostile.x : Math.round(px + Math.cos(ang) * (isBasic ? 190 : 240));
+      const ty = nearHostile ? nearHostile.y : Math.round(py + Math.sin(ang) * (isBasic ? 190 : 240));
+      const resolvedSkillId = isBasic ? `basic_${wDef.id}` : wDef.skills.find((s) => s.slot === skillId)?.id || skillId;
+      let kind: VfxEvent['kind'] = wDef.basicAttack.vfx;
+      if (!isBasic) {
+        const sk = wDef.skills.find((s) => s.slot === skillId);
+        if (sk) {
+          if (sk.slot === 's1') {
+            kind = cur.skinId === 'special_vuonglam' ? 'vl_ma_tran' : cur.skinId === 'special_huyetnhan' ? 'huyet_lien' : 'hothe';
+          } else if (sk.slot === 's2') {
+            kind = cur.skinId === 'special_vuonglam' ? 'vl_huyet_an' : cur.skinId === 'special_huyetnhan' ? 'huyet_an' : cur.skinId === 'special_ultraman' ? 'ultraman_pillar' : cur.skinId === 'special_mio' ? 'mio_amp_drop' : 'loiphap';
+          } else if (sk.slot === 's3') {
+            kind = cur.skinId === 'special_vuonglam' ? 'vl_vuc_tham' : cur.skinId === 'special_huyetnhan' ? 'vuc_huyet' : 'danhoi';
+          } else {
+            kind = wDef.id === 'dao' ? 'dao_whirl' : wDef.id === 'thuong' ? 'thuong_barrage' : wDef.id === 'phap' ? 'phap_meteor' : wDef.id === 'cung' ? 'cung_rain' : wDef.id === 'quat' ? 'quat_tornado' : wDef.id === 'hoa' ? 'hoa_dragon' : cur.skinId === 'special_vuonglam' ? 'vl_huyet_long' : cur.skinId === 'special_huyetnhan' ? 'than_long' : cur.skinId === 'special_ultraman' ? 'ultraman_beam' : cur.skinId === 'special_mio' ? 'mio_amp_drop' : cur.skinId === 'special_thanhhuyen' ? 'ngoclong_ulti' : cur.skinId === 'admin_yui' ? 'guitar_encore' : 'vankiem';
+          }
+        }
+      }
+      const isCastCenter = isBasic || kind === 'vl_huyet_long' || kind === 'than_long' || kind === 'ngoclong_ulti' || kind === 'ultraman_beam' || kind === 'mio_amp_drop' || kind === 'guitar_encore' || kind === 'vankiem' || kind === 'dao_whirl' || kind === 'quat_tornado' || kind === 'hothe' || kind === 'danhoi' || kind === 'vl_ma_tran' || kind === 'vl_vuc_tham' || kind === 'huyet_lien' || kind === 'vuc_huyet';
+      const optVfx: VfxEvent = {
+        id: cid,
+        cid,
+        worldId: cur.worldId,
+        ownerId: cur.worldId === 'trial' ? cur.id : undefined,
+        kind,
+        skillId: resolvedSkillId,
+        casterSkinId: cur.skinId,
+        x: isCastCenter ? px : tx,
+        y: isCastCenter ? py : ty,
+        tx: isCastCenter ? tx : px,
+        ty: isCastCenter ? ty : py,
+        color: wDef.accent,
+        radius: skillId === 's4' ? 320 : 145,
+        angle: ang,
+      };
+      consumedCidsRef.current.set(cid, Date.now());
+      setVfxEvents([optVfx]);
+      if (!isBasic && skillId === 's4' && showCutIns && Date.now() - lastCutInAtRef.current > 1400) {
+        lastCutInAtRef.current = Date.now();
+        const sk = wDef.skills.find((s) => s.slot === 's4');
+        const skinDef = SKINS.find((s) => s.id === cur.skinId) || SKINS[0];
+        const skinIdx = Math.max(0, SKINS.findIndex((s) => s.id === cur.skinId));
+        setCutInBanner({
+          id: Date.now(),
+          title: sk?.name || 'TUYỆT KỸ',
+          subtitle: `${cur.name} · ${skinDef.label}`,
+          accent: wDef.accent,
+          portraitUrl: skinDef.portraitUrl,
+          skinRow: skinIdx,
+        });
+        window.setTimeout(() => setCutInBanner(null), 650);
+      }
+    },
+    [showCutIns]
+  );
+
   const triggerBasicAttack = useCallback(() => {
     const cur = selfRef.current;
     if (!cur) return;
@@ -155,9 +251,11 @@ export function App() {
     const minCd = Math.max(180, (WEAPON_MAP[cur.weaponId || 'kiem']?.basicAttack.cooldownMs || 320) - 30);
     if (!cur.godMode && now - lastBasicAtRef.current < minCd) return;
     lastBasicAtRef.current = now;
+    const cid = `b_${++castSeqRef.current}`;
+    dispatchOptimisticVfx(cur, 'basic', cid, true);
     sfx.basicSlash(cur.weaponId);
-    sendMsg({ type: 'basic_attack' });
-  }, [sendMsg]);
+    sendMsg({ type: 'basic_attack', cid });
+  }, [dispatchOptimisticVfx, sendMsg]);
 
   const triggerDash = useCallback(() => {
     const cur = selfRef.current;
@@ -165,6 +263,9 @@ export function App() {
     const now = Date.now();
     if (!cur.godMode && (cur.cooldowns?.['dash'] || 0) > now) return;
     sfx.ngukiem();
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      try { navigator.vibrate(10); } catch { /* ignore */ }
+    }
     sendMsg({ type: 'dash' });
   }, [sendMsg]);
 
@@ -173,15 +274,28 @@ export function App() {
       const cur = selfRef.current;
       if (!cur) return;
       const now = Date.now();
+      const wDef = WEAPON_MAP[cur.weaponId || 'kiem'] || WEAPON_MAP.kiem;
+      const sk = wDef.skills.find((s) => s.slot === skillId);
       if (!cur.godMode) {
         if ((cur.cooldowns?.[skillId] || 0) > now) return;
         if (now - (skillTapGuardRef.current[skillId] || 0) < 250) return;
+        if (sk && cur.mp < sk.mpCost) {
+          sfx.lowMp();
+          setLowMpWarnSlot(skillId);
+          window.setTimeout(() => setLowMpWarnSlot((prev) => (prev === skillId ? null : prev)), 320);
+          return;
+        }
       }
       skillTapGuardRef.current[skillId] = now;
+      const cid = `s_${++castSeqRef.current}`;
+      dispatchOptimisticVfx(cur, skillId, cid, false);
       sfx.skill(skillId, cur.weaponId);
-      sendMsg({ type: 'cast_skill', skillId });
+      if (skillId === 's4' && typeof navigator !== 'undefined' && navigator.vibrate) {
+        try { navigator.vibrate(18); } catch { /* ignore */ }
+      }
+      sendMsg({ type: 'cast_skill', skillId, cid });
     },
-    [sendMsg]
+    [dispatchOptimisticVfx, sendMsg]
   );
 
   // Switch BGM automatically between peaceful Sect pentatonic, Glitch Slowcore, and SS2 Tam Nguyet Reversed Horror BGM!
@@ -203,7 +317,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261227-v9';
+    const APP_CLIENT_REV = '20261227-v10';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -228,6 +342,9 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             receivedInit = true;
             remoteMovesRef.current.clear();
             setNearbyNpc(null);
+            livePosRef.current = { x: msg.self.x, y: msg.self.y, facing: msg.self.facing };
+            playerCacheRef.current.clear();
+            for (const pl of msg.players) playerCacheRef.current.set(pl.id, pl);
             setSelf(msg.self);
             setPlayers(msg.players);
             setEntities(msg.entities);
@@ -279,13 +396,37 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             window.alert(msg.reason);
             clearSessionRef.current(false);
             break;
-          case 'tick':
-            setSelf(msg.self);
-            setPlayers(msg.players);
+          case 'tick': {
+            livePosRef.current = {
+              x: msg.self.x,
+              y: msg.self.y,
+              facing: msg.self.facing || livePosRef.current.facing,
+            };
+            setSelf((prev) => (prev ? ({ ...prev, ...msg.self } as PlayerPrivateState) : (msg.self as PlayerPrivateState)));
+            const aliveIds = new Set<string>();
+            const mergedPlayers: PlayerPublicState[] = [];
+            for (const pl of msg.players) {
+              aliveIds.add(pl.id);
+              const existing = playerCacheRef.current.get(pl.id);
+              const merged = existing ? ({ ...existing, ...pl } as PlayerPublicState) : (pl as PlayerPublicState);
+              playerCacheRef.current.set(pl.id, merged);
+              mergedPlayers.push(merged);
+            }
+            for (const cachedId of playerCacheRef.current.keys()) {
+              if (!aliveIds.has(cachedId)) playerCacheRef.current.delete(cachedId);
+            }
+            setPlayers(mergedPlayers);
             setEntities(msg.entities);
             if (msg.vfx && msg.vfx.length) {
-              setVfxEvents(msg.vfx);
-              for (const v of msg.vfx) {
+              const nowC = Date.now();
+              for (const [k, ts] of consumedCidsRef.current.entries()) {
+                if (nowC - ts > 6000) consumedCidsRef.current.delete(k);
+              }
+              const freshVfx = msg.vfx.filter((v) => !(v.cid && consumedCidsRef.current.has(v.cid)));
+              if (freshVfx.length > 0) {
+                setVfxEvents(freshVfx);
+              }
+              for (const v of freshVfx) {
                 if (v.worldId && v.worldId !== msg.self.worldId) continue;
                 const dSfx = Math.hypot((v.tx ?? v.x) - msg.self.x, (v.ty ?? v.y) - msg.self.y);
                 const dSfxOrig = Math.hypot(v.x - msg.self.x, v.y - msg.self.y);
@@ -322,8 +463,21 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
                 }
               }
             }
-            if (msg.floatingTexts && msg.floatingTexts.length) setFloatingTexts(msg.floatingTexts);
+            if (msg.floatingTexts && msg.floatingTexts.length) {
+              setFloatingTexts(msg.floatingTexts);
+              const myX = msg.self.x;
+              const myY = msg.self.y;
+              const hasCritNear = msg.floatingTexts.some(
+                (t) => t.kind === 'crit' && Math.hypot(t.x - myX, t.y - myY) <= 480
+              );
+              const hasHitNear = msg.floatingTexts.some(
+                (t) => t.kind === 'dmg' && Math.hypot(t.x - myX, t.y - myY) <= 480
+              );
+              if (hasCritNear) sfx.hitConfirm(true);
+              else if (hasHitNear) sfx.hitConfirm(false);
+            }
             break;
+          }
           case 'chat_msg':
             setChats((prev) => [...prev.slice(-60), msg.message]);
             if (msg.message.senderId && msg.message.senderId !== 'sys' && msg.message.channel !== 'system') {
@@ -730,7 +884,10 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         }
         freezeFrame={glitchPhase === 'key_pickup_freeze'}
         onClearAutoTarget={() => setAutoTarget(null)}
-        onMoveSync={(x, y, vx, vy, facing, seq) => sendMsg({ type: 'move', x, y, vx, vy, facing, seq })}
+        onMoveSync={(x, y, vx, vy, facing, seq) => {
+          livePosRef.current = { x, y, facing };
+          sendMsg({ type: 'move', x, y, vx, vy, facing, seq });
+        }}
         onInteractEntity={handleInteractEntity}
         onSelectPlayer={(pl) => {
           sfx.click();
@@ -774,6 +931,10 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
       <HudOverlay
         self={self}
         players={players}
+        entities={entities}
+        lowMpWarnSlot={lowMpWarnSlot}
+        focusMode={focusMode}
+        onToggleFocusMode={() => setFocusMode((v) => !v)}
         chats={chats}
         activeModal={activeModal}
         showJoystick={showJoystick}
@@ -857,7 +1018,17 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         bgmEnabled={bgmEnabled}
         showOtherPlayers={showOtherPlayers}
         showJoystick={showJoystick}
+        showCutIns={showCutIns}
         onTogglePixelateMap={() => setPixelateMap((v) => !v)}
+        onToggleCutIns={() => {
+          setShowCutIns((prev) => {
+            const next = !prev;
+            try {
+              window.localStorage.setItem('vmt_cutins', next ? '1' : '0');
+            } catch { /* ignore */ }
+            return next;
+          });
+        }}
         onToggleSfx={() => {
           const next = !sfxEnabled;
           sfx.enabled = next;
@@ -1044,6 +1215,78 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
           setActiveGuide({ mode: 'full', stepIndex: 0 });
         }}
       />
+
+      {/* ULTIMATE ANIME / MANHUA CUT-IN BANNER */}
+      {cutInBanner && (
+        <div
+          key={cutInBanner.id}
+          className="vmt-cutin-banner"
+          style={{
+            position: 'fixed',
+            left: 'min(24px, 4vw)',
+            top: '28%',
+            zIndex: 48,
+            pointerEvents: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            padding: '8px 22px 8px 10px',
+            background: `linear-gradient(90deg, rgba(10, 6, 18, 0.96) 0%, rgba(28, 10, 26, 0.92) 68%, rgba(0, 0, 0, 0) 100%)`,
+            borderLeft: `5px solid ${cutInBanner.accent}`,
+            borderTop: `2px solid ${cutInBanner.accent}`,
+            borderBottom: `2px solid ${cutInBanner.accent}`,
+            boxShadow: `0 0 28px ${cutInBanner.accent}66`,
+          }}
+        >
+          <div
+            style={{
+              width: 54,
+              height: 54,
+              flexShrink: 0,
+              border: `2px solid ${cutInBanner.accent}`,
+              background: '#110c1c',
+              overflow: 'hidden',
+            }}
+          >
+            {cutInBanner.portraitUrl ? (
+              <img
+                src={cutInBanner.portraitUrl}
+                alt={cutInBanner.subtitle}
+                style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: 56,
+                  height: 56,
+                  transform: 'scale(1.1)',
+                  transformOrigin: 'top center',
+                  backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=7)',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundPosition: `0px -${cutInBanner.skinRow * 56}px`,
+                  imageRendering: 'pixelated',
+                }}
+              />
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#ffe28a', letterSpacing: 1.2, textTransform: 'uppercase' }}>
+              {cutInBanner.subtitle}
+            </span>
+            <span
+              style={{
+                fontSize: 20,
+                fontWeight: 700,
+                color: '#ffffff',
+                textShadow: `2px 2px 0 #090612, 0 0 12px ${cutInBanner.accent}`,
+                letterSpacing: 0.8,
+              }}
+            >
+              {cutInBanner.title}!!
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toast && (

@@ -6,7 +6,7 @@ import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState, W
 import { PixelIcon } from './PixelIcons';
 import { VirtualJoystick } from './VirtualJoystick';
 import { useSs2UiErasure } from './TamNguyetOverlays';
-import { isFullscreenActive, toggleAppFullscreen } from '../utils/fullscreen';
+import { isFullscreenActive, isIosNeedsPwaHint, toggleAppFullscreen } from '../utils/fullscreen';
 import { sfx } from '../utils/sfx';
 
 export type ModalId =
@@ -32,10 +32,14 @@ export type ModalId =
 interface Props {
   self: PlayerPrivateState;
   players: PlayerPublicState[];
+  entities?: WorldEntityState[];
   chats: ChatMessage[];
   activeModal: ModalId;
   showJoystick: boolean;
   sfxEnabled: boolean;
+  lowMpWarnSlot?: SkillSlotId | null;
+  focusMode?: boolean;
+  onToggleFocusMode?: () => void;
   brushDrawActive: boolean;
   inkColor: string;
   onToggleBrushDraw: () => void;
@@ -72,10 +76,14 @@ interface Props {
 export const HudOverlay: React.FC<Props> = ({
   self,
   players,
+  entities = [],
   chats,
   activeModal,
   showJoystick,
   sfxEnabled,
+  lowMpWarnSlot = null,
+  focusMode = false,
+  onToggleFocusMode,
   brushDrawActive,
   inkColor,
   onToggleBrushDraw,
@@ -113,8 +121,26 @@ export const HudOverlay: React.FC<Props> = ({
   const [chatInput, setChatInput] = useState('');
   const [unread, setUnread] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMode, setProfileMode] = useState<'full' | 'compact' | 'hidden'>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('vmt_profile_mode') : null;
+      return saved === 'hidden' || saved === 'compact' || saved === 'full' ? saved : 'full';
+    } catch {
+      return 'full';
+    }
+  });
+  const [iosHintOpen, setIosHintOpen] = useState(false);
   const [nowTick, setNowTick] = useState(Date.now());
   const [isFs, setIsFs] = useState(isFullscreenActive);
+
+  const setAndSaveProfileMode = (next: 'full' | 'compact' | 'hidden') => {
+    setProfileMode(next);
+    try {
+      window.localStorage.setItem('vmt_profile_mode', next);
+    } catch {
+      // ignore
+    }
+  };
   const [vp, setVp] = useState({
     w: typeof window !== 'undefined' ? window.innerWidth : 1280,
     h: typeof window !== 'undefined' ? window.innerHeight : 800,
@@ -129,9 +155,13 @@ export const HudOverlay: React.FC<Props> = ({
     const onFs = () => setIsFs(isFullscreenActive());
     window.addEventListener('resize', onResize);
     document.addEventListener('fullscreenchange', onFs);
+    document.addEventListener('webkitfullscreenchange', onFs);
+    window.addEventListener('vmt-fullscreen-change', onFs);
     return () => {
       window.removeEventListener('resize', onResize);
       document.removeEventListener('fullscreenchange', onFs);
+      document.removeEventListener('webkitfullscreenchange', onFs);
+      window.removeEventListener('vmt-fullscreen-change', onFs);
       if (holdAttackRef.current) window.clearInterval(holdAttackRef.current);
     };
   }, []);
@@ -254,6 +284,29 @@ export const HudOverlay: React.FC<Props> = ({
   const jammedSlot = (self.jammedSkillUntil || 0) > nowTick ? self.jammedSkillSlot : null;
   const jammedLeft = Math.max(0, Math.ceil(((self.jammedSkillUntil || 0) - nowTick) / 1000));
 
+  const effectiveProfileMode: 'full' | 'compact' | 'hidden' =
+    focusMode ? 'hidden' : isMobile ? profileMode : profileMode === 'hidden' ? 'compact' : profileMode;
+
+  const lockedTarget = (() => {
+    if (self.worldId === 'trial' || self.worldId === 'glitch' || self.worldId === 'ss2') return null;
+    let best: WorldEntityState | null = null;
+    let bestScore = Infinity;
+    for (const e of entities) {
+      if (e.worldId !== self.worldId || e.respawnAt > nowTick || e.hp <= 0) continue;
+      if (e.kind !== 'demon_beast' && e.kind !== 'dummy' && e.kind !== 'world_boss') continue;
+      const dist = Math.hypot(e.x - self.x, e.y - self.y);
+      if (dist > 520) continue;
+      const recentlyHit = e.hitFlashUntil > nowTick - 5500 || e.hp < e.maxHp;
+      if (!recentlyHit && !e.aggro) continue;
+      const score = dist - (recentlyHit ? 260 : 0) - (e.kind === 'world_boss' ? 180 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    return best;
+  })();
+
   return (
     <div
       className={isSevereCorrupt ? 'glitch-hud-melt glitch-hud-severe' : isInGlitch ? 'glitch-hud-melt' : undefined}
@@ -297,15 +350,119 @@ export const HudOverlay: React.FC<Props> = ({
           )}
         </div>
       )}
-      {/* TOP-LEFT CHARACTER CARD */}
-      {!erCard.hidden && (
+      {/* TOP-LEFT CHARACTER CARD (Supports Full / Compact Pill / Hidden on Mobile!) */}
+      {!erCard.hidden && effectiveProfileMode === 'hidden' && (
+        <div
+          className={`px-box px-box-gold ${erCard.className}`}
+          onClick={() => {
+            sfx.click();
+            if (focusMode && onToggleFocusMode) {
+              onToggleFocusMode();
+            } else {
+              setAndSaveProfileMode('full');
+            }
+          }}
+          title="Bấm để hiện lại thẻ Nhân Vật"
+          style={{
+            position: 'absolute',
+            top: 'calc(6px + var(--sa-t))',
+            left: 'calc(6px + var(--sa-l))',
+            padding: '4px 7px',
+            pointerEvents: 'auto',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            background: 'rgba(12, 16, 30, 0.78)',
+            zIndex: 25,
+            ...erCard.style,
+          }}
+        >
+          <div style={{ width: 20, height: 20, border: '1px solid #f5c451', overflow: 'hidden', flexShrink: 0, background: '#172038' }}>
+            {skinDef.portraitUrl ? (
+              <img src={skinDef.portraitUrl} alt={skinDef.label} style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }} />
+            ) : (
+              <PixelIcon name="user" size={16} />
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, width: 34 }}>
+            <div style={{ height: 3, background: '#1a2033' }}>
+              <div style={{ width: `${hpPct}%`, height: '100%', background: '#ff5268' }} />
+            </div>
+            <div style={{ height: 3, background: '#1a2033' }}>
+              <div style={{ width: `${mpPct}%`, height: '100%', background: '#4da8da' }} />
+            </div>
+          </div>
+          <span style={{ fontSize: 10, color: '#ffe27a', fontWeight: 700 }}>▼</span>
+        </div>
+      )}
+
+      {!erCard.hidden && effectiveProfileMode === 'compact' && (
+        <div
+          className={`px-box px-box-gold ${erCard.className}`}
+          style={{
+            position: 'absolute',
+            top: 'calc(6px + var(--sa-t))',
+            left: 'calc(6px + var(--sa-l))',
+            padding: '4px 6px',
+            pointerEvents: 'auto',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            zIndex: 25,
+            ...erCard.style,
+          }}
+        >
+          <div
+            onClick={() => { sfx.click(); onOpenModal('profile'); }}
+            style={{ width: 28, height: 28, border: `2px solid ${skinDef.portraitUrl ? skinDef.accent : '#f5c451'}`, overflow: 'hidden', cursor: 'pointer', background: '#172038', flexShrink: 0 }}
+          >
+            {skinDef.portraitUrl ? (
+              <img src={skinDef.portraitUrl} alt={skinDef.label} style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }} />
+            ) : (
+              <PixelIcon name="user" size={20} />
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, width: 64 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {self.name}
+            </div>
+            <div className="px-bar-track" style={{ height: 6 }}>
+              <div className="px-bar-fill" style={{ width: `${hpPct}%`, background: '#e03e52' }} />
+            </div>
+            <div className="px-bar-track" style={{ height: 5 }}>
+              <div className="px-bar-fill" style={{ width: `${mpPct}%`, background: '#3b9be0' }} />
+            </div>
+          </div>
+          <button
+            className="px-btn"
+            onClick={() => { sfx.click(); setAndSaveProfileMode('full'); }}
+            title="Mở rộng thẻ Hồ Sơ"
+            style={{ padding: '2px 5px', fontSize: 10 }}
+          >
+            +
+          </button>
+          {isMobile && (
+            <button
+              className="px-btn"
+              onClick={() => { sfx.click(); setAndSaveProfileMode('hidden'); }}
+              title="Ẩn thẻ Profile"
+              style={{ padding: '2px 5px', fontSize: 10, borderColor: '#64748b' }}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
+
+      {!erCard.hidden && effectiveProfileMode === 'full' && (
       <div
         className={`px-box px-box-gold ${erCard.className}`}
         style={{
           position: 'absolute',
-          top: isMobile ? 6 : 12,
-          left: isMobile ? 6 : 12,
-          width: isCompactPortrait ? 'min(156px, 43vw)' : isShortLandscape ? 216 : isMobile ? 226 : 342,
+          top: isMobile ? 'calc(6px + var(--sa-t))' : 12,
+          left: isMobile ? 'calc(6px + var(--sa-l))' : 12,
+          width: isCompactPortrait ? 'min(166px, 44vw)' : isShortLandscape ? 216 : isMobile ? 226 : 342,
           padding: isCompactPortrait ? '4px 6px' : isMobile ? '5px 7px' : '10px 12px',
           pointerEvents: 'auto',
           display: 'flex',
@@ -417,6 +574,18 @@ export const HudOverlay: React.FC<Props> = ({
               <PixelIcon name="sword" size={isMobile ? 11 : 14} />
               {formatPower(self.combatPower)}
             </span>
+            <button
+              className="px-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                sfx.click();
+                setAndSaveProfileMode(isMobile ? 'hidden' : 'compact');
+              }}
+              title={isMobile ? 'Ẩn Profile góc màn hình' : 'Thu gọn Profile'}
+              style={{ padding: isMobile ? '1px 5px' : '1px 6px', fontSize: 10, borderColor: '#475569', flexShrink: 0 }}
+            >
+              {isMobile ? 'Ẩn' : '–'}
+            </button>
           </div>
 
           {/* KH Bar */}
@@ -506,13 +675,24 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* EXCLUSIVE ADMIN HUD BAR (Only visible to first-account Admin!) */}
-      {self.role === 'admin' && !erAdmin.hidden && (
+      {self.role === 'admin' && !erAdmin.hidden && !focusMode && (
         <div
           className={`px-box ${erAdmin.className}`}
           style={{
             position: 'absolute',
-            top: isCompactPortrait ? 78 : isShortLandscape ? 78 : isMobile ? 82 : 96,
-            left: isMobile ? 6 : 12,
+            top:
+              effectiveProfileMode === 'hidden'
+                ? 'calc(38px + var(--sa-t))'
+                : effectiveProfileMode === 'compact'
+                  ? 'calc(48px + var(--sa-t))'
+                  : isCompactPortrait
+                    ? 'calc(78px + var(--sa-t))'
+                    : isShortLandscape
+                      ? 'calc(78px + var(--sa-t))'
+                      : isMobile
+                        ? 'calc(82px + var(--sa-t))'
+                        : 96,
+            left: isMobile ? 'calc(6px + var(--sa-l))' : 12,
             padding: isMobile ? '2px 5px' : '5px 8px',
             borderColor: '#ff5c7a',
             background: 'rgba(38, 10, 24, 0.92)',
@@ -564,7 +744,7 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* TOP-CENTER ZONE & QUEST BANNER */}
-      {!erZone.hidden && (
+      {!erZone.hidden && !focusMode && (
       <div
         className={`px-box px-box-indigo ${erZone.className}`}
         onClick={() => {
@@ -578,7 +758,16 @@ export const HudOverlay: React.FC<Props> = ({
         title={questDone ? 'Bấm để nhận thưởng nhiệm vụ!' : 'Bấm để Ngự Kiếm tới khu vực nhiệm vụ'}
         style={{
           position: 'absolute',
-          top: isCompactPortrait ? 76 : isShortLandscape ? 6 : isMobile ? 76 : 12,
+          top:
+            effectiveProfileMode === 'hidden' && isMobile
+              ? 'calc(6px + var(--sa-t))'
+              : isCompactPortrait
+                ? 'calc(76px + var(--sa-t))'
+                : isShortLandscape
+                  ? 'calc(6px + var(--sa-t))'
+                  : isMobile
+                    ? 'calc(76px + var(--sa-t))'
+                    : 12,
           left: isShortLandscape ? '48%' : '50%',
           transform: 'translateX(-50%)',
           padding: isShortLandscape ? '3px 8px' : isMobile ? '4px 10px' : '8px 20px',
@@ -646,6 +835,75 @@ export const HudOverlay: React.FC<Props> = ({
           </div>
         )}
       </div>
+      )}
+
+      {/* LOCKED TARGET PLATE HUD (Displays nearby engaged monster / field boss!) */}
+      {lockedTarget && (
+        <div
+          className="px-box"
+          style={{
+            position: 'absolute',
+            top: focusMode ? 'calc(8px + var(--sa-t))' : isShortLandscape ? 'calc(44px + var(--sa-t))' : isMobile ? 'calc(114px + var(--sa-t))' : 68,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: isMobile ? 'min(220px, 56vw)' : 290,
+            padding: isMobile ? '4px 8px' : '5px 10px',
+            borderColor: lockedTarget.kind === 'world_boss' ? '#ff5268' : '#e5b340',
+            background: 'rgba(14, 10, 24, 0.88)',
+            pointerEvents: 'none',
+            zIndex: 23,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 3,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: isMobile ? 10 : 12, fontWeight: 700, gap: 6 }}>
+            <span style={{ color: lockedTarget.kind === 'world_boss' ? '#ff8ca0' : '#ffe28a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {lockedTarget.name}
+            </span>
+            <span style={{ fontSize: isMobile ? 9 : 10, color: '#9aa8c7', flexShrink: 0 }}>
+              {Math.round(Math.hypot(lockedTarget.x - self.x, lockedTarget.y - self.y))}m
+            </span>
+          </div>
+          <div className="px-bar-track" style={{ height: isMobile ? 7 : 9, borderColor: '#5c2638' }}>
+            <div
+              className="px-bar-fill"
+              style={{
+                width: `${Math.max(0, Math.min(100, (lockedTarget.hp / Math.max(1, lockedTarget.maxHp)) * 100))}%`,
+                background: 'linear-gradient(90deg, #dc2626 0%, #f87171 100%)',
+              }}
+            />
+          </div>
+          <div style={{ fontSize: isMobile ? 9 : 10, color: '#cbd5e1', textAlign: 'right' }}>
+            {formatCompact(lockedTarget.hp)} / {formatCompact(lockedTarget.maxHp)}
+          </div>
+        </div>
+      )}
+
+      {/* iOS SAFARI FULLSCREEN GUIDE BANNER */}
+      {iosHintOpen && (
+        <div
+          className="px-box px-box-gold"
+          onClick={() => setIosHintOpen(false)}
+          style={{
+            position: 'absolute',
+            top: isMobile ? 'calc(44px + var(--sa-t))' : 68,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            maxWidth: 'min(360px, 90vw)',
+            padding: '7px 12px',
+            background: 'rgba(10, 14, 28, 0.96)',
+            zIndex: 45,
+            pointerEvents: 'auto',
+            cursor: 'pointer',
+            fontSize: 11,
+            color: '#ffe28a',
+            textAlign: 'center',
+            lineHeight: 1.4,
+          }}
+        >
+          <strong>Đã bật Toàn Màn Hình iOS!</strong> Để ẩn thanh địa chỉ Safari 100%: bấm <strong>Chia Sẻ (↑)</strong> → <strong>Thêm vào Màn hình chính</strong>! <span style={{ color: '#9aa8c7' }}>(Chạm để đóng)</span>
+        </div>
       )}
 
       {/* DEDICATED BREAKTHROUGH TRIAL BOSS BAR */}
@@ -1223,7 +1481,7 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* LEFT MENU DOCK (Desktop only) */}
-      {!isMobile && !erDocks.hidden && (
+      {!isMobile && !erDocks.hidden && !focusMode && (
       <div
         className={erDocks.className}
         style={{
@@ -1262,7 +1520,7 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* RIGHT MENU DOCK (Desktop only) */}
-      {!isMobile && !erDocks.hidden && (
+      {!isMobile && !erDocks.hidden && !focusMode && (
       <div
         className={erDocks.className}
         style={{
@@ -1368,6 +1626,24 @@ export const HudOverlay: React.FC<Props> = ({
         >
           <PixelIcon name={sfxEnabled ? 'sound_on' : 'sound_off'} size={isMobile ? 13 : 16} />
         </button>
+        {onToggleFocusMode && (
+          <button
+            className={`px-btn ${focusMode ? 'px-btn-gold' : ''}`}
+            style={{
+              padding: isMobile ? '5px 7px' : '8px 10px',
+              borderColor: focusMode ? '#f5c451' : '#5d6b8f',
+              fontSize: isMobile ? 10 : 12,
+              lineHeight: 1,
+            }}
+            onClick={() => {
+              sfx.click();
+              onToggleFocusMode();
+            }}
+            title={focusMode ? 'Hiện lại Chat & Thanh bên' : 'Chế độ Tập Trung Đánh Boss (Ẩn Chat & Menu)'}
+          >
+            {focusMode ? 'HIỆN HUD' : 'GỌN'}
+          </button>
+        )}
         <button
           className="px-btn"
           style={{
@@ -1378,7 +1654,12 @@ export const HudOverlay: React.FC<Props> = ({
           }}
           onClick={() => {
             sfx.click();
-            void toggleAppFullscreen().then((active) => setIsFs(active));
+            void toggleAppFullscreen().then((active) => {
+              setIsFs(active);
+              if (active && isIosNeedsPwaHint()) {
+                setIosHintOpen(true);
+              }
+            });
           }}
           title={isFs ? 'Thoát Toàn Màn Hình' : 'Mở Toàn Màn Hình'}
         >
@@ -1425,7 +1706,7 @@ export const HudOverlay: React.FC<Props> = ({
       )}
 
       {/* BOTTOM-CENTER CHAT (DEAD-CENTERED VIA LEFT/RIGHT MARGIN AUTO — NEVER SHIFTS!) */}
-      {!erChat.hidden && (!chatExpanded ? (
+      {!erChat.hidden && (!focusMode || chatExpanded) && (!chatExpanded ? (
         <div
           className={`px-box px-box-gold ${erChat.className}`}
           onClick={() => {
@@ -1932,11 +2213,13 @@ export const HudOverlay: React.FC<Props> = ({
                 const cx = atkSize / 2 - Math.cos(rad) * radius;
                 const cy = atkSize / 2 + Math.sin(rad) * radius;
                 const isJammed = jammedSlot === sk.slot;
+                const noMp = !self.godMode && self.mp < sk.mpCost;
+                const warnNoMp = lowMpWarnSlot === sk.slot;
 
                 return (
                   <button
                     key={sk.id}
-                    className={`px-btn skill-arc-btn ${isJammed ? 'skill-jammed' : ''}`}
+                    className={`px-btn skill-arc-btn ${isJammed ? 'skill-jammed' : ''} ${warnNoMp ? 'vmt-skill-insufficient' : ''}`}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       onCastSkill(sk.slot);
@@ -1951,13 +2234,14 @@ export const HudOverlay: React.FC<Props> = ({
                       flexDirection: 'column',
                       padding: 2,
                       gap: 1,
-                      borderColor: isJammed ? '#ff2e88' : leftMs > 0 ? '#3a466e' : sk.color,
+                      borderColor: isJammed || warnNoMp ? '#ff2e88' : leftMs > 0 || noMp ? '#3a466e' : sk.color,
+                      opacity: noMp && leftMs === 0 && !warnNoMp ? 0.68 : 1,
                       pointerEvents: 'auto',
                     }}
                   >
                     <PixelIcon name={icon} size={isShortLandscape ? 17 : isMobile ? 19 : 23} />
-                    <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 8.5 : 10.5, lineHeight: 1.05, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {isJammed ? 'ERR' : sk.name}
+                    <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 8.5 : 10.5, lineHeight: 1.05, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: warnNoMp ? '#ff859d' : undefined }}>
+                      {isJammed ? 'ERR' : warnNoMp ? 'Hết LL' : sk.name}
                     </span>
                     {!isMobile && (
                       <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#9aa8c7' }}>{sk.hotkey}</span>

@@ -313,6 +313,7 @@ export interface FloatingTextEvent {
 
 export interface VfxEvent {
   id: string;
+  cid?: string;
   worldId?: WorldId;
   ownerId?: string;
   kind: VfxKind;
@@ -392,8 +393,8 @@ export type ClientMessage =
   | { type: 'toggle_fly' }
   | { type: 'toggle_meditate' }
   | { type: 'toggle_auto' }
-  | { type: 'basic_attack'; aimAngle?: number }
-  | { type: 'cast_skill'; skillId: SkillSlotId | 'hothe' | 'loiphap' | 'danhoi' | 'vankiem'; targetX?: number; targetY?: number; aimAngle?: number }
+  | { type: 'basic_attack'; aimAngle?: number; cid?: string }
+  | { type: 'cast_skill'; skillId: SkillSlotId | 'hothe' | 'loiphap' | 'danhoi' | 'vankiem'; targetX?: number; targetY?: number; aimAngle?: number; cid?: string }
   | { type: 'draw_ink'; points: { x: number; y: number }[]; color: string; attack?: boolean }
   | { type: 'interact'; entityId: string }
   | { type: 'breakthrough'; choice?: BreakthroughChoice; qteScore?: number; dangerContext?: boolean }
@@ -511,8 +512,9 @@ export type ServerMessage =
     }
   | {
       type: 'tick';
-      self: PlayerPrivateState;
-      players: PlayerPublicState[];
+      lite?: boolean;
+      self: Partial<PlayerPrivateState> & { id: string; worldId: WorldId; x: number; y: number };
+      players: (Partial<PlayerPublicState> & { id: string; x: number; y: number })[];
       entities: WorldEntityState[];
       vfx?: VfxEvent[];
       floatingTexts?: FloatingTextEvent[];
