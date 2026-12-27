@@ -173,6 +173,29 @@ function drawPixelStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, r:
   ctx.restore();
 }
 
+function drawDomainBackdrop(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  tintRgba: string,
+  alpha = 1
+) {
+  ctx.save();
+  ctx.translate(x, y + 6);
+  ctx.scale(1, 0.5);
+  ctx.globalAlpha *= alpha;
+  const g = ctx.createRadialGradient(0, 0, radius * 0.1, 0, 0, radius);
+  g.addColorStop(0, tintRgba);
+  g.addColorStop(0.65, tintRgba.replace(/[\d.]+\)\s*$/, '0.22)'));
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawGroundRuneArray(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -186,27 +209,32 @@ function drawGroundRuneArray(
   ctx.save();
   ctx.translate(x, y + 4);
   ctx.scale(1, 0.46);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha *= alpha * 0.92;
 
-  // Outer dashed arcane ring
+  // Outer dashed arcane ring with dark contrast backing so vivid runes never wash out on bright stone
   ctx.save();
   ctx.rotate(rot);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 4;
   ctx.setLineDash([16, 10]);
+  ctx.strokeStyle = 'rgba(14, 8, 22, 0.5)';
+  ctx.lineWidth = 7;
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.stroke();
   ctx.restore();
 
-  // Inner counter-rotating polygon + core circle
+  // Inner counter-rotating polygon + core circle (rich color, no white blowout)
   ctx.save();
   ctx.rotate(-rot * 1.4);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(14, 8, 22, 0.42)';
+  ctx.lineWidth = 4.5;
   ctx.beginPath();
   ctx.arc(0, 0, radius * 0.66, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
   ctx.stroke();
   ctx.beginPath();
   for (let i = 0; i <= nodeCount; i++) {
@@ -216,6 +244,9 @@ function drawGroundRuneArray(
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
+  ctx.strokeStyle = 'rgba(14, 8, 22, 0.45)';
+  ctx.lineWidth = 5.5;
+  ctx.stroke();
   ctx.strokeStyle = color;
   ctx.lineWidth = 3;
   ctx.stroke();
@@ -238,20 +269,29 @@ function drawSkyBeam(
   prog: number
 ) {
   const pulse = Math.sin(clamp01(prog) * Math.PI);
-  const wOuter = width * (0.65 + 0.55 * pulse);
-  const wCore = wOuter * 0.36;
+  const wOuter = width * (0.62 + 0.48 * pulse);
+  const wCore = wOuter * 0.24;
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  // Soft dark aura edge for contrast over bright maps
+  const shadowGrad = ctx.createLinearGradient(x - wOuter * 0.68, 0, x + wOuter * 0.68, 0);
+  shadowGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  shadowGrad.addColorStop(0.5, 'rgba(14, 6, 20, 0.36)');
+  shadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = shadowGrad;
+  ctx.fillRect(Math.round(x - wOuter * 0.68), Math.round(y - height), Math.round(wOuter * 1.36), Math.round(height));
+
   const grad = ctx.createLinearGradient(x - wOuter / 2, 0, x + wOuter / 2, 0);
   grad.addColorStop(0, 'rgba(0,0,0,0)');
-  grad.addColorStop(0.25, outerColor);
-  grad.addColorStop(0.5, '#ffffff');
-  grad.addColorStop(0.75, outerColor);
+  grad.addColorStop(0.28, outerColor);
+  grad.addColorStop(0.5, outerColor);
+  grad.addColorStop(0.72, outerColor);
   grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha *= 0.82;
   ctx.fillStyle = grad;
   ctx.fillRect(Math.round(x - wOuter / 2), Math.round(y - height), Math.round(wOuter), Math.round(height));
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(Math.round(x - wCore / 2), Math.round(y - height), Math.max(4, Math.round(wCore)), Math.round(height));
+  // Thin semi-transparent gleam center instead of opaque white block
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+  ctx.fillRect(Math.round(x - wCore / 2), Math.round(y - height), Math.max(3, Math.round(wCore)), Math.round(height));
   ctx.restore();
 }
 
@@ -267,7 +307,6 @@ function drawJaggedLightning(
   width = 6
 ) {
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
   const pts: [number, number][] = [[x0, y0]];
   for (let s = 1; s < segments; s++) {
     const t = s / segments;
@@ -278,16 +317,18 @@ function drawJaggedLightning(
   }
   pts.push([x1, y1]);
 
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
+  ctx.strokeStyle = 'rgba(14, 8, 24, 0.55)';
+  ctx.lineWidth = width + 3;
   ctx.beginPath();
   pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
   ctx.stroke();
 
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = Math.max(2, width * 0.42);
-  ctx.beginPath();
-  pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+  ctx.lineWidth = Math.max(1.5, width * 0.3);
   ctx.stroke();
   ctx.restore();
 }
@@ -322,7 +363,7 @@ function drawGridInterpFrame(
   rot = 0,
   flipX = false,
   alpha = 1,
-  additive = true,
+  additive = false,
   gridY = 0
 ) {
   if (!img || !img.complete || img.naturalWidth === 0) return false;
@@ -345,8 +386,10 @@ function drawGridInterpFrame(
     ctx.globalAlpha = a * alpha;
     ctx.drawImage(img, col * cw, gridY + row * ch, cw, ch, -dw / 2, -dh / 2, dw, dh);
   };
-  drawOne(f0, 1 - frac);
-  if (f1 !== f0) drawOne(f1, frac);
+  const a0 = additive ? 1 - frac : f1 !== f0 ? Math.min(1, (1 - frac) * 1.75) : 1;
+  const a1 = additive ? frac : Math.min(1, frac * 1.75);
+  drawOne(f0, a0);
+  if (f1 !== f0) drawOne(f1, a1);
   ctx.restore();
   return true;
 }
@@ -371,7 +414,7 @@ function drawAnimSheetFrame(
   y: number,
   size: number,
   rot = 0,
-  additive = true,
+  additive = false,
   flipX = false,
   scaleY = 1,
   alphaMul = 1
@@ -409,7 +452,7 @@ function drawYuiAnim(
   y: number,
   size: number,
   rot = 0,
-  additive = true,
+  additive = false,
   flipX = false,
   scaleY = 1,
   alphaMul = 1
@@ -426,7 +469,7 @@ function drawThAnim(
   y: number,
   size: number,
   rot = 0,
-  additive = true,
+  additive = false,
   flipX = false,
   scaleY = 1,
   alphaMul = 1
@@ -448,19 +491,21 @@ function drawTelegraphRing(
   ctx.save();
   ctx.translate(x, y + 4);
   ctx.scale(1, 0.46);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha *= 0.9 * fade;
+  ctx.globalAlpha *= 0.88 * fade;
 
   // Outer perimeter lock ring
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(14, 8, 22, 0.48)';
+  ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3.5;
   ctx.stroke();
 
   // Converging inner energy ring
   const innerR = Math.max(8, radius * (1.25 - p * 0.95));
-  ctx.strokeStyle = '#ffffff';
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2.5;
   ctx.setLineDash([12, 8]);
   ctx.beginPath();
@@ -471,11 +516,14 @@ function drawTelegraphRing(
   // 4 cardinal lock ticks
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + p * 0.9;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(14, 8, 22, 0.5)';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(Math.cos(a) * (radius - 12), Math.sin(a) * (radius - 12));
     ctx.lineTo(Math.cos(a) * (radius + 8), Math.sin(a) * (radius + 8));
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
     ctx.stroke();
   }
   ctx.restore();
@@ -505,36 +553,38 @@ function drawCounterRotatingHalos(
     ctx.save();
     ctx.translate(x, hy);
     ctx.scale(1, 0.34);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha *= 0.85 * Math.max(0.15, pulse);
+    ctx.globalAlpha *= 0.85 * Math.max(0.18, pulse);
 
     ctx.save();
     ctx.rotate(rot);
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 6;
     ctx.setLineDash([22, 12]);
+    ctx.strokeStyle = 'rgba(12, 6, 18, 0.45)';
+    ctx.lineWidth = 8;
     ctx.beginPath();
     ctx.arc(0, 0, hr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 5;
     ctx.stroke();
     ctx.restore();
 
     ctx.save();
     ctx.rotate(-rot * 1.25);
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = col;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(0, 0, hr * 0.82, 0, Math.PI * 2);
     ctx.stroke();
     for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 2;
-      drawFourPointSparkle(ctx, Math.cos(a) * hr, Math.sin(a) * hr, 6, col);
+      drawFourPointSparkle(ctx, Math.cos(a) * hr, Math.sin(a) * hr, 5, col);
     }
     ctx.restore();
     ctx.restore();
   }
 }
 
-// Crisp short-window radial impact burst ("Điểm Nhãn" / Star Ignition)
+// Crisp short-window radial impact burst ("Điểm Nhãn" / Star Ignition) — saturated core, no white blowout
 function drawImpactFlashBurst(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -547,27 +597,30 @@ function drawImpactFlashBurst(
   const env = Math.sin(p * Math.PI);
   if (env <= 0.02) return;
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha *= env;
-  const r = radius * (0.45 + 0.75 * p);
+  ctx.globalAlpha *= env * 0.78;
+  const r = radius * (0.4 + 0.65 * p);
   const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-  grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(0.35, color);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.45)');
+  grad.addColorStop(0.28, color);
+  grad.addColorStop(0.7, color);
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
 
-  // 8 razor-sharp white-hot rays
+  // 8 razor-sharp colored rays with subtle glint
   for (let i = 0; i < 8; i++) {
     const a = (i * Math.PI) / 4 + p * 0.35;
-    const rayLen = r * (i % 2 === 0 ? 1.35 : 0.85);
-    ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : color;
-    ctx.lineWidth = i % 2 === 0 ? 4 : 2.5;
+    const rayLen = r * (i % 2 === 0 ? 1.2 : 0.78);
+    ctx.strokeStyle = 'rgba(14, 6, 18, 0.42)';
+    ctx.lineWidth = i % 2 === 0 ? 5 : 3.5;
     ctx.beginPath();
     ctx.moveTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6);
     ctx.lineTo(x + Math.cos(a) * rayLen, y + Math.sin(a) * rayLen);
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = i % 2 === 0 ? 3.2 : 2;
     ctx.stroke();
   }
   ctx.restore();
@@ -584,7 +637,6 @@ function drawLingeringEmbers(
   seed: number
 ) {
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < count; i++) {
     const a = (i * Math.PI * 2) / count + seed + prog * 1.4;
     const dist = radius * (0.25 + ((i * 37) % 100) / 135) * (0.7 + prog * 0.45);
@@ -599,9 +651,10 @@ function drawLingeringEmbers(
 function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, thImg?: HTMLImageElement, ultThImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
-  const JADE_HOT = '#61afb1';
-  const JADE_BRIGHT = '#a9eedf';
-  const SILVER = '#d8ccf0';
+  const JADE_DEEP = '#1d767a';
+  const JADE_HOT = '#3c9e9f';
+  const JADE_BRIGHT = '#72d8c5';
+  const SILVER = '#b8a8dc';
 
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -618,15 +671,14 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     const ribF = animFrame(prog, 1.5, 0);
 
     // Trailing jade ribbon wake
-    drawThAnim(ctx, thImg, 2, ribF, cx - Math.cos(ang) * 32, cy - Math.sin(ang) * 32, 96, ang, true, false, 1, 0.9);
-    // Dual-layer razor crescent (crisp pixel base + additive emerald glow!)
-    drawThAnim(ctx, thImg, 6, slashF, cx, cy, 108 + prog * 28, ang, false, false, 1, 0.92);
-    drawThAnim(ctx, thImg, 6, slashF, cx, cy, 118 + prog * 30, ang, true, false, 1, 0.65);
+    drawThAnim(ctx, thImg, 2, ribF, cx - Math.cos(ang) * 32, cy - Math.sin(ang) * 32, 96, ang, false, false, 1, 0.92);
+    // Crisp saturated pixel crescent (source-over)
+    drawThAnim(ctx, thImg, 6, slashF, cx, cy, 114 + prog * 28, ang, false, false, 1, 0.98);
 
     if (prog > 0.45 && prog < 0.85) {
-      drawImpactFlashBurst(ctx, tx, ty - 24, 42, JADE_BRIGHT, (prog - 0.45) / 0.4);
+      drawImpactFlashBurst(ctx, tx, ty - 24, 38, JADE_HOT, (prog - 0.45) / 0.4);
     }
-    drawLingeringEmbers(ctx, cx, cy + 12, 38, 5, [JADE_BRIGHT, SILVER, '#ffffff'], prog, 1.2);
+    drawLingeringEmbers(ctx, cx, cy + 12, 38, 5, [JADE_HOT, SILVER, JADE_BRIGHT], prog, 1.2);
     ctx.restore();
     return;
   }
@@ -648,20 +700,19 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
         const f = (i + 1) / 4;
         const rx = v.tx + (v.x - v.tx) * f;
         const ry = v.ty + (v.y - v.ty) * f - 24;
-        drawThAnim(ctx, thImg, 2, animFrame(prog, 2, i * 2), rx, ry, 118, dashAng, true, false, 1, (1 - prog * 0.5) * 0.85);
+        drawThAnim(ctx, thImg, 2, animFrame(prog, 2, i * 2), rx, ry, 118, dashAng, false, false, 1, (1 - prog * 0.45) * 0.92);
       }
     }
-    drawGroundRuneArray(ctx, v.x, v.y, 96, prog * Math.PI * 2.2, JADE_HOT, 8, alpha * 0.9);
+    drawGroundRuneArray(ctx, v.x, v.y, 96, prog * Math.PI * 2.2, JADE_DEEP, 8, alpha * 0.92);
     const lotusF = animFrame(prog, 1.5, 0);
     const haloF = animFrame(prog, 2, 0);
-    drawThAnim(ctx, thImg, 0, lotusF, v.x, v.y - 4, 146 + prog * 18, 0, false, false, 1, 0.85);
-    drawThAnim(ctx, thImg, 0, lotusF, v.x, v.y - 4, 152 + prog * 18, 0, true, false, 1, 0.7);
-    drawThAnim(ctx, thImg, 4, haloF, v.x, v.y - 46, 126 + Math.sin(prog * Math.PI) * 24, prog * 0.7, true, false, 1, 0.95);
+    drawThAnim(ctx, thImg, 0, lotusF, v.x, v.y - 4, 152 + prog * 18, 0, false, false, 1, 0.96);
+    drawThAnim(ctx, thImg, 4, haloF, v.x, v.y - 46, 126 + Math.sin(prog * Math.PI) * 24, prog * 0.7, false, false, 1, 0.96);
     for (let p = 0; p < 2; p++) {
       const a = prog * Math.PI * 3.2 + p * Math.PI;
-      drawThAnim(ctx, thImg, 5, animFrame(prog, 2, p * 4), v.x + Math.cos(a) * 58, v.y - 26 + Math.sin(a) * 24, 72, a * 0.5, true);
+      drawThAnim(ctx, thImg, 5, animFrame(prog, 2, p * 4), v.x + Math.cos(a) * 58, v.y - 26 + Math.sin(a) * 24, 72, a * 0.5, false);
     }
-    drawLingeringEmbers(ctx, v.x, v.y, 72, 6, [JADE_BRIGHT, SILVER], prog, 2.1);
+    drawLingeringEmbers(ctx, v.x, v.y, 72, 6, [JADE_HOT, SILVER], prog, 2.1);
     ctx.restore();
     return;
   }
@@ -678,19 +729,19 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     sid === 'ngoc_lo_lien_hoa'
   ) {
     if (prog < 0.22) {
-      drawTelegraphRing(ctx, v.x, v.y, 108, JADE_BRIGHT, prog / 0.22);
+      drawTelegraphRing(ctx, v.x, v.y, 108, JADE_HOT, prog / 0.22);
     }
-    drawGroundRuneArray(ctx, v.x, v.y, 106, prog * 2.6, JADE_BRIGHT, 8, alpha * 0.92);
+    drawGroundRuneArray(ctx, v.x, v.y, 106, prog * 2.6, JADE_DEEP, 8, alpha * 0.92);
     if (prog > 0.14) {
       const stage2 = clamp01((prog - 0.14) / 0.86);
-      drawSkyBeam(ctx, v.x, v.y, 52, 230, JADE_BRIGHT, stage2);
-      drawCounterRotatingHalos(ctx, v.x, v.y, 58, 175, 2, JADE_BRIGHT, SILVER, stage2);
-      drawThAnim(ctx, thImg, 1, animFrame(stage2, 2, 0), v.x, v.y - 46, 158, 0, true);
-      drawThAnim(ctx, thImg, 0, animFrame(stage2, 1.5, 0), v.x, v.y - 2, 142, 0, true);
-      drawThAnim(ctx, thImg, 5, animFrame(stage2, 2, 2), v.x - 18, v.y - 42 - stage2 * 44, 114, stage2 * 0.6, true);
-      drawThAnim(ctx, thImg, 5, animFrame(stage2, 2, 5), v.x + 24, v.y - 28 - stage2 * 52, 98, -stage2 * 0.5, true);
+      drawSkyBeam(ctx, v.x, v.y, 46, 220, JADE_HOT, stage2);
+      drawCounterRotatingHalos(ctx, v.x, v.y, 58, 175, 2, JADE_HOT, SILVER, stage2);
+      drawThAnim(ctx, thImg, 1, animFrame(stage2, 2, 0), v.x, v.y - 46, 158, 0, false);
+      drawThAnim(ctx, thImg, 0, animFrame(stage2, 1.5, 0), v.x, v.y - 2, 142, 0, false);
+      drawThAnim(ctx, thImg, 5, animFrame(stage2, 2, 2), v.x - 18, v.y - 42 - stage2 * 44, 114, stage2 * 0.6, false);
+      drawThAnim(ctx, thImg, 5, animFrame(stage2, 2, 5), v.x + 24, v.y - 28 - stage2 * 52, 98, -stage2 * 0.5, false);
     }
-    drawLingeringEmbers(ctx, v.x, v.y, 88, 8, [JADE_BRIGHT, '#ffffff', SILVER], prog, 3.4);
+    drawLingeringEmbers(ctx, v.x, v.y, 88, 8, [JADE_HOT, JADE_BRIGHT, SILVER], prog, 3.4);
     ctx.restore();
     return;
   }
@@ -715,11 +766,12 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
 
     // Stage 1: Target warning seal & dragon coil buildup
     if (prog < 0.24) {
-      drawTelegraphRing(ctx, ex, ey, rad, JADE_BRIGHT, prog / 0.24);
-      drawThAnim(ctx, thImg, 4, animFrame(prog, 2), sx, sy - 32, 98 * (0.6 + prog * 1.6), prog * 2, true);
+      drawTelegraphRing(ctx, ex, ey, rad, JADE_HOT, prog / 0.24);
+      drawThAnim(ctx, thImg, 4, animFrame(prog, 2), sx, sy - 32, 98 * (0.6 + prog * 1.6), prog * 2, false);
     }
 
-    drawGroundRuneArray(ctx, ex, ey, rad, prog * 4.5, JADE_HOT, 8, alpha);
+    drawDomainBackdrop(ctx, ex, ey, rad * 1.1, 'rgba(8, 28, 34, 0.34)', Math.sin(prog * Math.PI));
+    drawGroundRuneArray(ctx, ex, ey, rad, prog * 4.5, JADE_DEEP, 8, alpha);
 
     // Stage 2: Undulating Thanh Long surges from caster -> target!
     const fly = clamp01((prog - 0.1) / 0.44);
@@ -728,56 +780,56 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     const dragF = animFrame(prog, 2.5, 0);
 
     // Ribbon spirit trail behind dragon
-    drawThAnim(ctx, thImg, 2, animFrame(prog, 2, 1), (sx + dx) / 2, (sy + dy) / 2 - 14, 146, Math.atan2(ey - sy, ex - sx), true);
-    // Animated Thanh Long (crisp base + luminous additive edge)
-    drawThAnim(ctx, thImg, 3, dragF, dx, dy, 174 + prog * 26, 0, false, facingRight, 1, 0.92);
-    drawThAnim(ctx, thImg, 3, dragF, dx, dy, 182 + prog * 28, 0, true, facingRight, 1, 0.65);
+    drawThAnim(ctx, thImg, 2, animFrame(prog, 2, 1), (sx + dx) / 2, (sy + dy) / 2 - 14, 146, Math.atan2(ey - sy, ex - sx), false);
+    // Animated Thanh Long (crisp source-over pigment)
+    drawThAnim(ctx, thImg, 3, dragF, dx, dy, 182 + prog * 26, 0, false, facingRight, 1, 0.98);
 
-    // "Điểm Nhãn" brief white-jade flash right as the dragon reaches peak arc!
+    // "Điểm Nhãn" brief glint right as the dragon reaches peak arc
     if (prog > 0.28 && prog < 0.46) {
-      drawImpactFlashBurst(ctx, dx + (facingRight ? 26 : -26), dy - 10, 62, JADE_BRIGHT, (prog - 0.28) / 0.18);
+      drawImpactFlashBurst(ctx, dx + (facingRight ? 26 : -26), dy - 10, 52, JADE_HOT, (prog - 0.28) / 0.18);
     }
 
     // Impact eruption at target!
     if (prog > 0.36) {
       const imp = clamp01((prog - 0.36) / 0.64);
       if (imp < 0.24) {
-        drawImpactFlashBurst(ctx, ex, ey - 18, 96, JADE_BRIGHT, imp / 0.24);
+        drawImpactFlashBurst(ctx, ex, ey - 18, 76, JADE_HOT, imp / 0.24);
       }
-      drawSkyBeam(ctx, ex, ey, 62, 290, JADE_BRIGHT, imp);
-      drawCounterRotatingHalos(ctx, ex, ey, 72, 220, 3, JADE_BRIGHT, SILVER, imp);
-      drawThAnim(ctx, thImg, 1, animFrame(imp, 2, 0), ex, ey - 48, 152, 0, true);
-      drawThAnim(ctx, thImg, 0, animFrame(imp, 1.5, 0), ex, ey - 6, 150, 0, true);
-      drawThAnim(ctx, thImg, 5, animFrame(imp, 2, 3), ex, ey - 32 - imp * 40, 118, imp * 1.4, true);
+      drawSkyBeam(ctx, ex, ey, 54, 275, JADE_HOT, imp);
+      drawCounterRotatingHalos(ctx, ex, ey, 72, 220, 3, JADE_HOT, SILVER, imp);
+      drawThAnim(ctx, thImg, 1, animFrame(imp, 2, 0), ex, ey - 48, 152, 0, false);
+      drawThAnim(ctx, thImg, 0, animFrame(imp, 1.5, 0), ex, ey - 6, 150, 0, false);
+      drawThAnim(ctx, thImg, 5, animFrame(imp, 2, 3), ex, ey - 32 - imp * 40, 118, imp * 1.4, false);
     }
-    drawLingeringEmbers(ctx, ex, ey, rad * 0.85, 10, [JADE_BRIGHT, SILVER, '#ffffff'], prog, 4.7);
+    drawLingeringEmbers(ctx, ex, ey, rad * 0.85, 10, [JADE_HOT, SILVER, JADE_BRIGHT], prog, 4.7);
     ctx.restore();
     return;
   }
 
   // 5) Ultimate s4: Thanh Long Ngọc Ảnh · Cửu Thiên (Full 3-Stage Bát Hoang Lục Spectacle!)
   const rad = Math.min(360, v.radius || 305);
+  drawDomainBackdrop(ctx, v.x, v.y, rad * 1.05, 'rgba(6, 22, 30, 0.42)', Math.sin(clamp01(prog) * Math.PI));
 
   // Stage 1 (0..0.22): Arena lock telegraph + Sacred Halo ignition above Thanh Huyền
   if (prog < 0.26) {
-    drawTelegraphRing(ctx, v.x, v.y, rad * 0.82, JADE_BRIGHT, prog / 0.26);
+    drawTelegraphRing(ctx, v.x, v.y, rad * 0.82, JADE_HOT, prog / 0.26);
   }
-  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.8, prog * Math.PI * 2.4, JADE_HOT, 10, alpha);
+  drawGroundRuneArray(ctx, v.x, v.y, rad * 0.8, prog * Math.PI * 2.4, JADE_DEEP, 10, alpha);
   drawGroundRuneArray(ctx, v.x, v.y, rad * 0.5, -prog * Math.PI * 3.4, SILVER, 8, alpha);
 
   // Giant Sacred Halo Seal (row 4) manifests & pulses overhead throughout all 3 stages
   const haloSize = 164 + Math.sin(prog * Math.PI) * 52;
-  drawThAnim(ctx, thImg, 4, animFrame(prog, 2.5), v.x, v.y - 84, haloSize, prog * 1.15, true);
+  drawThAnim(ctx, thImg, 4, animFrame(prog, 2.5), v.x, v.y - 84, haloSize, prog * 1.15, false);
 
   // Stage 2 & 3 (0.18..1.0): Cửu Trùng Sky Pillar + 4 Staggered Jade Pillars + Dual Orbiting Dragons + Lotus Storm!
   if (prog > 0.16) {
     const s2 = clamp01((prog - 0.16) / 0.84);
     if (s2 < 0.18) {
-      drawImpactFlashBurst(ctx, v.x, v.y - 30, 148, JADE_BRIGHT, s2 / 0.18);
+      drawImpactFlashBurst(ctx, v.x, v.y - 30, 118, JADE_HOT, s2 / 0.18);
     }
     // Colossal Sky Beam + 3 Counter-Rotating Halos
-    drawSkyBeam(ctx, v.x, v.y, 92, 380, JADE_BRIGHT, s2);
-    drawCounterRotatingHalos(ctx, v.x, v.y, 112, 290, 3, JADE_BRIGHT, SILVER, s2);
+    drawSkyBeam(ctx, v.x, v.y, 76, 355, JADE_HOT, s2);
+    drawCounterRotatingHalos(ctx, v.x, v.y, 112, 290, 3, JADE_HOT, SILVER, s2);
 
     // 4 Cardinal Surging Jade Pillars (staggered animation frames!)
     const pillarOffsets: [number, number, number][] = [
@@ -787,12 +839,11 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
       [56, -68, 6],
     ];
     for (const [ox, oy, fOff] of pillarOffsets) {
-      drawThAnim(ctx, thImg, 1, animFrame(s2, 2.5, fOff), v.x + ox, v.y + oy, 150, 0, true, false, 1, 0.9);
+      drawThAnim(ctx, thImg, 1, animFrame(s2, 2.5, fOff), v.x + ox, v.y + oy, 150, 0, false, false, 1, 0.94);
     }
 
     // Center Blooming Jade Lotus Ring
-    drawThAnim(ctx, thImg, 0, animFrame(s2, 2, 0), v.x, v.y + 4, 206, 0, false, false, 1, 0.85);
-    drawThAnim(ctx, thImg, 0, animFrame(s2, 2, 0), v.x, v.y + 4, 218, 0, true, false, 1, 0.75);
+    drawThAnim(ctx, thImg, 0, animFrame(s2, 2, 0), v.x, v.y + 4, 212, 0, false, false, 1, 0.96);
 
     // Dual Colossal Undulating Thanh Long Dragons spiraling across the AoE!
     for (let d = 0; d < 2; d++) {
@@ -804,9 +855,8 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
       const tx = v.x + Math.cos(tailA) * orbitR;
       const ty = v.y - 42 + Math.sin(tailA) * orbitR * 0.42 - s2 * 26;
       const faceR = Math.sin(a) < 0;
-      drawThAnim(ctx, thImg, 2, animFrame(s2, 3, d * 4), tx, ty, 140, Math.atan2(ly - ty, lx - tx), true, false, 1, 0.85);
-      drawThAnim(ctx, thImg, 3, animFrame(s2, 3, d * 4), lx, ly, 188, 0, false, faceR, 1, 0.94);
-      drawThAnim(ctx, thImg, 3, animFrame(s2, 3, d * 4), lx, ly, 198, 0, true, faceR, 1, 0.65);
+      drawThAnim(ctx, thImg, 2, animFrame(s2, 3, d * 4), tx, ty, 140, Math.atan2(ly - ty, lx - tx), false, false, 1, 0.9);
+      drawThAnim(ctx, thImg, 3, animFrame(s2, 3, d * 4), lx, ly, 194, 0, false, faceR, 1, 0.98);
     }
 
     // 6 Swirling Animated Lotus Petals around the arena
@@ -814,16 +864,16 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
       const a = s2 * 4.2 + (p * Math.PI) / 3;
       const px = v.x + Math.cos(a) * rad * (0.45 + 0.3 * s2);
       const py = v.y - 28 + Math.sin(a) * rad * 0.28 - s2 * 24;
-      drawThAnim(ctx, thImg, 5, animFrame(s2, 2.5, p), px, py, 102, a * 0.7, true);
+      drawThAnim(ctx, thImg, 5, animFrame(s2, 2.5, p), px, py, 102, a * 0.7, false);
     }
     // Nano Banana 12-Frame SS Azure Jade Dragon Summon rising gracefully out of the Jade Lotus!
     if (ultThImg && ultThImg.complete && ultThImg.naturalWidth > 0) {
       const liftY = -58 - Math.sin(s2 * Math.PI) * 44;
       const sc = 0.88 + Math.sin(s2 * Math.PI) * 0.26;
-      drawGridInterpFrame(ctx, ultThImg, 4, 288, 240, s2 * 11, 11, v.x, v.y + liftY, 490 * sc, 410 * sc, 0, false, 0.98, true);
+      drawGridInterpFrame(ctx, ultThImg, 4, 288, 240, s2 * 11, 11, v.x, v.y + liftY, 490 * sc, 410 * sc, 0, false, 0.98, false);
     }
   }
-  drawLingeringEmbers(ctx, v.x, v.y, rad * 0.78, 14, [JADE_BRIGHT, SILVER, '#ffffff'], prog, 6.3);
+  drawLingeringEmbers(ctx, v.x, v.y, rad * 0.78, 14, [JADE_HOT, JADE_BRIGHT, SILVER], prog, 6.3);
   ctx.restore();
 }
 
@@ -837,7 +887,6 @@ function drawConcertStageFloor(
   accent: string
 ) {
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
   const tileCount = 6;
   const beat = 0.65 + 0.35 * Math.sin(prog * Math.PI * 10);
   for (let gx = -tileCount; gx <= tileCount; gx++) {
@@ -847,18 +896,21 @@ function drawConcertStageFloor(
       const ry = gy * (radius * 0.085);
       if (Math.hypot(rx, ry * 2.2) > radius * 0.85) continue;
       ctx.fillStyle = (gx + gy) % 4 === 0 ? tint : accent;
-      ctx.globalAlpha = 0.14 * beat * (1 - prog * 0.4);
+      ctx.globalAlpha = 0.26 * beat * (1 - prog * 0.4);
       ctx.fillRect(x + rx - 10, y + ry - 5, 20, 10);
     }
   }
-  // Concentric neon soundwave beat rings instead of Daoist glyph rings
+  // Concentric soundwave beat rings with rich saturated strokes
   for (let r = 0; r < 2; r++) {
     const waveP = (prog * 1.8 + r * 0.5) % 1;
-    ctx.globalAlpha = (1 - waveP) * 0.7;
-    ctx.strokeStyle = r === 0 ? tint : accent;
-    ctx.lineWidth = 3 - waveP * 1.5;
+    ctx.globalAlpha = (1 - waveP) * 0.82;
+    ctx.strokeStyle = 'rgba(18, 6, 20, 0.42)';
+    ctx.lineWidth = 4.5 - waveP * 1.5;
     ctx.beginPath();
     ctx.ellipse(x, y + 4, radius * (0.28 + waveP * 0.72), radius * (0.11 + waveP * 0.28), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = r === 0 ? tint : accent;
+    ctx.lineWidth = 3 - waveP * 1.5;
     ctx.stroke();
   }
   ctx.restore();
@@ -866,14 +918,13 @@ function drawConcertStageFloor(
 
 function drawConcertLaserSweeps(ctx: CanvasRenderingContext2D, x: number, y: number, span: number, height: number, prog: number) {
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const beamColors = ['#ff5eb8', '#ffe27a', '#72ffe0'];
+  const beamColors = ['#e0288c', '#e6a800', '#18b896'];
   for (let i = 0; i < 4; i++) {
     const side = i < 2 ? -1 : 1;
     const baseX = x + side * (span * (0.35 + (i % 2) * 0.3));
     const sway = Math.sin(prog * Math.PI * 3.5 + i * 1.4) * 55;
     const topX = x + sway + (i % 2 === 0 ? -38 : 38);
-    ctx.globalAlpha = 0.24 * Math.sin(prog * Math.PI);
+    ctx.globalAlpha = 0.26 * Math.sin(prog * Math.PI);
     ctx.fillStyle = beamColors[i % beamColors.length];
     ctx.beginPath();
     ctx.moveTo(baseX - 18, y + 8);
@@ -889,10 +940,10 @@ function drawConcertLaserSweeps(ctx: CanvasRenderingContext2D, x: number, y: num
 function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, yuiVfxImg?: HTMLImageElement, ultYuiImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
-  const PINK_HOT = '#ff5eb8';
-  const PINK_SOFT = '#ffb8e6';
-  const GOLD = '#ffe27a';
-  const MINT = '#72ffe0';
+  const PINK_HOT = '#e6288e';
+  const PINK_SOFT = '#f482c4';
+  const GOLD = '#ebb424';
+  const MINT = '#22c4a0';
 
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -910,13 +961,15 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
       const wx = v.x + Math.cos(a) * dist;
       const wy = v.y - 24 + Math.sin(a) * dist;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       ctx.translate(wx, wy);
       ctx.rotate(a);
-      ctx.strokeStyle = off === 0 ? (isBeat3 ? GOLD : PINK_HOT) : PINK_SOFT;
-      ctx.lineWidth = (off === 0 ? 5.5 : 3.5) * (1 - prog * 0.45);
+      ctx.strokeStyle = 'rgba(20, 8, 22, 0.45)';
+      ctx.lineWidth = (off === 0 ? 7.5 : 5) * (1 - prog * 0.45);
       ctx.beginPath();
       ctx.arc(-10, 0, isBeat3 ? 24 : 18, -0.95, 0.95);
+      ctx.stroke();
+      ctx.strokeStyle = off === 0 ? (isBeat3 ? GOLD : PINK_HOT) : PINK_SOFT;
+      ctx.lineWidth = (off === 0 ? 5 : 3.2) * (1 - prog * 0.45);
       ctx.stroke();
       ctx.restore();
       drawPixelNote(ctx, wx + 4, wy - Math.sin(prog * 9 + off * 10) * 10, off === 0 ? 1.8 : 1.3, off === 0 ? GOLD : PINK_SOFT, true);
@@ -926,11 +979,11 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     const ty = v.ty ?? v.y + Math.sin(ang) * 195;
     const cx = v.x + (tx - v.x) * fly;
     const cy = v.y - 26 + (ty - v.y) * fly;
-    drawYuiAnim(ctx, yuiVfxImg, 6, animFrame(prog, 1.3, 0, true), cx, cy, isBeat3 ? 114 : 92, ang, true, false, 1, 0.85);
+    drawYuiAnim(ctx, yuiVfxImg, 6, animFrame(prog, 1.3, 0, true), cx, cy, isBeat3 ? 114 : 92, ang, false, false, 1, 0.95);
 
     if (isBeat3 && prog > 0.28) {
       const imp = clamp01((prog - 0.28) / 0.72);
-      drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(imp, 1.6, 0), tx, ty - 34, 118 + imp * 34, imp * 1.8, true);
+      drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(imp, 1.6, 0), tx, ty - 34, 118 + imp * 34, imp * 1.8, false);
       drawConcertStageFloor(ctx, tx, ty, v.radius || 135, imp, PINK_HOT, GOLD);
     }
     for (let i = 0; i < 4; i++) {
@@ -962,10 +1015,10 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     }
     drawConcertStageFloor(ctx, v.x, v.y, 110, prog, PINK_HOT, GOLD);
     drawConcertLaserSweeps(ctx, v.x, v.y, 120, 210, prog);
-    drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 2.2, 0), v.x, v.y - 8, 138 + prog * 18, 0, true);
-    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3.5, 0), v.x - 58, v.y - 34, 96, 0, true, false, 1, 0.9);
-    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3.5, 3), v.x, v.y - 48 - Math.sin(prog * Math.PI) * 14, 120, 0, true);
-    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3.5, 5), v.x + 58, v.y - 34, 96, 0, true, false, 1, 0.9);
+    drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 2.2, 0), v.x, v.y - 8, 138 + prog * 18, 0, false);
+    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3.5, 0), v.x - 58, v.y - 34, 96, 0, false, false, 1, 0.94);
+    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3.5, 3), v.x, v.y - 48 - Math.sin(prog * Math.PI) * 14, 120, 0, false);
+    drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(prog, 3.5, 5), v.x + 58, v.y - 34, 96, 0, false, false, 1, 0.94);
     drawLingeringEmbers(ctx, v.x, v.y, 76, 6, [PINK_HOT, GOLD, MINT], prog, 1.7);
     ctx.restore();
     return;
@@ -986,14 +1039,14 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     const s2 = clamp01(prog);
     drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 0), v.x + 34, v.y - 40, 140, -0.1 + s2 * 0.14, false);
     drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2, 4), v.x - 36, v.y - 30, 122, 0.1 - s2 * 0.12, false, true);
-    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2.5, 1), v.x - 26, v.y - 40 - s2 * 48, 86, 0, true);
-    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2.5, 5), v.x + 28, v.y - 28 - s2 * 56, 78, 0.16, true);
+    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2.5, 1), v.x - 26, v.y - 40 - s2 * 48, 86, 0, false);
+    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 2.5, 5), v.x + 28, v.y - 28 - s2 * 56, 78, 0.16, false);
     for (let k = 0; k < 10; k++) {
       const fallY = v.y - 95 + s2 * 105 + Math.sin(k * 2.1) * 18;
       const swayX = v.x + Math.sin(s2 * 5 + k * 1.3) * 58;
       drawPixelSakuraPetal(ctx, swayX, fallY, k + s2 * 4, 4.2, k % 2 === 0 ? PINK_SOFT : PINK_HOT);
     }
-    drawLingeringEmbers(ctx, v.x, v.y, 82, 8, [PINK_SOFT, GOLD, '#ffffff'], prog, 2.9);
+    drawLingeringEmbers(ctx, v.x, v.y, 82, 8, [PINK_SOFT, GOLD, PINK_HOT], prog, 2.9);
     ctx.restore();
     return;
   }
@@ -1022,18 +1075,18 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     const mx = sx + (ex - sx) * fly;
     const my = sy - 26 + (ey - sy) * fly;
     const staffRot = Math.max(-0.55, Math.min(0.55, ang * 0.4));
-    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(prog, 2.5, 0), mx, my, 158, staffRot, true);
-    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(prog, 2.5, 2), (sx + mx) / 2, (sy + my) / 2 - 22, 86, 0, true);
+    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(prog, 2.5, 0), mx, my, 158, staffRot, false);
+    drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(prog, 2.5, 2), (sx + mx) / 2, (sy + my) / 2 - 22, 86, 0, false);
 
     if (prog > 0.32) {
       const imp = clamp01((prog - 0.32) / 0.68);
       if (imp < 0.22) {
-        drawImpactFlashBurst(ctx, ex, ey - 22, 88, GOLD, imp / 0.22);
+        drawImpactFlashBurst(ctx, ex, ey - 22, 74, GOLD, imp / 0.22);
       }
       drawConcertLaserSweeps(ctx, ex, ey, rad * 0.9, 250, imp);
-      drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(imp, 1.8, 0), ex, ey - 42, 134 + imp * 42, imp * 1.9, true);
-      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(imp, 3.5, 2), ex - 44, ey - 18, 108, 0, true, false, 1, 0.88);
-      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(imp, 3.5, 5), ex + 44, ey - 18, 108, 0, true, false, 1, 0.88);
+      drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(imp, 1.8, 0), ex, ey - 42, 134 + imp * 42, imp * 1.9, false);
+      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(imp, 3.5, 2), ex - 44, ey - 18, 108, 0, false, false, 1, 0.94);
+      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(imp, 3.5, 5), ex + 44, ey - 18, 108, 0, false, false, 1, 0.94);
     }
     drawLingeringEmbers(ctx, ex, ey, rad * 0.85, 10, [PINK_HOT, PINK_SOFT, GOLD, MINT], prog, 5.1);
     ctx.restore();
@@ -1042,13 +1095,14 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
 
   // 5) Ultimate s4: Fuwa Fuwa Encore! (Budokan Concert Stage Spectacle — NO Daoist Pillar!)
   const rad = Math.min(350, v.radius || 295);
+  drawDomainBackdrop(ctx, v.x, v.y, rad * 1.05, 'rgba(28, 8, 28, 0.4)', Math.sin(clamp01(prog) * Math.PI));
   drawConcertStageFloor(ctx, v.x, v.y, rad * 0.86, prog, PINK_HOT, GOLD);
-  drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 3.2, 0), v.x, v.y + 4, 198, 0, true, false, 1, 0.92);
+  drawYuiAnim(ctx, yuiVfxImg, 0, animFrame(prog, 3.2, 0), v.x, v.y + 4, 198, 0, false, false, 1, 0.95);
 
   if (prog > 0.14) {
     const s2 = clamp01((prog - 0.14) / 0.86);
     if (s2 < 0.16) {
-      drawImpactFlashBurst(ctx, v.x, v.y - 44, 136, GOLD, s2 / 0.16);
+      drawImpactFlashBurst(ctx, v.x, v.y - 44, 112, GOLD, s2 / 0.16);
     }
 
     // Sweeping Criss-Cross Concert Spotlights instead of single sky beam
@@ -1057,7 +1111,7 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     // Nano Banana 12-Frame S Fuwa Fuwa Encore Concert Stage Centerpiece!
     if (ultYuiImg && ultYuiImg.complete && ultYuiImg.naturalWidth > 0) {
       const beatScale = 0.9 + Math.sin(s2 * Math.PI * 5) * 0.08 + Math.sin(s2 * Math.PI) * 0.16;
-      drawGridInterpFrame(ctx, ultYuiImg, 4, 256, 256, s2 * 11, 11, v.x, v.y - 54, 430 * beatScale, 430 * beatScale, 0, false, 0.96, true);
+      drawGridInterpFrame(ctx, ultYuiImg, 4, 256, 256, s2 * 11, 11, v.x, v.y - 54, 430 * beatScale, 430 * beatScale, 0, false, 0.98, false);
     }
 
     // 8 Staggered Live-Beating Spectrum Equalizer Columns forming a Stage Arch!
@@ -1065,15 +1119,15 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
       const ea = Math.PI + ((e + 0.5) / 8) * Math.PI;
       const ex = v.x + Math.cos(ea) * 140;
       const ey = v.y - 26 + Math.sin(ea) * 48;
-      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(s2, 3.8, e * 2), ex, ey, 114, 0, true, false, 1, 0.92);
+      drawYuiAnim(ctx, yuiVfxImg, 1, animFrame(s2, 3.8, e * 2), ex, ey, 114, 0, false, false, 1, 0.95);
     }
 
     // Rotating Pop-Star Emblem + Twin Smaller Orbiting Stars
-    drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(s2, 2.2, 0), v.x, v.y - 84, 174 + Math.sin(s2 * Math.PI) * 52, s2 * Math.PI * 1.4, true);
+    drawYuiAnim(ctx, yuiVfxImg, 4, animFrame(s2, 2.2, 0), v.x, v.y - 84, 174 + Math.sin(s2 * Math.PI) * 52, s2 * Math.PI * 1.4, false);
 
     // Twin Expanding Undulating Musical Staff Highways
-    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3.2, 0), v.x - 56 - 72 * s2, v.y - 54, 152, -0.28, true);
-    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3.2, 4), v.x + 56 + 72 * s2, v.y - 54, 152, 0.28, true, true);
+    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3.2, 0), v.x - 56 - 72 * s2, v.y - 54, 152, -0.28, false);
+    drawYuiAnim(ctx, yuiVfxImg, 3, animFrame(s2, 3.2, 4), v.x + 56 + 72 * s2, v.y - 54, 152, 0.28, false, true);
 
     // Framing Blooming Sakura Branches
     drawYuiAnim(ctx, yuiVfxImg, 5, animFrame(s2, 2.2, 0), v.x + 82, v.y + 8, 144, -0.06, false);
@@ -1083,7 +1137,7 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
       const na = s2 * Math.PI * 3.6 + (n * Math.PI * 2) / 5;
       const nx = v.x + Math.cos(na) * rad * 0.56;
       const ny = v.y - 36 + Math.sin(na) * rad * 0.24 - s2 * 28;
-      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 3.2, n * 2), nx, ny, 86, 0, true);
+      drawYuiAnim(ctx, yuiVfxImg, 2, animFrame(s2, 3.2, n * 2), nx, ny, 86, 0, false);
     }
 
     for (let i = 0; i < 14; i++) {
@@ -1109,7 +1163,7 @@ function drawSingleRowVfxSprite(
   y: number,
   size: number,
   rot = 0,
-  additive = true,
+  additive = false,
   scaleX = 1,
   scaleY = 1
 ) {
@@ -1127,9 +1181,8 @@ function drawSingleRowVfxSprite(
 function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, ultraImg?: HTMLImageElement, ultUltraImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
-  const BLUE = '#3b8cff';
-  const CYAN = '#7ae4ff';
-  const WHITE = '#ffffff';
+  const BLUE = '#226ce6';
+  const CYAN = '#36c2f0';
   const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
 
   ctx.save();
@@ -1144,44 +1197,45 @@ function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
     const charge = clamp01(prog / 0.2);
     const fire = clamp01((prog - 0.14) / 0.18);
 
+    if (isUlt) {
+      drawDomainBackdrop(ctx, v.x + Math.cos(ang) * 180, v.y + Math.sin(ang) * 180, 320, 'rgba(6, 18, 42, 0.36)', Math.sin(prog * Math.PI));
+    }
+
     // Charging cross-arm starburst at caster
-    drawSingleRowVfxSprite(ctx, ultraImg, 5, v.x + Math.cos(ang) * 26, v.y - 24 + Math.sin(ang) * 26, (isUlt ? 118 : 76) * (0.6 + 0.5 * Math.sin(prog * Math.PI)), prog * 4.5, true);
+    drawSingleRowVfxSprite(ctx, ultraImg, 5, v.x + Math.cos(ang) * 26, v.y - 24 + Math.sin(ang) * 26, (isUlt ? 118 : 76) * (0.6 + 0.5 * Math.sin(prog * Math.PI)), prog * 4.5, false);
     // Nano Banana 12-Frame SS Tia Spacium M78 Directional Laser Beam!
     if (isUlt && ultUltraImg && ultUltraImg.complete && ultUltraImg.naturalWidth > 0) {
       const midX = v.x + Math.cos(ang) * (len * 0.44);
       const midY = v.y - 24 + Math.sin(ang) * (len * 0.44);
-      drawGridInterpFrame(ctx, ultUltraImg, 4, 360, 180, prog * 11, 11, midX, midY, len * 0.96, 250, ang, false, 0.98, true);
+      drawGridInterpFrame(ctx, ultUltraImg, 4, 360, 180, prog * 11, 11, midX, midY, len * 0.96, 250, ang, false, 0.98, false);
     }
 
     if (fire > 0) {
       const curX = v.x + (tx - v.x) * fire;
       const curY = v.y - 24 + (ty - v.y) * fire;
       const pulse = 1 + 0.16 * Math.sin(prog * 38);
-      const beamW = (isUlt ? 46 : 26) * pulse * (1 - Math.max(0, prog - 0.75) * 2.4);
+      const beamW = (isUlt ? 42 : 24) * pulse * (1 - Math.max(0, prog - 0.75) * 2.4);
 
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
-      // Outer cobalt plasma glow
-      ctx.strokeStyle = 'rgba(42, 114, 255, 0.55)';
+      // Dark blue backing edge so cyan laser pops cleanly on pale floor
+      ctx.strokeStyle = 'rgba(10, 28, 72, 0.42)';
       ctx.lineWidth = beamW * 1.9;
       ctx.beginPath();
       ctx.moveTo(v.x, v.y - 24);
       ctx.lineTo(curX, curY);
       ctx.stroke();
+      // Deep cobalt glow
+      ctx.strokeStyle = BLUE;
+      ctx.lineWidth = beamW * 1.35;
+      ctx.stroke();
       // Electric cyan mid layer
       ctx.strokeStyle = CYAN;
-      ctx.lineWidth = beamW;
-      ctx.beginPath();
-      ctx.moveTo(v.x, v.y - 24);
-      ctx.lineTo(curX, curY);
+      ctx.lineWidth = beamW * 0.78;
       ctx.stroke();
-      // Blazing white plasma core
-      ctx.strokeStyle = WHITE;
-      ctx.lineWidth = Math.max(4, beamW * 0.42);
-      ctx.beginPath();
-      ctx.moveTo(v.x, v.y - 24);
-      ctx.lineTo(curX, curY);
+      // Thin translucent white plasma filament
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = Math.max(3, beamW * 0.24);
       ctx.stroke();
       ctx.restore();
 
@@ -1191,14 +1245,13 @@ function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
         const tSeg = (i / segs) * fire;
         const sx = v.x + (tx - v.x) * tSeg;
         const sy = v.y - 24 + (ty - v.y) * tSeg;
-        drawSingleRowVfxSprite(ctx, ultraImg, 4, sx, sy, isUlt ? 128 : 88, ang, true, 1.35, 1);
+        drawSingleRowVfxSprite(ctx, ultraImg, 4, sx, sy, isUlt ? 128 : 88, ang, false, 1.35, 1);
       }
-      drawSingleRowVfxSprite(ctx, ultraImg, 5, curX, curY, (isUlt ? 175 : 112) * pulse, -prog * 5, true);
-      drawSingleRowVfxSprite(ctx, ultraImg, 0, curX, curY + 12, isUlt ? 145 : 95, 0, true);
+      drawSingleRowVfxSprite(ctx, ultraImg, 5, curX, curY, (isUlt ? 175 : 112) * pulse, -prog * 5, false);
+      drawSingleRowVfxSprite(ctx, ultraImg, 0, curX, curY + 12, isUlt ? 145 : 95, 0, false);
     } else {
       // Converging charge ring
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       ctx.strokeStyle = CYAN;
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -1217,22 +1270,21 @@ function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
     const r = v.radius || 175;
     const slam = clamp01(prog * 2.4);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const colW = (62 + Math.sin(prog * Math.PI) * 44) * (1 - prog * 0.35);
+    const colW = (58 + Math.sin(prog * Math.PI) * 38) * (1 - prog * 0.35);
     const grad = ctx.createLinearGradient(px - colW, py, px + colW, py);
-    grad.addColorStop(0, 'rgba(42,114,255,0)');
-    grad.addColorStop(0.3, 'rgba(92,196,255,0.65)');
-    grad.addColorStop(0.5, 'rgba(255,255,255,0.95)');
-    grad.addColorStop(0.7, 'rgba(92,196,255,0.65)');
-    grad.addColorStop(1, 'rgba(42,114,255,0)');
+    grad.addColorStop(0, 'rgba(34,108,230,0)');
+    grad.addColorStop(0.28, 'rgba(34,108,230,0.82)');
+    grad.addColorStop(0.5, 'rgba(130,224,255,0.92)');
+    grad.addColorStop(0.72, 'rgba(34,108,230,0.82)');
+    grad.addColorStop(1, 'rgba(34,108,230,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(px - colW, py - 420 * slam, colW * 2, 420 * slam);
     ctx.restore();
 
-    drawSingleRowVfxSprite(ctx, ultraImg, 2, px, py - 65, 195 * (0.7 + 0.4 * slam), 0, true, 1.1, 1.4);
-    drawSingleRowVfxSprite(ctx, ultraImg, 1, px, py + 8, r * (0.85 + 0.55 * prog), 0, true, 1.35, 0.7);
-    drawSingleRowVfxSprite(ctx, ultraImg, 0, px, py - 8, 165 * slam, 0, true);
-    drawSingleRowVfxSprite(ctx, ultraImg, 5, px, py - 52, 130 * Math.sin(prog * Math.PI), prog * 4, true);
+    drawSingleRowVfxSprite(ctx, ultraImg, 2, px, py - 65, 195 * (0.7 + 0.4 * slam), 0, false, 1.1, 1.4);
+    drawSingleRowVfxSprite(ctx, ultraImg, 1, px, py + 8, r * (0.85 + 0.55 * prog), 0, false, 1.35, 0.7);
+    drawSingleRowVfxSprite(ctx, ultraImg, 0, px, py - 8, 165 * slam, 0, false);
+    drawSingleRowVfxSprite(ctx, ultraImg, 5, px, py - 52, 130 * Math.sin(prog * Math.PI), prog * 4, false);
     ctx.restore();
     return;
   }
@@ -1240,11 +1292,10 @@ function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
   // 3) Ultra Barrier / Color Timer Heal (Skills 1 & 3)
   if (v.kind === 'hothe' || v.kind === 'danhoi' || sid === 'ultra_barrier' || sid === 'color_timer_surge') {
     const isHeal = v.kind === 'danhoi' || sid === 'color_timer_surge';
-    drawSingleRowVfxSprite(ctx, ultraImg, 1, v.x, v.y + 4, 155 * (0.75 + 0.4 * prog), 0, true, 1.3, 0.72);
-    drawSingleRowVfxSprite(ctx, ultraImg, isHeal ? 5 : 0, v.x, v.y - 34 - prog * 22, 130 * (0.65 + 0.5 * Math.sin(prog * Math.PI)), prog * 3, true);
+    drawSingleRowVfxSprite(ctx, ultraImg, 1, v.x, v.y + 4, 155 * (0.75 + 0.4 * prog), 0, false, 1.3, 0.72);
+    drawSingleRowVfxSprite(ctx, ultraImg, isHeal ? 5 : 0, v.x, v.y - 34 - prog * 22, 130 * (0.65 + 0.5 * Math.sin(prog * Math.PI)), prog * 3, false);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = isHeal ? '#ffe27a' : CYAN;
+    ctx.strokeStyle = isHeal ? '#e6ad1e' : CYAN;
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.arc(v.x, v.y - 26, 36 + prog * 48, 0, Math.PI * 2);
@@ -1260,10 +1311,9 @@ function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
   const ty = v.ty ?? v.y + Math.sin(ang) * 260;
   const cx = v.x + (tx - v.x) * fly;
   const cy = v.y - 18 + (ty - v.y) * fly;
-  drawSingleRowVfxSprite(ctx, ultraImg, 3, cx, cy, 98 + prog * 36, ang, true, 1.15, 1.15);
-  drawSingleRowVfxSprite(ctx, ultraImg, 5, cx, cy, 72 * (1 - prog * 0.4), prog * 6, true);
+  drawSingleRowVfxSprite(ctx, ultraImg, 3, cx, cy, 102 + prog * 36, ang, false, 1.15, 1.15);
+  drawSingleRowVfxSprite(ctx, ultraImg, 5, cx, cy, 72 * (1 - prog * 0.4), prog * 6, false);
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
   ctx.strokeStyle = BLUE;
   ctx.lineWidth = 5;
   ctx.beginPath();
@@ -1278,8 +1328,8 @@ function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
 function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, mioImg?: HTMLImageElement, ultMioImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
-  const VIOLET = '#8c62ff';
-  const LAVENDER = '#d4c4ff';
+  const VIOLET = '#6f42e8';
+  const LAVENDER = '#b399ff';
   const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
 
   ctx.save();
@@ -1293,44 +1343,50 @@ function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number,
     const r = v.radius || (isUlt ? 420 : 165);
     const dropBounce = Math.abs(Math.sin(Math.min(1, prog * 2.2) * Math.PI)) * -28 * (1 - prog);
 
+    if (isUlt) {
+      drawDomainBackdrop(ctx, cx, cy, r * 0.9, 'rgba(18, 12, 42, 0.4)', Math.sin(prog * Math.PI));
+    }
+
     // Nano Banana 12-Frame S Mio Giant Bass Amp Sky-Drop Overdrive!
     if (isUlt && ultMioImg && ultMioImg.complete && ultMioImg.naturalWidth > 0) {
       const skyDropY = prog < 0.22 ? -140 * (1 - prog / 0.22) : dropBounce;
-      drawGridInterpFrame(ctx, ultMioImg, 4, 256, 256, prog * 11, 11, cx, cy - 48 + skyDropY, 430, 430, 0, false, 0.98, true);
+      drawGridInterpFrame(ctx, ultMioImg, 4, 256, 256, prog * 11, 11, cx, cy - 48 + skyDropY, 430, 430, 0, false, 0.98, false);
     }
 
     // Expanding seismic bass shockwave rings
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let k = 0; k < (isUlt ? 3 : 2); k++) {
       const rp = clamp01(prog * 1.4 - k * 0.16);
       if (rp <= 0) continue;
       ctx.save();
       ctx.translate(cx, cy + 6);
       ctx.scale(1, 0.48);
-      ctx.strokeStyle = k === 0 ? LAVENDER : VIOLET;
-      ctx.lineWidth = (isUlt ? 6 : 4) * (1 - rp * 0.6);
+      ctx.strokeStyle = 'rgba(16, 10, 36, 0.45)';
+      ctx.lineWidth = (isUlt ? 8 : 6) * (1 - rp * 0.6);
       ctx.beginPath();
       ctx.arc(0, 0, 26 + rp * r * (isUlt ? 0.78 : 0.95), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = k === 0 ? LAVENDER : VIOLET;
+      ctx.lineWidth = (isUlt ? 5.5 : 3.5) * (1 - rp * 0.6);
       ctx.stroke();
       ctx.restore();
     }
     ctx.restore();
 
     // Ground ring + Equalizer + Pixel Bass Amp(s)!
-    drawSingleRowVfxSprite(ctx, mioImg, 1, cx, cy + 8, (isUlt ? 240 : 155) * (0.8 + 0.4 * prog), 0, true, 1.35, 0.72);
-    drawSingleRowVfxSprite(ctx, mioImg, 2, cx, cy - 36, (isUlt ? 185 : 120) * (0.85 + 0.25 * Math.sin(prog * 22)), 0, true);
+    drawSingleRowVfxSprite(ctx, mioImg, 1, cx, cy + 8, (isUlt ? 240 : 155) * (0.8 + 0.4 * prog), 0, false, 1.35, 0.72);
+    drawSingleRowVfxSprite(ctx, mioImg, 2, cx, cy - 36, (isUlt ? 185 : 120) * (0.85 + 0.25 * Math.sin(prog * 22)), 0, false);
     if (isUlt) {
       drawSingleRowVfxSprite(ctx, mioImg, 4, cx - 108, cy - 16 + dropBounce, 112, -0.06, false);
       drawSingleRowVfxSprite(ctx, mioImg, 4, cx + 108, cy - 16 + dropBounce, 112, 0.06, false);
       for (let i = 0; i < 4; i++) {
         const sa = prog * 3.8 + (i * Math.PI) / 2;
         const dist = 85 + prog * 150;
-        drawSingleRowVfxSprite(ctx, mioImg, i % 2 === 0 ? 3 : 5, cx + Math.cos(sa) * dist, cy - 24 + Math.sin(sa) * dist * 0.55, 110, sa * 0.25, true);
+        drawSingleRowVfxSprite(ctx, mioImg, i % 2 === 0 ? 3 : 5, cx + Math.cos(sa) * dist, cy - 24 + Math.sin(sa) * dist * 0.55, 110, sa * 0.25, false);
       }
     } else {
       drawSingleRowVfxSprite(ctx, mioImg, 4, cx, cy - 14 + dropBounce, 96, 0, false);
-      drawSingleRowVfxSprite(ctx, mioImg, 5, cx, cy - 34, 120 * Math.sin(prog * Math.PI), prog * 3, true);
+      drawSingleRowVfxSprite(ctx, mioImg, 5, cx, cy - 34, 120 * Math.sin(prog * Math.PI), prog * 3, false);
     }
     ctx.restore();
     return;
@@ -1338,9 +1394,9 @@ function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number,
 
   // 2) Groove Shield & Lullaby Heal (Skills 1 & 3)
   if (v.kind === 'hothe' || v.kind === 'danhoi' || sid === 'mio_groove_shield' || sid === 'mio_lullaby') {
-    drawSingleRowVfxSprite(ctx, mioImg, 1, v.x, v.y + 6, 155 * (0.8 + 0.35 * prog), 0, true, 1.3, 0.7);
-    drawSingleRowVfxSprite(ctx, mioImg, 0, v.x, v.y - 34 - prog * 28, 128, Math.sin(prog * 6) * 0.14, true);
-    drawSingleRowVfxSprite(ctx, mioImg, 2, v.x, v.y - 18, 110 * Math.sin(prog * Math.PI), 0, true);
+    drawSingleRowVfxSprite(ctx, mioImg, 1, v.x, v.y + 6, 155 * (0.8 + 0.35 * prog), 0, false, 1.3, 0.7);
+    drawSingleRowVfxSprite(ctx, mioImg, 0, v.x, v.y - 34 - prog * 28, 128, Math.sin(prog * 6) * 0.14, false);
+    drawSingleRowVfxSprite(ctx, mioImg, 2, v.x, v.y - 18, 110 * Math.sin(prog * Math.PI), 0, false);
     ctx.restore();
     return;
   }
@@ -1351,11 +1407,10 @@ function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number,
   const ty = v.ty ?? v.y + Math.sin(ang) * 240;
   const cx = v.x + (tx - v.x) * fly;
   const cy = v.y - 16 + (ty - v.y) * fly;
-  drawSingleRowVfxSprite(ctx, mioImg, 3, cx, cy, 112 + prog * 28, ang, true, 1.25, 1);
-  drawSingleRowVfxSprite(ctx, mioImg, 0, cx, cy - 14, 78, Math.sin(prog * 10) * 0.2, true);
+  drawSingleRowVfxSprite(ctx, mioImg, 3, cx, cy, 112 + prog * 28, ang, false, 1.25, 1);
+  drawSingleRowVfxSprite(ctx, mioImg, 0, cx, cy - 14, 78, Math.sin(prog * 10) * 0.2, false);
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.strokeStyle = LAVENDER;
+  ctx.strokeStyle = VIOLET;
   ctx.lineWidth = 3.5;
   ctx.beginPath();
   ctx.arc(cx, cy, 24 + prog * 54, ang - 0.85, ang + 0.85);
@@ -1373,7 +1428,7 @@ function drawHuyetNhanInterpFrame(
   y: number,
   size: number,
   rot = 0,
-  additive = true,
+  additive = false,
   scaleX = 1,
   scaleY = 1,
   alphaMul = 1
@@ -1394,8 +1449,10 @@ function drawHuyetNhanInterpFrame(
     ctx.drawImage(img, col * 128, row * 128, 128, 128, Math.round(-size / 2), Math.round(-size / 2), Math.round(size), Math.round(size));
     ctx.restore();
   };
-  drawOne(f0, 1 - frac);
-  if (frac > 0.04) drawOne(f1, frac);
+  const a0 = additive ? 1 - frac : Math.min(1, (1 - frac) * 1.75);
+  const a1 = additive ? frac : Math.min(1, frac * 1.75);
+  drawOne(f0, a0);
+  if (frac > 0.04) drawOne(f1, a1);
 }
 
 function drawThanLongInterpFrame(
@@ -1422,15 +1479,14 @@ function drawThanLongInterpFrame(
     const sy = 512 + row * 160;
     ctx.save();
     ctx.globalAlpha *= a * alphaMul;
-    ctx.globalCompositeOperation = 'lighter';
     ctx.imageSmoothingEnabled = false;
     ctx.translate(Math.round(x), Math.round(y));
     if (flipX) ctx.scale(-1, 1);
     ctx.drawImage(img, sx, sy, 256, 160, Math.round(-drawW / 2), Math.round(-drawH / 2), Math.round(drawW), Math.round(drawH));
     ctx.restore();
   };
-  drawOne(f0, 1 - frac);
-  if (frac > 0.04 && f1 !== f0) drawOne(f1, frac);
+  drawOne(f0, f1 !== f0 ? Math.min(1, (1 - frac) * 1.75) : 1);
+  if (frac > 0.04 && f1 !== f0) drawOne(f1, Math.min(1, frac * 1.75));
 }
 
 function drawMahjongTileToken(ctx: CanvasRenderingContext2D, x: number, y: number, rot: number, glyph: string, scale = 1) {
@@ -1456,9 +1512,9 @@ function drawMahjongTileToken(ctx: CanvasRenderingContext2D, x: number, y: numbe
 function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, hnImg?: HTMLImageElement, ultHnImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.8 ? 1 : Math.max(0.05, (1 - prog) / 0.2);
-  const CRIMSON = '#ff1c4b';
-  const SCARLET = '#ff5a7d';
-  const GOLD = '#ffd466';
+  const CRIMSON = '#d40a37';
+  const SCARLET = '#f02950';
+  const GOLD = '#eab338';
   const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
 
   ctx.save();
@@ -1467,23 +1523,24 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
   // 1) ULTIMATE: Thần Long · Huyết Ảnh (Row 4-5 Wide 256×160 Smooth Interpolated Blood Dragon + Blood Eye + Mahjong Storm!)
   if (v.kind === 'than_long' || sid === 'than_long_huyet_anh' || v.kind === 'vankiem') {
     const rad = Math.min(460, v.radius || 440);
+    drawDomainBackdrop(ctx, v.x, v.y, rad * 1.02, 'rgba(32, 4, 14, 0.44)', Math.sin(clamp01(prog) * Math.PI));
     if (prog < 0.2) {
       drawTelegraphRing(ctx, v.x, v.y, rad * 0.85, CRIMSON, prog / 0.2);
     }
     drawGroundRuneArray(ctx, v.x, v.y, rad * 0.86, prog * Math.PI * 3.0, CRIMSON, 10, alpha);
     drawGroundRuneArray(ctx, v.x, v.y, rad * 0.54, -prog * Math.PI * 4.2, GOLD, 8, alpha * 0.9);
 
-    // Smoothly interpolated swirling Blood Vortex at base
-    drawHuyetNhanInterpFrame(ctx, hnImg, 3, prog * 14, v.x, v.y + 8, rad * 0.95, prog * 2.4, true, 1.25, 0.56, 0.85);
-    // Ascending Blood Eye above caster
-    drawHuyetNhanInterpFrame(ctx, hnImg, 2, prog * 10, v.x, v.y - 108, 175 + Math.sin(prog * Math.PI) * 36, 0, true, 1, 1, 0.95);
+    // Smoothly interpolated swirling Blood Vortex at base (source-over)
+    drawHuyetNhanInterpFrame(ctx, hnImg, 3, prog * 14, v.x, v.y + 8, rad * 0.95, prog * 2.4, false, 1.25, 0.56, 0.94);
+    // Ascending Blood Eye above caster (source-over)
+    drawHuyetNhanInterpFrame(ctx, hnImg, 2, prog * 10, v.x, v.y - 108, 175 + Math.sin(prog * Math.PI) * 36, 0, false, 1, 1, 0.98);
 
     if (prog > 0.1) {
       const s2 = clamp01((prog - 0.1) / 0.9);
       if (s2 < 0.18) {
-        drawImpactFlashBurst(ctx, v.x, v.y - 36, 165, SCARLET, s2 / 0.18);
+        drawImpactFlashBurst(ctx, v.x, v.y - 36, 128, SCARLET, s2 / 0.18);
       }
-      drawSkyBeam(ctx, v.x, v.y, 88, 410, CRIMSON, s2);
+      drawSkyBeam(ctx, v.x, v.y, 72, 370, CRIMSON, s2);
       drawCounterRotatingHalos(ctx, v.x, v.y, 128, 300, 3, CRIMSON, GOLD, s2);
 
       // Colossal 12-frame Nano Banana SSS Thần Long · Huyết Ảnh Summon soaring & lunging across the battlefield!
@@ -1508,7 +1565,7 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
           0,
           flipLeft,
           1.0,
-          true
+          false
         );
       } else {
         const dragFrame = s2 * 7.0;
@@ -1520,7 +1577,7 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
         const a = (i * Math.PI) / 2 + s2 * 1.4;
         const px = v.x + Math.cos(a) * rad * 0.44;
         const py = v.y + Math.sin(a) * rad * 0.24 - 24;
-        drawHuyetNhanInterpFrame(ctx, hnImg, 1, s2 * 10 + i * 2, px, py, 165, 0, true, 1, 1, 0.88);
+        drawHuyetNhanInterpFrame(ctx, hnImg, 1, s2 * 10 + i * 2, px, py, 165, 0, false, 1, 1, 0.94);
       }
 
       // 8 Orbiting Crimson Mahjong Tiles ("南", "中", "發", "白")
@@ -1533,7 +1590,7 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
         drawMahjongTileToken(ctx, mx, my, ma + prog * 4, glyphs[m], 1.15);
       }
     }
-    drawLingeringEmbers(ctx, v.x, v.y, rad * 0.82, 16, [SCARLET, CRIMSON, GOLD, '#ffffff'], prog, 7.1);
+    drawLingeringEmbers(ctx, v.x, v.y, rad * 0.82, 16, [SCARLET, CRIMSON, GOLD], prog, 7.1);
     ctx.restore();
     return;
   }
@@ -1543,18 +1600,19 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
     const cx = v.x;
     const cy = v.y;
     const rad = Math.min(240, v.radius || 205);
+    drawDomainBackdrop(ctx, cx, cy, rad * 1.15, 'rgba(30, 4, 14, 0.38)', Math.sin(prog * Math.PI));
     if (prog < 0.2) {
       drawTelegraphRing(ctx, cx, cy, rad, CRIMSON, prog / 0.2);
     }
     drawGroundRuneArray(ctx, cx, cy, rad * 0.9, prog * Math.PI * 3.2, CRIMSON, 8, alpha);
-    drawSkyBeam(ctx, cx, cy, 62, 320, CRIMSON, prog);
+    drawSkyBeam(ctx, cx, cy, 52, 300, CRIMSON, prog);
     drawCounterRotatingHalos(ctx, cx, cy, rad * 0.56, 220, 2, CRIMSON, GOLD, prog);
 
-    // Smooth 8-frame Blood Eye Domain centerpiece
+    // Smooth 8-frame Blood Eye Domain centerpiece (source-over)
     const eyeSize = rad * (0.9 + Math.sin(prog * Math.PI) * 0.42);
-    drawHuyetNhanInterpFrame(ctx, hnImg, 2, prog * 10, cx, cy - 58, eyeSize, 0, true, 1, 1, 0.98);
+    drawHuyetNhanInterpFrame(ctx, hnImg, 2, prog * 10, cx, cy - 58, eyeSize, 0, false, 1, 1, 0.98);
     // Secondary ground blood spike erupting beneath eye
-    drawHuyetNhanInterpFrame(ctx, hnImg, 1, prog * 9, cx, cy - 16, rad * 1.05, 0, true, 1.1, 0.9, 0.78);
+    drawHuyetNhanInterpFrame(ctx, hnImg, 1, prog * 9, cx, cy - 16, rad * 1.05, 0, false, 1.1, 0.9, 0.9);
 
     // Crimson lightning veins radiating from the eye
     for (let b = 0; b < 4; b++) {
@@ -1567,9 +1625,9 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
       drawMahjongTileToken(ctx, cx + Math.cos(ma) * rad * 0.62, cy - 42 + Math.sin(ma) * rad * 0.26, ma, glyphs[m], 1.0);
     }
     if (prog > 0.24 && prog < 0.48) {
-      drawImpactFlashBurst(ctx, cx, cy - 56, 98, SCARLET, (prog - 0.24) / 0.24);
+      drawImpactFlashBurst(ctx, cx, cy - 56, 82, SCARLET, (prog - 0.24) / 0.24);
     }
-    drawLingeringEmbers(ctx, cx, cy, rad * 0.85, 10, [SCARLET, GOLD, '#ffffff'], prog, 2.8);
+    drawLingeringEmbers(ctx, cx, cy, rad * 0.85, 10, [SCARLET, CRIMSON, GOLD], prog, 2.8);
     ctx.restore();
     return;
   }
@@ -1579,40 +1637,44 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
     if (v.tx !== undefined && v.ty !== undefined && Math.hypot(v.x - v.tx, v.y - v.ty) > 20) {
       const dashAng = Math.atan2(v.y - v.ty, v.x - v.tx);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = CRIMSON;
-      ctx.lineWidth = 14 * (1 - prog * 0.6);
+      ctx.strokeStyle = 'rgba(24, 4, 12, 0.45)';
+      ctx.lineWidth = 17 * (1 - prog * 0.6);
       ctx.beginPath();
       ctx.moveTo(v.tx, v.ty - 24);
       ctx.lineTo(v.x, v.y - 24);
       ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 4 * (1 - prog * 0.6);
+      ctx.strokeStyle = CRIMSON;
+      ctx.lineWidth = 13 * (1 - prog * 0.6);
+      ctx.stroke();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 3 * (1 - prog * 0.6);
       ctx.stroke();
       ctx.restore();
-      drawHuyetNhanInterpFrame(ctx, hnImg, 0, prog * 11, (v.x + v.tx) / 2, (v.y + v.ty) / 2 - 22, 138, dashAng, true, 1.25, 0.9, 0.88);
+      drawHuyetNhanInterpFrame(ctx, hnImg, 0, prog * 11, (v.x + v.tx) / 2, (v.y + v.ty) / 2 - 22, 138, dashAng, false, 1.25, 0.9, 0.94);
     }
     drawGroundRuneArray(ctx, v.x, v.y, 128, prog * Math.PI * 3, CRIMSON, 8, alpha);
-    drawHuyetNhanInterpFrame(ctx, hnImg, 1, prog * 11, v.x, v.y - 32, 196 + prog * 28, 0, true, 1.1, 1.05, 0.96);
+    drawHuyetNhanInterpFrame(ctx, hnImg, 1, prog * 11, v.x, v.y - 32, 196 + prog * 28, 0, false, 1.1, 1.05, 0.98);
 
     // Razor "Thập Tự Huyết" Crimson Cross Slash flash
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     const crossLen = 96 * Math.sin(clamp01(prog * 1.4) * Math.PI);
-    ctx.strokeStyle = SCARLET;
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = 'rgba(24, 4, 12, 0.48)';
+    ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.moveTo(v.x - crossLen, v.y - 34);
     ctx.lineTo(v.x + crossLen, v.y - 34);
     ctx.moveTo(v.x, v.y - 34 - crossLen * 0.9);
     ctx.lineTo(v.x, v.y - 34 + crossLen * 0.9);
     ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = SCARLET;
+    ctx.lineWidth = 6.5;
+    ctx.stroke();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
 
-    drawLingeringEmbers(ctx, v.x, v.y, 92, 8, [SCARLET, GOLD, '#ffffff'], prog, 5.1);
+    drawLingeringEmbers(ctx, v.x, v.y, 92, 8, [SCARLET, CRIMSON, GOLD], prog, 5.1);
     ctx.restore();
     return;
   }
@@ -1624,12 +1686,12 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
     const cy = isCombo3 ? v.ty ?? v.y : v.y;
     const rad = isCombo3 ? v.radius || 165 : 148;
     drawGroundRuneArray(ctx, cx, cy, rad * 0.85, prog * Math.PI * 4.5, isCombo3 ? CRIMSON : GOLD, 8, alpha);
-    drawHuyetNhanInterpFrame(ctx, hnImg, 3, prog * 15, cx, cy - 8, rad * 1.55, prog * 3.8, true, 1.15, 0.72, 0.96);
+    drawHuyetNhanInterpFrame(ctx, hnImg, 3, prog * 15, cx, cy - 8, rad * 1.55, prog * 3.8, false, 1.15, 0.72, 0.96);
     if (!isCombo3) {
-      drawSkyBeam(ctx, cx, cy, 48, 220, GOLD, prog);
-      drawHuyetNhanInterpFrame(ctx, hnImg, 2, prog * 8, cx, cy - 56, 120, 0, true, 1, 1, 0.8);
+      drawSkyBeam(ctx, cx, cy, 44, 210, GOLD, prog);
+      drawHuyetNhanInterpFrame(ctx, hnImg, 2, prog * 8, cx, cy - 56, 120, 0, false, 1, 1, 0.92);
     } else {
-      drawHuyetNhanInterpFrame(ctx, hnImg, 0, prog * 12, cx, cy - 22, 165, ang, true, 1.15, 1.15, 0.92);
+      drawHuyetNhanInterpFrame(ctx, hnImg, 0, prog * 12, cx, cy - 22, 165, ang, false, 1.15, 1.15, 0.96);
     }
     const glyphs = ['南', '中', '發', '東', '西', '北'];
     for (let m = 0; m < 6; m++) {
@@ -1637,7 +1699,7 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
       const rr = rad * (0.45 + 0.28 * Math.sin(prog * Math.PI));
       drawMahjongTileToken(ctx, cx + Math.cos(ma) * rr, cy - 28 + Math.sin(ma) * rr * 0.42, ma, glyphs[m], 0.95);
     }
-    drawLingeringEmbers(ctx, cx, cy, rad * 0.75, 9, [SCARLET, GOLD, '#ffffff'], prog, 3.9);
+    drawLingeringEmbers(ctx, cx, cy, rad * 0.75, 9, [SCARLET, CRIMSON, GOLD], prog, 3.9);
     ctx.restore();
     return;
   }
@@ -1649,27 +1711,25 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
   const cx = v.x + (tx - v.x) * fly;
   const cy = v.y - 22 + (ty - v.y) * fly;
 
-  // Dual-layer smooth interpolated Huyết Trảo crescent!
-  drawHuyetNhanInterpFrame(ctx, hnImg, 0, prog * 10.5, cx, cy, 128 + prog * 36, ang, true, 1.18, 1.12, 0.98);
+  drawHuyetNhanInterpFrame(ctx, hnImg, 0, prog * 10.5, cx, cy, 128 + prog * 36, ang, false, 1.18, 1.12, 0.98);
   // Crisp crimson motion ribbon behind claw
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.strokeStyle = CRIMSON;
-  ctx.lineWidth = 7 * (1 - prog * 0.55);
+  ctx.strokeStyle = 'rgba(24, 4, 12, 0.45)';
+  ctx.lineWidth = 9 * (1 - prog * 0.55);
   ctx.beginPath();
   ctx.moveTo(v.x, v.y - 22);
   ctx.lineTo(cx, cy);
   ctx.stroke();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.5 * (1 - prog * 0.6);
+  ctx.strokeStyle = CRIMSON;
+  ctx.lineWidth = 6 * (1 - prog * 0.55);
   ctx.stroke();
   ctx.restore();
 
   drawMahjongTileToken(ctx, cx - Math.cos(ang) * 28, cy - Math.sin(ang) * 28, prog * 10, '南', 0.85);
   if (prog > 0.42 && prog < 0.82) {
-    drawImpactFlashBurst(ctx, tx, ty - 22, 48, SCARLET, (prog - 0.42) / 0.4);
+    drawImpactFlashBurst(ctx, tx, ty - 22, 42, SCARLET, (prog - 0.42) / 0.4);
   }
-  drawLingeringEmbers(ctx, cx, cy + 8, 42, 5, [SCARLET, GOLD, '#ffffff'], prog, 1.6);
+  drawLingeringEmbers(ctx, cx, cy + 8, 42, 5, [SCARLET, CRIMSON, GOLD], prog, 1.6);
   ctx.restore();
 }
 
@@ -1689,13 +1749,14 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
   // 1) ULTIMATE SSR: Phóng Rồng Máu · Cổ Thần (Surging Blood-Red Ancient Dragon tearing 460px across battlefield!)
   if (v.kind === 'vl_huyet_long' || sid === 'vl_phong_rong_mau' || v.kind === 'vankiem') {
     const rad = Math.min(480, v.radius || 460);
+    drawDomainBackdrop(ctx, v.x, v.y, rad * 1.04, 'rgba(30, 0, 4, 0.46)', Math.sin(clamp01(prog) * Math.PI));
     if (prog < 0.16) drawTelegraphRing(ctx, v.x, v.y, rad * 0.75, BLOOD, prog / 0.16);
     drawGroundRuneArray(ctx, v.x, v.y, rad * 0.78, prog * Math.PI * 3.4, BLOOD, 10, alpha);
     drawGroundRuneArray(ctx, v.x, v.y, rad * 0.48, -prog * Math.PI * 4.5, SCARLET, 6, alpha * 0.92);
     // Ancient God Deep Blood-Red Halos behind caster
     drawCounterRotatingHalos(ctx, v.x, v.y - 26, 118, 220, 3, BLOOD, DARK_BLOOD, prog);
-    // Blood Formation eruption under caster
-    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 12, 265, 265, 0, false, 0.94, true, 128);
+    // Blood Formation eruption under caster (source-over -> rich blood red!)
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 12, 265, 265, 0, false, 0.98, false, 128);
 
     // Colossal Surging Blood Dragon racing forward along cast angle!
     const travel = Math.min(1, prog * 1.18);
@@ -1705,20 +1766,20 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
     const flipX = Math.cos(ang) < 0;
     const drawRot = flipX ? ang - Math.PI : ang;
     const scale = 0.88 + Math.sin(travel * Math.PI) * 0.34;
-    drawGridInterpFrame(ctx, vlImg, 4, 256, 160, prog * 7, 7, dx, dy, 540 * scale, 320 * scale, drawRot * 0.65, flipX, 1.0, true, 512);
-    // Secondary dark-blood shadow dragon echo
+    // Secondary dark-blood shadow dragon echo behind main dragon
     if (prog > 0.12) {
       const dx2 = v.x + Math.cos(ang) * (surgeDist - 90);
       const dy2 = v.y - 34 + Math.sin(ang) * (surgeDist - 90) * 0.65;
-      drawGridInterpFrame(ctx, vlImg, 4, 256, 160, Math.max(0, prog * 7 - 1.2), 7, dx2, dy2, 410 * scale, 240 * scale, drawRot * 0.65, flipX, 0.62, true, 512);
+      drawGridInterpFrame(ctx, vlImg, 4, 256, 160, Math.max(0, prog * 7 - 1.2), 7, dx2, dy2, 410 * scale, 240 * scale, drawRot * 0.65, flipX, 0.72, false, 512);
     }
+    drawGridInterpFrame(ctx, vlImg, 4, 256, 160, prog * 7, 7, dx, dy, 540 * scale, 320 * scale, drawRot * 0.65, flipX, 1.0, false, 512);
     // Visceral blood-red shockwave detonation near end of dragon lunge
     if (prog > 0.52) {
       const ep = clamp01((prog - 0.52) / 0.48);
-      drawImpactFlashBurst(ctx, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 180, HOT_BLOOD, ep);
-      drawGridInterpFrame(ctx, vlImg, 8, 128, 128, 4 + ep * 3, 7, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 325, 325, 0, false, 0.96, true, 256);
+      drawImpactFlashBurst(ctx, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 145, SCARLET, ep);
+      drawGridInterpFrame(ctx, vlImg, 8, 128, 128, 4 + ep * 3, 7, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 325, 325, 0, false, 0.98, false, 256);
     }
-    drawLingeringEmbers(ctx, dx, dy, 225, 20, [DARK_BLOOD, BLOOD, SCARLET, HOT_BLOOD, '#ffe0e0'], prog, 8.2);
+    drawLingeringEmbers(ctx, dx, dy, 225, 20, [DARK_BLOOD, BLOOD, SCARLET, HOT_BLOOD], prog, 8.2);
     ctx.restore();
     return;
   }
@@ -1728,11 +1789,12 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
     const cx = v.tx ?? v.x;
     const cy = v.ty ?? v.y;
     const rad = Math.min(230, v.radius || 210);
+    drawDomainBackdrop(ctx, cx, cy, rad * 1.1, 'rgba(30, 0, 4, 0.36)', Math.sin(prog * Math.PI));
     if (prog < 0.18) drawTelegraphRing(ctx, cx, cy, rad, BLOOD, prog / 0.18);
     drawGroundRuneArray(ctx, cx, cy, rad * 0.88, prog * Math.PI * 3.0, BLOOD, 8, alpha);
-    drawSkyBeam(ctx, cx, cy, 68, 340, SCARLET, prog);
-    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy - 38, rad * 1.48, rad * 1.48, 0, false, 1.0, true, 256);
-    drawLingeringEmbers(ctx, cx, cy, rad * 0.78, 14, [DARK_BLOOD, BLOOD, HOT_BLOOD, '#ffe0e0'], prog, 5.4);
+    drawSkyBeam(ctx, cx, cy, 56, 320, BLOOD, prog);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy - 38, rad * 1.48, rad * 1.48, 0, false, 1.0, false, 256);
+    drawLingeringEmbers(ctx, cx, cy, rad * 0.78, 14, [DARK_BLOOD, BLOOD, SCARLET, HOT_BLOOD], prog, 5.4);
     ctx.restore();
     return;
   }
@@ -1742,7 +1804,7 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
     const rad = Math.min(195, v.radius || 175);
     drawGroundRuneArray(ctx, v.x, v.y, rad * 0.86, prog * Math.PI * 3.2, BLOOD, 8, alpha);
     drawCounterRotatingHalos(ctx, v.x, v.y - 18, 72, 145, 2, SCARLET, DARK_BLOOD, prog);
-    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 22, rad * 1.52, rad * 1.52, 0, false, 0.98, true, 128);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 22, rad * 1.52, rad * 1.52, 0, false, 0.98, false, 128);
     drawLingeringEmbers(ctx, v.x, v.y, rad * 0.72, 12, [DARK_BLOOD, SCARLET, HOT_BLOOD], prog, 4.1);
     ctx.restore();
     return;
@@ -1751,9 +1813,9 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
   // 4) SKILL 3: Vực Thẳm Huyết (Blood Abyss Vortex Heal)
   if (v.kind === 'vl_vuc_tham' || sid === 'vl_vuc_tham_huyet' || v.kind === 'danhoi') {
     drawGroundRuneArray(ctx, v.x, v.y, 132, -prog * Math.PI * 3.8, BLOOD, 6, alpha);
-    drawSkyBeam(ctx, v.x, v.y, 50, 210, SCARLET, prog);
-    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y + 4, 295, 180, 0, false, 0.96, true, 384);
-    drawLingeringEmbers(ctx, v.x, v.y - 18, 108, 14, [DARK_BLOOD, SCARLET, HOT_BLOOD, '#ffe0e0'], prog, 3.3);
+    drawSkyBeam(ctx, v.x, v.y, 46, 200, BLOOD, prog);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y + 4, 295, 180, 0, false, 0.98, false, 384);
+    drawLingeringEmbers(ctx, v.x, v.y - 18, 108, 14, [DARK_BLOOD, BLOOD, SCARLET, HOT_BLOOD], prog, 3.3);
     ctx.restore();
     return;
   }
@@ -1767,11 +1829,11 @@ function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
   const cy = v.y - 22 + (ty - v.y) * travel;
   const flipX = Math.cos(ang) < 0;
   const drawRot = flipX ? ang - Math.PI : ang;
-  drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy, 160, 160, drawRot, flipX, 0.98, true, 0);
+  drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy, 160, 160, drawRot, flipX, 0.98, false, 0);
   if (sid === 'basic_vl_combo3' || prog > 0.5) {
-    drawImpactFlashBurst(ctx, tx, ty - 18, sid === 'basic_vl_combo3' ? 96 : 54, HOT_BLOOD, clamp01((prog - 0.4) / 0.6));
+    drawImpactFlashBurst(ctx, tx, ty - 18, sid === 'basic_vl_combo3' ? 78 : 44, SCARLET, clamp01((prog - 0.4) / 0.6));
   }
-  drawLingeringEmbers(ctx, cx, cy + 8, 48, 7, [DARK_BLOOD, BLOOD, HOT_BLOOD, '#ffe0e0'], prog, 2.2);
+  drawLingeringEmbers(ctx, cx, cy + 8, 48, 7, [DARK_BLOOD, BLOOD, SCARLET], prog, 2.2);
   ctx.restore();
 }
 
@@ -1925,23 +1987,21 @@ export function renderUniqueSkillVfx(
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // Upgraded Universal Additive Impact Flash & Energy Halo for ALL standard weapons!
+  // Saturated Impact Pulse & Energy Halo for standard weapons (no additive white blowout!)
   if (v.kind !== 'thien_kiep' && v.kind !== 'dotpha' && prog < 0.45) {
     const fx = v.tx ?? v.x;
     const fy = v.ty ?? v.y;
     const fp = clamp01(prog / 0.45);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = alpha * (1 - fp) * 0.65;
-    ctx.strokeStyle = v.color || '#72ffe0';
-    ctx.lineWidth = 4 * (1 - fp * 0.5);
+    ctx.globalAlpha = alpha * (1 - fp) * 0.78;
+    ctx.strokeStyle = 'rgba(14, 8, 22, 0.45)';
+    ctx.lineWidth = 6 * (1 - fp * 0.5);
     ctx.beginPath();
     ctx.arc(fx, fy - 12, 16 + fp * ((v.radius || 88) * 0.85), 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(fx, fy - 12, Math.max(2, 14 * (1 - fp)), 0, Math.PI * 2);
-    ctx.fill();
+    ctx.strokeStyle = v.color || '#3ec79a';
+    ctx.lineWidth = 3.5 * (1 - fp * 0.5);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -2009,18 +2069,20 @@ export function renderUniqueSkillVfx(
     const fly = clamp01(prog * 1.45);
     const cx = v.x + (tx - v.x) * fly;
     const cy = v.y - 24 + (ty - v.y) * fly;
-    const col = v.color || '#72ffe0';
+    const col = v.color || '#3ec79a';
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.translate(cx, cy);
     ctx.rotate(ang);
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 8;
+    ctx.strokeStyle = 'rgba(12, 22, 32, 0.5)';
+    ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.arc(-8, 0, 28, -1.1, 1.1);
     ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 7.5;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(-5, 0, 26, -0.85, 0.85);
     ctx.stroke();
@@ -2039,13 +2101,12 @@ export function renderUniqueSkillVfx(
         const f = i / 3;
         const ax = v.tx + (v.x - v.tx) * f;
         const ay = v.ty + (v.y - v.ty) * f;
-        ctx.fillStyle = `rgba(114, 255, 224, ${(1 - prog) * (0.2 + f * 0.25)})`;
+        ctx.fillStyle = `rgba(62, 199, 154, ${(1 - prog) * (0.28 + f * 0.25)})`;
         ctx.fillRect(Math.round(ax - 10), Math.round(ay - 44), 20, 42);
       }
     }
-    drawGroundRuneArray(ctx, v.x, v.y, 72, prog * Math.PI * 3, '#3ec79a', 6, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, 72, prog * Math.PI * 3, '#2da880', 6, alpha);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let s = 0; s < 4; s++) {
       const a = prog * Math.PI * 5 + (s * Math.PI) / 2;
       const sx = v.x + Math.cos(a) * 44;
@@ -2053,9 +2114,11 @@ export function renderUniqueSkillVfx(
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(a + Math.PI / 2);
-      ctx.fillStyle = '#72ffe0';
+      ctx.fillStyle = '#1d7a5e';
+      ctx.fillRect(-3, -15, 6, 26);
+      ctx.fillStyle = '#48deb0';
       ctx.fillRect(-2, -14, 4, 24);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
       ctx.fillRect(-1, -12, 2, 18);
       ctx.restore();
     }
@@ -2065,19 +2128,20 @@ export function renderUniqueSkillVfx(
   }
 
   if (sid === 'thien_loi_kiem') {
-    const col = v.color || '#a875ff';
+    const col = v.color || '#8c52ff';
     drawGroundRuneArray(ctx, v.x, v.y, 112, prog * 4, col, 8, alpha);
     drawJaggedLightning(ctx, v.x - 18, v.y - 280, v.x, v.y - 12, col, prog * 12, 8, 8);
-    drawJaggedLightning(ctx, v.x + 22, v.y - 270, v.x + 8, v.y - 8, '#72ffe0', prog * 15 + 3, 7, 5);
+    drawJaggedLightning(ctx, v.x + 22, v.y - 270, v.x + 8, v.y - 8, '#3ec79a', prog * 15 + 3, 7, 5);
     // Giant spirit thunder-sword plunging down!
     const swordY = v.y - 240 + Math.min(1, prog * 2.1) * 232;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(18, 10, 36, 0.55)';
+    ctx.fillRect(Math.round(v.x - 11), Math.round(swordY - 84), 22, 86);
     ctx.fillStyle = col;
     ctx.fillRect(Math.round(v.x - 9), Math.round(swordY - 82), 18, 82);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(v.x - 4), Math.round(swordY - 78), 8, 76);
-    ctx.fillStyle = '#ffe875';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.fillRect(Math.round(v.x - 3), Math.round(swordY - 78), 6, 76);
+    ctx.fillStyle = '#e6b822';
     ctx.fillRect(Math.round(v.x - 20), Math.round(swordY - 82), 40, 8);
     ctx.restore();
     ctx.restore();
@@ -2087,40 +2151,37 @@ export function renderUniqueSkillVfx(
   if (sid === 'thanh_tam_kiem' || sid === 'huyet_chien' || sid === 'chien_hon' || sid === 'tu_nguyen_hoan' || sid === 'tay_mac_hoi_xuan' || sid === 'cam_lo_tien' || sid === 'xuan_phong_hoa_vu') {
     // Distinct per-sect s3 healing/recovery animations!
     const r = sid === 'xuan_phong_hoa_vu' ? (v.radius || 220) * (0.3 + 0.7 * prog) : 84;
-    const mainC = v.color || '#58e396';
+    const mainC = v.color || '#3ec79a';
     drawGroundRuneArray(ctx, v.x, v.y, r, prog * 2.5, mainC, 8, alpha);
     if (sid === 'huyet_chien') {
       // Swirling crimson blood-flame spirals inward into caster
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 6; i++) {
         const a = prog * 7 + (i * Math.PI) / 3;
         const dist = (1 - prog) * 85;
-        ctx.fillStyle = i % 2 === 0 ? '#ff4769' : '#ffe28a';
+        ctx.fillStyle = i % 2 === 0 ? '#e01f4a' : '#ebb424';
         ctx.fillRect(Math.round(v.x + Math.cos(a) * dist) - 4, Math.round(v.y - 26 + Math.sin(a) * dist * 0.6) - 4, 8, 8);
       }
       ctx.restore();
     } else if (sid === 'chien_hon') {
       // Glowing War Banner staff materializing behind caster
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = '#ffd147';
+      ctx.fillStyle = '#ebb424';
       ctx.fillRect(Math.round(v.x + 28), Math.round(v.y - 115), 4, 115);
-      ctx.fillStyle = '#ff5c4a';
+      ctx.fillStyle = '#df3124';
       ctx.fillRect(Math.round(v.x + 32), Math.round(v.y - 110), 28, 36);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#fff0b8';
       ctx.fillRect(Math.round(v.x + 38), Math.round(v.y - 102), 16, 4);
       ctx.restore();
     } else if (sid === 'tu_nguyen_hoan') {
       // Starlight constellation above pouring azure droplets down
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       for (let s = 0; s < 5; s++) {
         const sx = v.x - 42 + s * 21;
         const sy = v.y - 125 + (s % 2) * 14;
-        drawFourPointSparkle(ctx, sx, sy, 6, '#62c4ff');
+        drawFourPointSparkle(ctx, sx, sy, 6, '#369be6');
         const dropY = sy + ((prog * 110 + s * 18) % 105);
-        ctx.fillStyle = '#b8e8ff';
+        ctx.fillStyle = '#369be6';
         ctx.fillRect(Math.round(sx - 2), Math.round(dropY), 4, 12);
       }
       ctx.restore();
@@ -2132,27 +2193,27 @@ export function renderUniqueSkillVfx(
       for (let p = 0; p < 8; p++) {
         ctx.save();
         ctx.rotate((p * Math.PI) / 4 + prog * 0.8);
-        ctx.fillStyle = p % 2 === 0 ? '#ff9ec4' : '#4de8c2';
+        ctx.fillStyle = p % 2 === 0 ? '#e65b9c' : '#26ba98';
         ctx.fillRect(-10, Math.round(14 + prog * 26), 20, 26);
         ctx.restore();
       }
       ctx.restore();
     } else if (sid === 'cam_lo_tien') {
       // Emerald Spirit Cloud + healing mist rain drops
-      ctx.fillStyle = 'rgba(110, 255, 135, 0.45)';
+      ctx.fillStyle = 'rgba(44, 196, 86, 0.65)';
       ctx.fillRect(Math.round(v.x - 48), Math.round(v.y - 115), 96, 18);
       for (let d = 0; d < 8; d++) {
         const dx = v.x - 36 + d * 10;
         const dy = v.y - 95 + ((prog * 100 + d * 14) % 90);
-        ctx.fillStyle = d % 2 === 0 ? '#ffffff' : '#6eff87';
+        ctx.fillStyle = d % 2 === 0 ? '#c2f7cc' : '#2ec45a';
         ctx.fillRect(Math.round(dx), Math.round(dy), 3, 10);
       }
     } else {
       // Ascending jade light pillar & orbiting healing sparkles
-      drawSkyBeam(ctx, v.x, v.y, 48, 175, mainC, prog);
+      drawSkyBeam(ctx, v.x, v.y, 44, 175, mainC, prog);
       for (let k = 0; k < 6; k++) {
         const a = prog * 6 + k * 1.05;
-        drawFourPointSparkle(ctx, v.x + Math.cos(a) * 52, v.y - 20 - prog * 65 + Math.sin(a) * 18, 5, '#ffffff');
+        drawFourPointSparkle(ctx, v.x + Math.cos(a) * 52, v.y - 20 - prog * 65 + Math.sin(a) * 18, 5, mainC);
       }
     }
     ctx.restore();
@@ -2161,21 +2222,22 @@ export function renderUniqueSkillVfx(
 
   if (sid === 'van_kiem_quy_tong' || v.kind === 'vankiem') {
     const rad = Math.min(340, v.radius || 320);
-    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.72, prog * Math.PI * 2.5, '#52c8ff', 10, alpha);
-    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.42, -prog * Math.PI * 3, '#ffe875', 6, alpha);
-    drawSkyBeam(ctx, v.x, v.y, 68, 280, '#52c8ff', prog);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.72, prog * Math.PI * 2.5, '#2b9be6', 10, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.42, -prog * Math.PI * 3, '#e6b822', 6, alpha);
+    drawSkyBeam(ctx, v.x, v.y, 62, 270, '#2b9be6', prog);
     // 14 spectral swords raining down & fanning across AoE
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 14; i++) {
       const a = (i * Math.PI * 2) / 14;
       const d = rad * (0.2 + 0.65 * Math.min(1, prog * 1.3));
       const tx = v.x + Math.cos(a) * d;
       const ty = v.y + Math.sin(a) * d * 0.52;
       const fall = (1 - clamp01(prog * 1.6 - (i % 4) * 0.12)) * 220;
-      ctx.fillStyle = i % 3 === 0 ? '#ffe875' : '#52c8ff';
+      ctx.fillStyle = 'rgba(12, 22, 38, 0.5)';
+      ctx.fillRect(Math.round(tx - 4), Math.round(ty - fall - 45), 8, 46);
+      ctx.fillStyle = i % 3 === 0 ? '#e6b822' : '#2b9be6';
       ctx.fillRect(Math.round(tx - 3), Math.round(ty - fall - 44), 6, 44);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
       ctx.fillRect(Math.round(tx - 1), Math.round(ty - fall - 42), 2, 40);
       ctx.fillRect(Math.round(tx - 8), Math.round(ty - fall - 44), 16, 4);
     }
@@ -2189,15 +2251,17 @@ export function renderUniqueSkillVfx(
     const ang = v.angle ?? 0;
     const r = (v.radius || 210) * (0.45 + 0.55 * prog);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.translate(v.x, v.y - 20);
-    ctx.strokeStyle = '#ff5c4a';
-    ctx.lineWidth = 20 * (1 - prog * 0.55);
+    ctx.strokeStyle = 'rgba(24, 8, 8, 0.48)';
+    ctx.lineWidth = 22 * (1 - prog * 0.55);
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.72, ang - 1.3, ang + 1.3);
     ctx.stroke();
-    ctx.strokeStyle = '#ffe875';
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#df3124';
+    ctx.lineWidth = 18 * (1 - prog * 0.55);
+    ctx.stroke();
+    ctx.strokeStyle = '#ebb424';
+    ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.76, ang - 1.15, ang + 1.15);
     ctx.stroke();
@@ -2207,11 +2271,10 @@ export function renderUniqueSkillVfx(
   }
 
   if (sid === 'thiet_bo_sam') {
-    drawGroundRuneArray(ctx, v.x, v.y, 78, prog * 2, '#ffb84d', 6, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, 78, prog * 2, '#e6941a', 6, alpha);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = '#ffb84d';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(24, 14, 6, 0.45)';
+    ctx.lineWidth = 6;
     ctx.beginPath();
     for (let i = 0; i <= 6; i++) {
       const a = (i * Math.PI) / 3 + prog * 1.2;
@@ -2220,6 +2283,9 @@ export function renderUniqueSkillVfx(
       if (i === 0) ctx.moveTo(hx, hy);
       else ctx.lineTo(hx, hy);
     }
+    ctx.stroke();
+    ctx.strokeStyle = '#e6941a';
+    ctx.lineWidth = 4;
     ctx.stroke();
     ctx.restore();
     ctx.restore();
@@ -2231,27 +2297,29 @@ export function renderUniqueSkillVfx(
     const ang = v.angle ?? 0;
     const rad = v.radius || 260;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let i = -2; i <= 2; i++) {
       const a = ang + i * 0.36;
       const dist = rad * (0.35 + (Math.abs(i) === 0 ? 0.52 : 0.4));
       const px = v.x + Math.cos(a) * dist;
       const py = v.y + Math.sin(a) * dist * 0.65;
       // Glowing fissure crack line
-      ctx.strokeStyle = '#ff5c4a';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#991b14';
+      ctx.lineWidth = 9;
       ctx.beginPath();
       ctx.moveTo(v.x, v.y - 10);
       ctx.lineTo(px, py);
       ctx.stroke();
+      ctx.strokeStyle = '#e63a28';
+      ctx.lineWidth = 5;
+      ctx.stroke();
       // Erupting fiery column!
       const pillarH = (75 + Math.sin(prog * Math.PI) * 95) * (1 - Math.abs(i) * 0.12);
-      ctx.fillStyle = '#ff6b4a';
-      ctx.fillRect(Math.round(px - 14), Math.round(py - pillarH), 28, Math.round(pillarH));
-      ctx.fillStyle = '#ffe875';
-      ctx.fillRect(Math.round(px - 6), Math.round(py - pillarH * 0.85), 12, Math.round(pillarH * 0.85));
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(Math.round(px - 2), Math.round(py - pillarH * 0.65), 4, Math.round(pillarH * 0.65));
+      ctx.fillStyle = '#c42416';
+      ctx.fillRect(Math.round(px - 15), Math.round(py - pillarH), 30, Math.round(pillarH));
+      ctx.fillStyle = '#eb4c2a';
+      ctx.fillRect(Math.round(px - 11), Math.round(py - pillarH * 0.94), 22, Math.round(pillarH * 0.94));
+      ctx.fillStyle = '#ebb424';
+      ctx.fillRect(Math.round(px - 5), Math.round(py - pillarH * 0.8), 10, Math.round(pillarH * 0.8));
     }
     ctx.restore();
     ctx.restore();
@@ -2260,20 +2328,22 @@ export function renderUniqueSkillVfx(
 
   if (sid === 'ma_dao_loan_vu' || v.kind === 'dao_whirl') {
     const r = (v.radius || 300) * (0.45 + 0.55 * prog);
-    drawGroundRuneArray(ctx, v.x, v.y, r * 0.85, prog * Math.PI * 3, '#ff4747', 8, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, r * 0.85, prog * Math.PI * 3, '#d92626', 8, alpha);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.translate(v.x, v.y - 20);
     ctx.rotate(prog * Math.PI * 6);
     for (let k = 0; k < 4; k++) {
       ctx.rotate(Math.PI / 2);
-      ctx.strokeStyle = k % 2 === 0 ? '#ff5c4a' : '#ffe6b3';
-      ctx.lineWidth = 14;
+      ctx.strokeStyle = 'rgba(24, 6, 6, 0.45)';
+      ctx.lineWidth = 17;
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.62, -0.6, 0.9);
       ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = k % 2 === 0 ? '#df3124' : '#eb9c38';
+      ctx.lineWidth = 13;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 238, 200, 0.65)';
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.65, -0.45, 0.75);
       ctx.stroke();
@@ -2294,18 +2364,17 @@ export function renderUniqueSkillVfx(
     const ex = sx + (tx - sx) * Math.min(1, prog * 1.65);
     const ey = sy + (ty - sy) * Math.min(1, prog * 1.65);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = '#ff9640';
-    ctx.lineWidth = isSkill ? 16 : 10;
+    ctx.strokeStyle = 'rgba(24, 12, 4, 0.48)';
+    ctx.lineWidth = isSkill ? 19 : 12;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
     ctx.lineTo(ex, ey);
     ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = isSkill ? 6 : 3;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(ex, ey);
+    ctx.strokeStyle = '#e8761c';
+    ctx.lineWidth = isSkill ? 14 : 9;
+    ctx.stroke();
+    ctx.strokeStyle = '#f5cb42';
+    ctx.lineWidth = isSkill ? 5 : 3;
     ctx.stroke();
     if (isSkill) {
       // Mach shock-rings along pierce corridor
@@ -2316,7 +2385,7 @@ export function renderUniqueSkillVfx(
         ctx.save();
         ctx.translate(mx, my);
         ctx.rotate(ang);
-        ctx.strokeStyle = '#ffe066';
+        ctx.strokeStyle = '#ebb424';
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.ellipse(0, 0, 10, 26 + m * 6, 0, 0, Math.PI * 2);
@@ -2330,14 +2399,15 @@ export function renderUniqueSkillVfx(
   }
 
   if (sid === 'long_thuong_bich') {
-    drawGroundRuneArray(ctx, v.x, v.y, 92, prog * Math.PI * 4, '#ffd147', 6, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, 92, prog * Math.PI * 4, '#ebb424', 6, alpha);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.translate(v.x, v.y - 24);
     ctx.rotate(prog * Math.PI * 8);
-    ctx.fillStyle = '#ffd147';
+    ctx.fillStyle = '#5c3c08';
+    ctx.fillRect(-53, -4, 106, 8);
+    ctx.fillStyle = '#ebb424';
     ctx.fillRect(-52, -3, 104, 6);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#fff0a8';
     ctx.fillRect(-42, -1, 84, 2);
     ctx.restore();
     ctx.restore();
@@ -2347,15 +2417,17 @@ export function renderUniqueSkillVfx(
   if (sid === 'bach_dieu_trieu_phuong' || v.kind === 'thuong_barrage') {
     const ang = v.angle ?? 0;
     const rad = v.radius || 360;
-    drawGroundRuneArray(ctx, v.x, v.y, 120, prog * 3, '#ffe066', 8, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, 120, prog * 3, '#ebb424', 8, alpha);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     // Phoenix wing arcs flanking caster
     for (const sign of [-1, 1]) {
-      ctx.strokeStyle = '#ff9640';
-      ctx.lineWidth = 8;
+      ctx.strokeStyle = 'rgba(24, 12, 4, 0.45)';
+      ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.arc(v.x, v.y - 30, 62 + prog * 45, ang + sign * 0.7, ang + sign * 2.1, sign < 0);
+      ctx.stroke();
+      ctx.strokeStyle = '#e8761c';
+      ctx.lineWidth = 7;
       ctx.stroke();
     }
     // 9 golden piercing lances fanning out!
@@ -2364,13 +2436,16 @@ export function renderUniqueSkillVfx(
       const len = rad * Math.min(1, prog * 1.6);
       const ex = v.x + Math.cos(a) * len;
       const ey = v.y - 20 + Math.sin(a) * len;
-      ctx.strokeStyle = i % 2 === 0 ? '#ffe066' : '#ff9640';
-      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(20, 10, 4, 0.42)';
+      ctx.lineWidth = 8;
       ctx.beginPath();
       ctx.moveTo(v.x, v.y - 20);
       ctx.lineTo(ex, ey);
       ctx.stroke();
-      drawFourPointSparkle(ctx, ex, ey, 6, '#ffffff');
+      ctx.strokeStyle = i % 2 === 0 ? '#ebb424' : '#e8761c';
+      ctx.lineWidth = 5.5;
+      ctx.stroke();
+      drawFourPointSparkle(ctx, ex, ey, 6, '#f5cb42');
     }
     ctx.restore();
     ctx.restore();
@@ -2385,24 +2460,27 @@ export function renderUniqueSkillVfx(
     const ox = v.x + (tx - v.x) * fly;
     const oy = v.y - 24 + (ty - v.y) * fly;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     if (fly < 0.92) {
-      ctx.fillStyle = '#c37dff';
+      ctx.fillStyle = '#4e1e8a';
       ctx.beginPath();
-      ctx.arc(ox, oy, 18, 0, Math.PI * 2);
+      ctx.arc(ox, oy, 20, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#9a4eff';
       ctx.beginPath();
-      ctx.arc(ox, oy, 8, 0, Math.PI * 2);
+      ctx.arc(ox, oy, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e4c2ff';
+      ctx.beginPath();
+      ctx.arc(ox, oy, 7, 0, Math.PI * 2);
       ctx.fill();
     } else {
       const rr = (v.radius || 110) * ((prog - 0.5) * 1.9);
-      ctx.strokeStyle = '#ff70c8';
+      ctx.strokeStyle = '#d9389c';
       ctx.lineWidth = 8;
       ctx.beginPath();
       ctx.arc(ox, oy, Math.max(8, rr), 0, Math.PI * 2);
       ctx.stroke();
-      drawGroundRuneArray(ctx, tx, ty, Math.max(30, rr * 0.8), prog * 6, '#c37dff', 6, alpha);
+      drawGroundRuneArray(ctx, tx, ty, Math.max(30, rr * 0.8), prog * 6, '#9a4eff', 6, alpha);
     }
     ctx.restore();
     ctx.restore();
@@ -2412,9 +2490,9 @@ export function renderUniqueSkillVfx(
   if (sid === 'thuan_di_phap_tran') {
     const ox = v.tx ?? v.x;
     const oy = v.ty ?? v.y;
-    drawGroundRuneArray(ctx, ox, oy, 64, prog * 5, '#c37dff', 6, alpha * 0.8);
-    drawGroundRuneArray(ctx, v.x, v.y, 74, -prog * 5, '#ff70c8', 6, alpha);
-    drawJaggedLightning(ctx, ox, oy - 24, v.x, v.y - 24, '#c37dff', prog * 10, 7, 6);
+    drawGroundRuneArray(ctx, ox, oy, 64, prog * 5, '#9a4eff', 6, alpha * 0.8);
+    drawGroundRuneArray(ctx, v.x, v.y, 74, -prog * 5, '#d9389c', 6, alpha);
+    drawJaggedLightning(ctx, ox, oy - 24, v.x, v.y - 24, '#9a4eff', prog * 10, 7, 6);
     ctx.restore();
     return true;
   }
@@ -2422,20 +2500,22 @@ export function renderUniqueSkillVfx(
   if (sid === 'cuu_tieu_thien_loi') {
     // Signature Bat-Hoang-Luc Sky-to-Ground Violet Column + 3 counter-rotating elliptical halos!
     const rad = v.radius || 155;
-    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.85, prog * 4, '#b876ff', 8, alpha);
-    drawSkyBeam(ctx, v.x, v.y, 58, 340, '#a855f7', prog);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.85, prog * 4, '#8c44eb', 8, alpha);
+    drawSkyBeam(ctx, v.x, v.y, 54, 340, '#8c44eb', prog);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let ring = 0; ring < 3; ring++) {
       const ry = v.y - 40 - ring * 55;
       ctx.save();
       ctx.translate(v.x, ry);
       ctx.scale(1, 0.42);
       ctx.rotate((ring % 2 === 0 ? 1 : -1) * prog * 6 + ring);
-      ctx.strokeStyle = ring === 1 ? '#ffffff' : '#c37dff';
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(16, 8, 28, 0.45)';
+      ctx.lineWidth = 6;
       ctx.beginPath();
       ctx.arc(0, 0, 48 + ring * 12, 0.3, Math.PI * 1.75);
+      ctx.stroke();
+      ctx.strokeStyle = ring === 1 ? '#d0a8ff' : '#9a4eff';
+      ctx.lineWidth = 4;
       ctx.stroke();
       ctx.restore();
     }
@@ -2448,32 +2528,30 @@ export function renderUniqueSkillVfx(
     const rad = v.radius || 250;
     // Crimson/magenta warning ring telegraph before meteor impact!
     if (prog < 0.48) {
-      drawGroundRuneArray(ctx, v.x, v.y, rad * (0.4 + prog * 1.2), prog * 5, '#ff3b7f', 8, 0.9);
+      drawGroundRuneArray(ctx, v.x, v.y, rad * (0.4 + prog * 1.2), prog * 5, '#d61c63', 8, 0.9);
       const dropY = v.y - (1 - prog / 0.48) * 340;
       const dropX = v.x + (1 - prog / 0.48) * 90;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = '#ff69b4';
+      ctx.fillStyle = '#941247';
       ctx.beginPath();
-      ctx.arc(dropX, dropY, 42, 0, Math.PI * 2);
+      ctx.arc(dropX, dropY, 44, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffe28a';
+      ctx.fillStyle = '#e0317c';
       ctx.beginPath();
-      ctx.arc(dropX, dropY, 24, 0, Math.PI * 2);
+      ctx.arc(dropX, dropY, 36, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#ebb424';
       ctx.beginPath();
-      ctx.arc(dropX, dropY, 12, 0, Math.PI * 2);
+      ctx.arc(dropX, dropY, 20, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     } else {
       const imp = (prog - 0.48) / 0.52;
-      drawGroundRuneArray(ctx, v.x, v.y, rad * (0.3 + 0.7 * imp), imp * 4, '#ff69b4', 10, alpha);
-      drawSkyBeam(ctx, v.x, v.y, 90 * (1 - imp * 0.6), 220, '#ff69b4', 1 - imp);
+      drawGroundRuneArray(ctx, v.x, v.y, rad * (0.3 + 0.7 * imp), imp * 4, '#d61c63', 10, alpha);
+      drawSkyBeam(ctx, v.x, v.y, 76 * (1 - imp * 0.6), 220, '#d61c63', 1 - imp);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = '#ffe875';
-      ctx.lineWidth = 10 * (1 - imp);
+      ctx.strokeStyle = '#ebb424';
+      ctx.lineWidth = 9 * (1 - imp);
       ctx.beginPath();
       ctx.arc(v.x, v.y - 14, rad * imp * 0.85, 0, Math.PI * 2);
       ctx.stroke();
@@ -2486,7 +2564,7 @@ export function renderUniqueSkillVfx(
   // ================= 5. HOA (Ink & Calligraphy) =================
   if (sid === 'mac_thuan_gioi') {
     // Rotating Taiji / Ink-Gold Calligraphy Ring
-    drawGroundRuneArray(ctx, v.x, v.y, 76, prog * 4, '#4de8c2', 8, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, 76, prog * 4, '#24b896', 8, alpha);
     ctx.save();
     ctx.translate(v.x, v.y - 26);
     ctx.rotate(prog * Math.PI * 3);
@@ -2495,7 +2573,7 @@ export function renderUniqueSkillVfx(
     ctx.beginPath();
     ctx.arc(0, 0, 42, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = '#ffe28a';
+    ctx.strokeStyle = '#ebb424';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, 42, 0, Math.PI * 1.4);
@@ -2527,14 +2605,13 @@ export function renderUniqueSkillVfx(
       else ctx.lineTo(px, py);
     }
     ctx.stroke();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = '#ffe28a';
+    ctx.strokeStyle = '#ebb424';
     ctx.lineWidth = 5;
     ctx.stroke();
     // Dragon Head + Crimson "Diem Mat" Eye Glow!
-    ctx.fillStyle = '#ffe28a';
+    ctx.fillStyle = '#ebb424';
     ctx.fillRect(Math.round(hx - 12), Math.round(hy - 10), 24, 20);
-    ctx.fillStyle = '#ff3b5c';
+    ctx.fillStyle = '#e01b42';
     ctx.fillRect(Math.round(hx + 2), Math.round(hy - 5), 6, 6);
     ctx.restore();
     ctx.restore();
@@ -2545,11 +2622,11 @@ export function renderUniqueSkillVfx(
     // Unrolling Golden Scroll Painting + Ink Mountains + Cyan Spirit Blossoms!
     const rad = Math.min(340, v.radius || 340);
     const open = Math.min(1, prog * 1.7);
-    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.78 * open, prog * 2, '#4de8c2', 8, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.78 * open, prog * 2, '#24b896', 8, alpha);
     // Horizontal golden scroll rollers opening left & right
     for (const dir of [-1, 1]) {
       const rx = v.x + dir * (rad * 0.68 * open);
-      ctx.fillStyle = '#f5c451';
+      ctx.fillStyle = '#ebb424';
       ctx.fillRect(Math.round(rx - 5), Math.round(v.y - 72), 10, 120);
       ctx.fillStyle = '#182038';
       ctx.fillRect(Math.round(rx - 3), Math.round(v.y - 68), 6, 112);
@@ -2564,7 +2641,7 @@ export function renderUniqueSkillVfx(
       ctx.lineTo(mx, v.y - mh);
       ctx.lineTo(mx + 34, v.y + 8);
       ctx.fill();
-      drawFourPointSparkle(ctx, mx, v.y - mh - 8, 6, m % 2 === 0 ? '#72ffe0' : '#ffe28a');
+      drawFourPointSparkle(ctx, mx, v.y - mh - 8, 6, m % 2 === 0 ? '#24b896' : '#ebb424');
     }
     ctx.restore();
     return true;
@@ -2581,10 +2658,10 @@ export function renderUniqueSkillVfx(
     ctx.moveTo(v.x, v.y - 22);
     ctx.quadraticCurveTo((v.x + px) / 2, (v.y + py) / 2 - 34 * Math.sin(prog * Math.PI * 2), px, py);
     ctx.stroke();
-    ctx.strokeStyle = v.color || '#4de8c2';
+    ctx.strokeStyle = v.color || '#24b896';
     ctx.lineWidth = 4;
     ctx.stroke();
-    drawFourPointSparkle(ctx, px, py, 7, '#ffe28a');
+    drawFourPointSparkle(ctx, px, py, 7, '#ebb424');
     ctx.restore();
     return true;
   }
@@ -2594,10 +2671,10 @@ export function renderUniqueSkillVfx(
     if (v.tx !== undefined && v.ty !== undefined) {
       for (let i = 0; i < 5; i++) {
         const f = i / 4;
-        drawPixelSakuraPetal(ctx, v.tx + (v.x - v.tx) * f, v.ty + (v.y - v.ty) * f - 20, i, 4, '#6eff87');
+        drawPixelSakuraPetal(ctx, v.tx + (v.x - v.tx) * f, v.ty + (v.y - v.ty) * f - 20, i, 4, '#24c45a');
       }
     }
-    drawGroundRuneArray(ctx, v.x, v.y, 70, -prog * 5, '#6eff87', 6, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, 70, -prog * 5, '#24c45a', 6, alpha);
     ctx.restore();
     return true;
   }
@@ -2610,20 +2687,22 @@ export function renderUniqueSkillVfx(
     const py = v.y - 24 + (ty - v.y) * fly;
     const ang = Math.atan2(ty - v.y, tx - v.x);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(110, 255, 135, 0.55)';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(10, 44, 22, 0.5)';
+    ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.moveTo(v.x, v.y - 24);
     ctx.lineTo(px, py);
     ctx.stroke();
+    ctx.strokeStyle = '#24c45a';
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
     ctx.translate(px, py);
     ctx.rotate(ang);
-    ctx.fillStyle = '#ffe86b';
+    ctx.fillStyle = '#d9a416';
     ctx.fillRect(-30, -2, 36, 4);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#fff4c2';
     ctx.fillRect(-10, -1, 24, 2);
-    ctx.fillStyle = '#6eff87';
+    ctx.fillStyle = '#24c45a';
     ctx.fillRect(4, -5, 10, 10);
     ctx.restore();
     ctx.restore();
@@ -2632,16 +2711,17 @@ export function renderUniqueSkillVfx(
 
   if (sid === 'luu_tinh_tien_vu' || v.kind === 'cung_rain') {
     const r = v.radius || 240;
-    drawGroundRuneArray(ctx, v.x, v.y, r * 0.85, prog * 3, '#6eff87', 8, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, r * 0.85, prog * 3, '#24c45a', 8, alpha);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 20; i++) {
       const rx = v.x + Math.sin(i * 4.3) * r * 0.78;
       const ry = v.y + Math.cos(i * 2.7) * r * 0.34;
       const fall = (1 - clamp01(prog * 1.7 - (i % 5) * 0.1)) * 220;
-      ctx.fillStyle = i % 2 === 0 ? '#ffe86b' : '#6eff87';
+      ctx.fillStyle = 'rgba(10, 32, 16, 0.5)';
+      ctx.fillRect(Math.round(rx - 3), Math.round(ry - fall - 29), 6, 30);
+      ctx.fillStyle = i % 2 === 0 ? '#ebb424' : '#24c45a';
       ctx.fillRect(Math.round(rx - 2), Math.round(ry - fall - 28), 4, 28);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#fff4c2';
       ctx.fillRect(Math.round(rx - 1), Math.round(ry - fall - 8), 2, 10);
     }
     ctx.restore();
@@ -2651,7 +2731,7 @@ export function renderUniqueSkillVfx(
 
   // ================= 7. QUAT =================
   if (sid === 'phong_quyen_van') {
-    drawGroundRuneArray(ctx, v.x, v.y, (v.radius || 160) * (0.45 + 0.55 * prog), prog * 7, '#63f2ff', 8, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, (v.radius || 160) * (0.45 + 0.55 * prog), prog * 7, '#1bb8d4', 8, alpha);
     ctx.restore();
     return true;
   }
@@ -2662,16 +2742,18 @@ export function renderUniqueSkillVfx(
     const px = v.x + (tx - v.x) * prog;
     const py = v.y - 20 + (ty - v.y) * prog;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.translate(px, py);
     ctx.rotate(prog * Math.PI * 7);
-    ctx.strokeStyle = '#63f2ff';
-    ctx.lineWidth = 8;
+    ctx.strokeStyle = 'rgba(8, 28, 38, 0.48)';
+    ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.arc(0, 0, 30, 0, Math.PI * 1.45);
     ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#1bb8d4';
+    ctx.lineWidth = 7.5;
+    ctx.stroke();
+    ctx.strokeStyle = '#a8f2ff';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(0, 0, 26, 0.2, Math.PI * 1.25);
     ctx.stroke();
@@ -2683,18 +2765,20 @@ export function renderUniqueSkillVfx(
   if (sid === 'bao_tap_cuong_phien') {
     // Super Tempest Eye + 4 orbiting mini-tornadoes!
     const rad = Math.min(350, v.radius || 340);
-    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.72, prog * Math.PI * 4, '#63f2ff', 10, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.72, prog * Math.PI * 4, '#1bb8d4', 10, alpha);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let t = 0; t < 4; t++) {
       const a = prog * Math.PI * 4 + (t * Math.PI) / 2;
       const tx = v.x + Math.cos(a) * rad * 0.45;
       const ty = v.y + Math.sin(a) * rad * 0.24;
       for (let ring = 0; ring < 5; ring++) {
-        ctx.strokeStyle = ring % 2 === 0 ? '#63f2ff' : '#ffffff';
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(8, 28, 38, 0.4)';
+        ctx.lineWidth = 6;
         ctx.beginPath();
         ctx.ellipse(tx + Math.sin(prog * 18 + ring) * 8, ty - ring * 20, 14 + ring * 10, 5 + ring * 3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = ring % 2 === 0 ? '#1bb8d4' : '#7ae8fa';
+        ctx.lineWidth = 3.8;
         ctx.stroke();
       }
     }
@@ -2705,16 +2789,18 @@ export function renderUniqueSkillVfx(
 
   // Fallback / long_quyen_phong / quat_tornado
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
   ctx.translate(v.x, v.y);
-  drawGroundRuneArray(ctx, 0, 0, 105, prog * 6, v.color || '#63f2ff', 6, alpha);
+  drawGroundRuneArray(ctx, 0, 0, 105, prog * 6, v.color || '#1bb8d4', 6, alpha);
   for (let ring = 0; ring < 6; ring++) {
     const rr = 18 + ring * 18;
     const yy = -ring * 24 - 8;
-    ctx.strokeStyle = ring % 2 === 0 ? '#63f2ff' : '#ffffff';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(8, 28, 38, 0.4)';
+    ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.ellipse(Math.sin(prog * 16 + ring) * 10, yy, rr, rr * 0.34, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = ring % 2 === 0 ? '#1bb8d4' : '#7ae8fa';
+    ctx.lineWidth = 4.5;
     ctx.stroke();
   }
   ctx.restore();

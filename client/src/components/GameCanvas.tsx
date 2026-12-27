@@ -334,14 +334,13 @@ function drawHeldWeapon(
       // Radiating sonic beat ripples + strumming pick glint when attacking!
       if (isCasting) {
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
         const waveR = 11 + ((tSec * 38) % 14);
-        ctx.strokeStyle = 'rgba(255, 94, 184, 0.85)';
+        ctx.strokeStyle = 'rgba(230, 40, 142, 0.85)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, -1, waveR, -0.9, 0.9);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(255, 226, 122, 0.8)';
+        ctx.strokeStyle = 'rgba(235, 180, 36, 0.82)';
         ctx.beginPath();
         ctx.arc(0, -1, waveR * 0.72, Math.PI - 0.9, Math.PI + 0.9);
         ctx.stroke();
@@ -635,15 +634,15 @@ export const GameCanvas: React.FC<Props> = ({
             (v.kind === 'guitar_encore' && v.skillId !== 'basic_guitar_chord3') ||
             v.skillId === 'fuwa_fuwa_encore' ||
             v.skillId === 'giang_son_nhu_hoa';
-          applyShake(isUlt ? 10 : 4, isUlt ? 0.14 : 0.03, '#ffb8e6');
+          applyShake(isUlt ? 10 : 4, isUlt ? 0.08 : 0.02, '#e6288e');
           const px = v.x;
           const py = v.y;
-          ringsRef.current.push({ x: px, y: py, maxRadius: isUlt ? 240 : 105, color: '#ff5eb8', life: 0, maxLife: isUlt ? 0.78 : 0.42 });
+          ringsRef.current.push({ x: px, y: py, maxRadius: isUlt ? 240 : 105, color: '#e6288e', life: 0, maxLife: isUlt ? 0.78 : 0.42 });
           if (isUlt) {
-            ringsRef.current.push({ x: px, y: py, maxRadius: 145, color: '#ffe27a', life: -0.14, maxLife: 0.64 });
-            ringsRef.current.push({ x: px, y: py, maxRadius: 310, color: '#ffb8e6', life: -0.26, maxLife: 0.86 });
+            ringsRef.current.push({ x: px, y: py, maxRadius: 145, color: '#ebb424', life: -0.14, maxLife: 0.64 });
+            ringsRef.current.push({ x: px, y: py, maxRadius: 310, color: '#f482c4', life: -0.26, maxLife: 0.86 });
           }
-          spawnBursts(px, py - 24, isUlt ? 46 : 16, ['#ff5eb8', '#ffb8e6', '#ffe27a', '#ffffff'], isUlt ? 290 : 195, 70);
+          spawnBursts(px, py - 24, isUlt ? 46 : 16, ['#e6288e', '#f482c4', '#ebb424', '#22c4a0'], isUlt ? 290 : 195, 70);
         } else if ((v.casterSkinId === 'special_thanhhuyen' || v.kind === 'ngoclong_slash' || v.kind === 'ngoclong_ulti') && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
           const isUlt =
             v.kind === 'vankiem' ||
@@ -655,27 +654,27 @@ export const GameCanvas: React.FC<Props> = ({
             v.kind === 'ngoclong_ulti' ||
             v.skillId === 'cuu_thien_thanh_long' ||
             v.skillId === 'giang_son_nhu_hoa';
-          applyShake(isUlt ? 11 : 4.5, isUlt ? 0.14 : 0.03, '#a9eedf');
-          ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isUlt ? 255 : 112, color: '#61afb1', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
+          applyShake(isUlt ? 11 : 4.5, isUlt ? 0.08 : 0.02, '#3c9e9f');
+          ringsRef.current.push({ x: v.x, y: v.y, maxRadius: isUlt ? 255 : 112, color: '#1d767a', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
           if (isUlt) {
-            ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 155, color: '#a9eedf', life: -0.14, maxLife: 0.68 });
-            ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 330, color: '#d8ccf0', life: -0.28, maxLife: 0.9 });
+            ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 155, color: '#3c9e9f', life: -0.14, maxLife: 0.68 });
+            ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 330, color: '#b8a8dc', life: -0.28, maxLife: 0.9 });
           }
-          spawnBursts(v.x, v.y - 26, isUlt ? 48 : 16, ['#a9eedf', '#61afb1', '#d8ccf0', '#ffffff'], isUlt ? 300 : 200, 50);
+          spawnBursts(v.x, v.y - 26, isUlt ? 48 : 16, ['#1d767a', '#3c9e9f', '#72d8c5', '#b8a8dc'], isUlt ? 300 : 200, 50);
         } else if ((v.casterSkinId === 'special_ultraman' || v.kind === 'ultraman_slash' || v.kind === 'ultraman_beam' || v.kind === 'ultraman_pillar') && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
           const isUlt = v.kind === 'ultraman_beam' || v.skillId === 'spacium_beam';
-          applyShake(isUlt ? 11 : 4.5, isUlt ? 0.16 : 0.04, '#8ce0ff');
+          applyShake(isUlt ? 11 : 4.5, isUlt ? 0.09 : 0.02, '#226ce6');
           const bx = v.tx ?? v.x;
           const by = v.ty ?? v.y;
-          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 250 : 110, color: '#58b4ff', life: 0, maxLife: isUlt ? 0.8 : 0.42 });
-          spawnBursts(bx, by - 22, isUlt ? 44 : 18, ['#ffffff', '#c8f4ff', '#58b4ff', '#d83a4a'], isUlt ? 310 : 210, 60);
+          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 250 : 110, color: '#226ce6', life: 0, maxLife: isUlt ? 0.8 : 0.42 });
+          spawnBursts(bx, by - 22, isUlt ? 44 : 18, ['#226ce6', '#36c2f0', '#d83a4a', '#99dcff'], isUlt ? 310 : 210, 60);
         } else if ((v.casterSkinId === 'special_mio' || v.kind === 'mio_bass_wave' || v.kind === 'mio_amp_drop') && v.kind !== 'thien_kiep' && v.kind !== 'dotpha') {
           const isUlt = v.skillId === 'mio_bass_solo' || v.kind === 'mio_amp_drop';
-          applyShake(isUlt ? 10 : 4.5, isUlt ? 0.14 : 0.03, '#c4a8ff');
+          applyShake(isUlt ? 10 : 4.5, isUlt ? 0.08 : 0.02, '#6f42e8');
           const bx = v.skillId === 'mio_bass_solo' ? v.x : v.tx ?? v.x;
           const by = v.skillId === 'mio_bass_solo' ? v.y : v.ty ?? v.y;
-          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 245 : 115, color: '#9c78ff', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
-          spawnBursts(bx, by - 22, isUlt ? 46 : 18, ['#ffffff', '#dcd2ff', '#9c78ff', '#5878e6'], isUlt ? 290 : 195, 75);
+          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 245 : 115, color: '#6f42e8', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
+          spawnBursts(bx, by - 22, isUlt ? 46 : 18, ['#6f42e8', '#b399ff', '#4b55c9', '#8c62ff'], isUlt ? 290 : 195, 75);
         } else if (
           (v.casterSkinId === 'special_vuonglam' ||
             v.kind === 'vl_tram_nguyet' ||
@@ -687,14 +686,14 @@ export const GameCanvas: React.FC<Props> = ({
           v.kind !== 'dotpha'
         ) {
           const isUlt = v.kind === 'vl_huyet_long' || v.skillId === 'vl_phong_rong_mau';
-          applyShake(isUlt ? 14 : 6, isUlt ? 0.24 : 0.05, '#b80012', isUlt ? 0.032 : 0.01);
+          applyShake(isUlt ? 14 : 6, isUlt ? 0.11 : 0.03, '#7a0009', isUlt ? 0.032 : 0.01);
           const bx = isUlt ? v.x : v.tx ?? v.x;
           const by = isUlt ? v.y : v.ty ?? v.y;
           ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 335 : 145, color: '#b80012', life: 0, maxLife: isUlt ? 0.95 : 0.48 });
           if (isUlt) {
-            ringsRef.current.push({ x: bx, y: by, maxRadius: 215, color: '#ff2a2a', life: -0.14, maxLife: 0.72 });
+            ringsRef.current.push({ x: bx, y: by, maxRadius: 215, color: '#ec0814', life: -0.14, maxLife: 0.72 });
           }
-          spawnBursts(bx, by - 24, isUlt ? 64 : 24, ['#7a0009', '#b80012', '#e60016', '#ff2a2a', '#ffe0e0'], isUlt ? 340 : 225, 60);
+          spawnBursts(bx, by - 24, isUlt ? 64 : 24, ['#7a0009', '#b80012', '#ec0814', '#ff2a2a'], isUlt ? 340 : 225, 60);
         } else if (
           (v.casterSkinId === 'special_huyetnhan' ||
             v.kind === 'huyet_trao' ||
@@ -706,14 +705,14 @@ export const GameCanvas: React.FC<Props> = ({
           v.kind !== 'dotpha'
         ) {
           const isUlt = v.kind === 'than_long' || v.skillId === 'than_long_huyet_anh';
-          applyShake(isUlt ? 14 : 5, isUlt ? 0.24 : 0.04, '#ff1c4b');
+          applyShake(isUlt ? 14 : 5, isUlt ? 0.11 : 0.02, '#a3082a');
           const bx = isUlt ? v.x : v.tx ?? v.x;
           const by = isUlt ? v.y : v.ty ?? v.y;
-          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 340 : 135, color: '#ff1c4b', life: 0, maxLife: isUlt ? 0.95 : 0.48 });
+          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 340 : 135, color: '#d40a37', life: 0, maxLife: isUlt ? 0.95 : 0.48 });
           if (isUlt) {
-            ringsRef.current.push({ x: bx, y: by, maxRadius: 220, color: '#ffd466', life: -0.15, maxLife: 0.72 });
+            ringsRef.current.push({ x: bx, y: by, maxRadius: 220, color: '#eab338', life: -0.15, maxLife: 0.72 });
           }
-          spawnBursts(bx, by - 24, isUlt ? 64 : 20, ['#ff1c4b', '#ff6e8a', '#ffd466', '#ffffff'], isUlt ? 340 : 210, 65);
+          spawnBursts(bx, by - 24, isUlt ? 64 : 20, ['#9b0628', '#d40a37', '#f02950', '#eab338'], isUlt ? 340 : 210, 65);
         } else if (v.kind === 'loiphap') {
           applyShake(8, 0.18, '#bfe6ff');
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 115, color: '#8ce2ff', life: 0, maxLife: 0.42 });
@@ -3113,12 +3112,14 @@ export const GameCanvas: React.FC<Props> = ({
         const p = rg.life / rg.maxLife;
         const rad = Math.max(4, 14 + p * rg.maxRadius);
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 1 - p;
-        ctx.strokeStyle = rg.color;
-        ctx.lineWidth = 4 * (1 - p) + 1.5;
+        ctx.globalAlpha = (1 - p) * 0.88;
+        ctx.strokeStyle = 'rgba(14, 8, 22, 0.42)';
+        ctx.lineWidth = 6 * (1 - p) + 2;
         ctx.beginPath();
         ctx.ellipse(rg.x, rg.y + 4, rad, rad * 0.38, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = rg.color;
+        ctx.lineWidth = 4 * (1 - p) + 1.5;
         ctx.stroke();
         ctx.restore();
         return true;
@@ -3198,7 +3199,6 @@ export const GameCanvas: React.FC<Props> = ({
           };
           const fIdx = fMap[v.kind] ?? 0;
           ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
           if (isCharge) {
             const rad = v.radius || 460;
             ctx.strokeStyle = `rgba(255, 36, 91, ${0.4 + p * 0.55})`;
@@ -3253,7 +3253,6 @@ export const GameCanvas: React.FC<Props> = ({
                   : 4;
           ctx.save();
           ctx.globalAlpha = Math.max(0, 1 - p * 0.85);
-          ctx.globalCompositeOperation = 'lighter';
           if (v.kind === 'unknown_beam' && v.tx !== undefined && v.ty !== undefined) {
             ctx.strokeStyle = v.color || '#d48aff';
             ctx.lineWidth = Math.max(4, (1 - p) * 26);
@@ -3311,8 +3310,7 @@ export const GameCanvas: React.FC<Props> = ({
             if (f < info.frames) {
               const size = 240;
               ctx.save();
-              ctx.globalCompositeOperation = 'lighter';
-              ctx.globalAlpha = 0.55;
+              ctx.globalAlpha = 0.85;
               ctx.drawImage(vfxImg, f * fw, info.row * fh, fw, fh, Math.round(v.x - size / 2), Math.round(v.y - size * 0.72), size, size);
               ctx.restore();
             }
