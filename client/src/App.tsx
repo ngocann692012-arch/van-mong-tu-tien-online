@@ -33,7 +33,12 @@ import {
   TamNguyetPhaseDialogueModal,
 } from './components/TamNguyetOverlays';
 import { FakeBrickBootOverlay } from './components/FakeBrickBootOverlay';
-import { BackroomsCutsceneOverlay, type BackroomsCutscenePayload } from './components/BackroomsCutsceneOverlay';
+import {
+  PvpSkillCutsceneOverlay,
+  resolvePvpCutsceneTheme,
+  type PvpCutsceneTheme,
+  type PvpSkillCutscenePayload,
+} from './components/PvpSkillCutsceneOverlay';
 import type { TamNguyetNpcId } from '../../shared/tamNguyetEngine';
 import { NativeOsErrorPopups } from './components/NativeOsErrorPopups';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
@@ -95,8 +100,8 @@ export function App() {
   const [backroomsNearby, setBackroomsNearby] = useState<{ kind: 'almond' | 'exit'; id: string; label: string } | null>(null);
   const [collectedAlmonds, setCollectedAlmonds] = useState<string[]>([]);
   const [backroomsSanityBoostSeq, setBackroomsSanityBoostSeq] = useState(0);
-  const [activeCutscene, setActiveCutscene] = useState<BackroomsCutscenePayload | null>(null);
-  const [cutscenePreviewOnly, setCutscenePreviewOnly] = useState(false);
+  const [pvpCutscene, setPvpCutscene] = useState<PvpSkillCutscenePayload | null>(null);
+  const lastPvpCutsceneAtRef = useRef(0);
   const brNoclipRef = useRef({ count: 0, lastAt: 0, dropBusyUntil: 0 });
   const backroomsNearbyRef = useRef<{ kind: 'almond' | 'exit'; id: string; label: string } | null>(null);
   backroomsNearbyRef.current = backroomsNearby;
@@ -142,6 +147,8 @@ export function App() {
       return true;
     }
   });
+  const showCutInsRef = useRef(showCutIns);
+  showCutInsRef.current = showCutIns;
 
   const clearSession = useCallback((notifyServer = false) => {
     const oldToken = tokenRef.current;
@@ -189,9 +196,11 @@ export function App() {
     if (!cur || cur.worldId !== 'sect') return;
     const now = Date.now();
     if (now < brNoclipRef.current.dropBusyUntil) return;
-    const px = livePosRef.current.x || cur.x;
-    const py = livePosRef.current.y || cur.y;
-    if (!isInBackroomsNoclipCorner(px, py)) {
+    if (now - brNoclipRef.current.lastAt < 200) return;
+    const inCorner =
+      isInBackroomsNoclipCorner(livePosRef.current.x, livePosRef.current.y) ||
+      isInBackroomsNoclipCorner(cur.x, cur.y);
+    if (!inCorner) {
       if (brNoclipRef.current.count > 0) {
         brNoclipRef.current.count = 0;
         setBackroomsNoclipCharge(0);
@@ -206,14 +215,14 @@ export function App() {
     brNoclipRef.current.lastAt = now;
     if (nextCount >= BR_NOCLIP_SPOT.requiredCasts) {
       brNoclipRef.current.count = 0;
-      brNoclipRef.current.dropBusyUntil = now + 16000;
+      brNoclipRef.current.dropBusyUntil = now + 4500;
       setBackroomsNoclipCharge(0);
       setActiveModal(null);
       setActiveNpcDialogue(null);
       setCollectedAlmonds([]);
       setBackroomsNearby(null);
-      setCutscenePreviewOnly(false);
-      setActiveCutscene({ mode: 'enter' });
+      sfx.backroomsNoclip('fall');
+      setBackroomsDropSeq((s) => s + 1);
     } else {
       sfx.backroomsNoclip('charge');
       setBackroomsNoclipCharge(Math.min(BR_NOCLIP_SPOT.requiredCasts, Math.round(nextCount * 10) / 10));
@@ -273,20 +282,33 @@ export function App() {
       };
       consumedCidsRef.current.set(cid, Date.now());
       setVfxEvents([optVfx]);
-      if (!isBasic && skillId === 's4' && showCutIns && Date.now() - lastCutInAtRef.current > 1400) {
-        lastCutInAtRef.current = Date.now();
+      if (!isBasic && skillId === 's4' && showCutIns) {
         const sk = wDef.skills.find((s) => s.slot === 's4');
         const skinDef = SKINS.find((s) => s.id === cur.skinId) || SKINS[0];
-        const skinIdx = Math.max(0, SKINS.findIndex((s) => s.id === cur.skinId));
-        setCutInBanner({
-          id: Date.now(),
-          title: sk?.name || 'TUYỆT KỸ',
-          subtitle: `${cur.name} · ${skinDef.label}`,
-          accent: wDef.accent,
-          portraitUrl: skinDef.portraitUrl,
-          skinRow: skinIdx,
-        });
-        window.setTimeout(() => setCutInBanner(null), 650);
+        if (cur.worldId === 'pvp' && Date.now() - lastPvpCutsceneAtRef.current > 3600) {
+          lastPvpCutsceneAtRef.current = Date.now();
+          setPvpCutscene({
+            id: Date.now(),
+            theme: resolvePvpCutsceneTheme(cur.skinId, kind),
+            skillName: sk?.name || 'TUYỆT KỸ',
+            casterName: cur.name,
+            skinLabel: skinDef.label,
+            accent: wDef.accent,
+            isOpponent: false,
+          });
+        } else if (cur.worldId !== 'pvp' && Date.now() - lastCutInAtRef.current > 1400) {
+          lastCutInAtRef.current = Date.now();
+          const skinIdx = Math.max(0, SKINS.findIndex((s) => s.id === cur.skinId));
+          setCutInBanner({
+            id: Date.now(),
+            title: sk?.name || 'TUYỆT KỸ',
+            subtitle: `${cur.name} · ${skinDef.label}`,
+            accent: wDef.accent,
+            portraitUrl: skinDef.portraitUrl,
+            skinRow: skinIdx,
+          });
+          window.setTimeout(() => setCutInBanner(null), 650);
+        }
       }
     },
     [showCutIns]
@@ -322,6 +344,10 @@ export function App() {
     (skillId: 's1' | 's2' | 's3' | 's4') => {
       const cur = selfRef.current;
       if (!cur) return;
+      // Always allow spamming skills in the bottom-left Sect corner to destabilize reality & noclip into Level 0!
+      if (cur.worldId === 'sect') {
+        registerBackroomsCornerSpam(1);
+      }
       const now = Date.now();
       const wDef = WEAPON_MAP[cur.weaponId || 'kiem'] || WEAPON_MAP.kiem;
       const sk = wDef.skills.find((s) => s.slot === skillId);
@@ -343,10 +369,25 @@ export function App() {
         try { navigator.vibrate(18); } catch { /* ignore */ }
       }
       sendMsg({ type: 'cast_skill', skillId, cid });
-      registerBackroomsCornerSpam(1);
     },
     [dispatchOptimisticVfx, registerBackroomsCornerSpam, sendMsg]
   );
+
+  // Quietly warm up PvP Ultimate Cutscene artwork as soon as player enters PvP Arena for 0ms lag!
+  useEffect(() => {
+    if (self?.worldId !== 'pvp') return;
+    [
+      '/assets/cutscenes/pvp_cut_vuonglam.webp',
+      '/assets/cutscenes/pvp_cut_huyetnhan.webp',
+      '/assets/cutscenes/pvp_cut_thanhhuyen.webp',
+      '/assets/cutscenes/pvp_cut_ultraman.webp',
+      '/assets/cutscenes/pvp_cut_band.webp',
+      '/assets/cutscenes/pvp_cut_xianxia.webp',
+    ].forEach((u) => {
+      const im = new Image();
+      im.src = u;
+    });
+  }, [self?.worldId]);
 
   // Switch BGM automatically between peaceful Sect pentatonic, Glitch Slowcore, SS2 Reversed Horror, and Backrooms 60Hz Hum!
   useEffect(() => {
@@ -381,7 +422,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261227-v12';
+    const APP_CLIENT_REV = '20261227-v13';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -448,6 +489,8 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             break;
           case 'force_sync':
             remoteMovesRef.current.clear();
+            livePosRef.current = { x: msg.x, y: msg.y, facing: livePosRef.current.facing };
+            setSelf((prev) => (prev ? { ...prev, worldId: msg.worldId, x: msg.x, y: msg.y } : prev));
             forceSyncRef.current = {
               worldId: msg.worldId,
               x: msg.x,
@@ -492,6 +535,42 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
               }
               for (const v of freshVfx) {
                 if (v.worldId && v.worldId !== msg.self.worldId) continue;
+                // Trigger epic Nano Banana Cutscene when an opponent unleashes an Ultimate skill in PvP!
+                if (
+                  msg.self.worldId === 'pvp' &&
+                  showCutInsRef.current &&
+                  nowC - lastPvpCutsceneAtRef.current > 3600 &&
+                  (v.kind === 'vl_huyet_long' ||
+                    v.kind === 'than_long' ||
+                    v.kind === 'ngoclong_ulti' ||
+                    v.kind === 'ultraman_beam' ||
+                    v.kind === 'guitar_encore' ||
+                    v.kind === 'mio_amp_drop' ||
+                    v.kind === 'vankiem' ||
+                    v.kind === 'dao_whirl' ||
+                    v.kind === 'thuong_barrage' ||
+                    v.kind === 'phap_meteor' ||
+                    v.kind === 'cung_rain' ||
+                    v.kind === 'quat_tornado' ||
+                    v.kind === 'hoa_dragon')
+                ) {
+                  lastPvpCutsceneAtRef.current = nowC;
+                  const nearestCaster = mergedPlayers.find(
+                    (pl) => pl.id !== msg.self.id && Math.hypot(pl.x - v.x, pl.y - v.y) < 360
+                  );
+                  const cSkinDef = SKINS.find((s) => s.id === (v.casterSkinId || nearestCaster?.skinId)) || SKINS[0];
+                  const cWep = WEAPON_MAP[nearestCaster?.weaponId || 'kiem'] || WEAPON_MAP.kiem;
+                  const ultSk = cWep.skills.find((s) => s.slot === 's4');
+                  setPvpCutscene({
+                    id: nowC,
+                    theme: resolvePvpCutsceneTheme(v.casterSkinId || nearestCaster?.skinId, v.kind),
+                    skillName: ultSk?.name || 'TUYỆT KỸ',
+                    casterName: nearestCaster?.name || 'Đối Thủ',
+                    skinLabel: cSkinDef.label,
+                    accent: v.color || cWep.accent,
+                    isOpponent: true,
+                  });
+                }
                 const dSfx = Math.hypot((v.tx ?? v.x) - msg.self.x, (v.ty ?? v.y) - msg.self.y);
                 const dSfxOrig = Math.hypot(v.x - msg.self.x, v.y - msg.self.y);
                 if (Math.min(dSfx, dSfxOrig) > 780) continue;
@@ -667,16 +746,6 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             sfx.backroomsNoclip('exit');
             setCollectedAlmonds([]);
             setBackroomsNearby(null);
-            setCutscenePreviewOnly(false);
-            setActiveCutscene({
-              mode: 'escape',
-              rewardSummary: {
-                titleName: msg.titleName,
-                spiritStones: msg.spiritStones,
-                immortalJade: msg.immortalJade,
-                distanceChunks: msg.distanceChunks,
-              },
-            });
             showToastRef.current(
               `THOÁT KHỎI LEVEL 0 (Cách ${msg.distanceChunks} chunk)! Nhận [${msg.titleName}] + ${msg.spiritStones.toLocaleString('en-US')} Đá + ${msg.immortalJade.toLocaleString('en-US')} Ngọc!`,
               'gold'
@@ -1180,14 +1249,24 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         onTestFakeBrick={() =>
           setFakeBrickState({ commandText: 'sudo dd if=/dev/tam_nguyet of=/dev/bootloader --force-brick' })
         }
-        onPreviewBackroomsCutscene={(mode) => {
-          setCutscenePreviewOnly(true);
-          setActiveCutscene({
-            mode,
-            rewardSummary:
-              mode === 'escape'
-                ? { titleName: 'Kẻ Thoát Khỏi Level 0', spiritStones: 350000, immortalJade: 450, distanceChunks: 7 }
-                : undefined,
+        onPreviewPvpCutscene={(theme: PvpCutsceneTheme) => {
+          const labels: Record<PvpCutsceneTheme, { skill: string; skin: string; accent: string }> = {
+            vuonglam: { skill: 'Huyết Long Tàn Thiên', skin: 'Vương Lâm · Cổ Thần', accent: '#dc143c' },
+            huyetnhan: { skill: 'Thần Long Huyết Ảnh', skin: 'Huyết Nhãn Đạo Tôn', accent: '#e11d48' },
+            thanhhuyen: { skill: 'Cửu Thiên Thanh Long', skin: 'Thanh Huyền Tiên Tử', accent: '#2dd4bf' },
+            ultraman: { skill: 'Spacium Beam', skin: 'Siêu Nhân Ánh Sáng', accent: '#38bdf8' },
+            band: { skill: 'Fuwa Fuwa Encore', skin: 'Yui / Mio Rock Star', accent: '#f43f8e' },
+            xianxia: { skill: 'Vạn Kiếm Quy Tông', skin: 'Kiếm Tôn Tiên Đạo', accent: '#67e8f9' },
+          };
+          const meta = labels[theme];
+          setPvpCutscene({
+            id: Date.now(),
+            theme,
+            skillName: meta.skill,
+            casterName: self.name,
+            skinLabel: meta.skin,
+            accent: meta.accent,
+            isOpponent: false,
           });
         }}
         lastStoneResult={lastStoneResult}
@@ -1284,18 +1363,10 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         />
       )}
 
-      {activeCutscene && (
-        <BackroomsCutsceneOverlay
-          cutscene={activeCutscene}
-          onEnterWorldReady={() => {
-            if (!cutscenePreviewOnly && activeCutscene.mode === 'enter') {
-              sendMsg({ type: 'enter_backrooms_l0' });
-            }
-          }}
-          onFinish={() => {
-            setActiveCutscene(null);
-            setCutscenePreviewOnly(false);
-          }}
+      {pvpCutscene && (
+        <PvpSkillCutsceneOverlay
+          cutscene={pvpCutscene}
+          onFinish={() => setPvpCutscene(null)}
         />
       )}
 

@@ -565,16 +565,17 @@ export const GameCanvas: React.FC<Props> = ({
 
   useEffect(() => {
     if (backroomsDropSeq > 0) {
+      const pNow = performance.now();
       brDropRef.current = {
         active: true,
-        startedAt: Date.now(),
+        startedAt: pNow,
         stage: 'sinking',
         enteredSent: false,
         splashPlayed: false,
       };
       brSanityRef.current = 100;
       brHallucinationRef.current = null;
-      brNextHallucAtRef.current = Date.now() + 18000;
+      brNextHallucAtRef.current = pNow + 18000;
     }
   }, [backroomsDropSeq]);
 

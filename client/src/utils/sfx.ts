@@ -806,50 +806,43 @@ class CultivationAudio {
     });
   }
 
-  backroomsCutsceneCue(cue: 'fracture' | 'plunge' | 'impact' | 'labyrinth' | 'escape') {
+  pvpCutsceneSlam(theme: 'vuonglam' | 'huyetnhan' | 'thanhhuyen' | 'ultraman' | 'band' | 'xianxia') {
     if (!this.enabled) return;
-    if (cue === 'fracture') {
-      // Deep cinema sub-bass riser + stone shatter + eerie yellow electrical crackle
-      this.tone(42, 96, 1.8, 'sawtooth', 0.085, 0);
-      this.tone(55, 36, 1.4, 'sine', 0.14, 0.25);
-      this.noise(0.55, 520, 1.1, 0.14, 0.12);
-      this.tone(1840, 290, 0.35, 'square', 0.035, 0.65);
+    // Sharp anime slash-in riser + colossal bass drop
+    this.tone(180, 740, 0.14, 'sawtooth', 0.08, 0);
+    this.tone(110, 34, 0.55, 'sine', 0.22, 0.11);
+    this.noise(0.28, 1900, 1.1, 0.15, 0.08);
+    if (theme === 'vuonglam' || theme === 'huyetnhan') {
+      // Deep crimson dragon roar + blood thunder crack
+      this.tone(138, 48, 0.65, 'sawtooth', 0.12, 0.14);
+      this.noise(0.55, 620, 0.55, 0.17, 0.14);
+      [330, 311.13, 246.94, 164.81].forEach((f, idx) => this.tone(f, f * 0.94, 0.34, 'triangle', 0.06, 0.18 + idx * 0.06));
       return;
     }
-    if (cue === 'plunge') {
-      // Vertigo pitch-drop void whoosh + code-conflict static tear
-      this.tone(520, 48, 1.45, 'sawtooth', 0.09, 0);
-      this.tone(260, 32, 1.55, 'triangle', 0.11, 0.06);
-      this.noise(0.75, 1100, 0.6, 0.16, 0.02);
-      this.noise(0.22, 3400, 2.2, 0.12, 0.45);
+    if (theme === 'ultraman') {
+      // Iconic Spacium energy surge + high harmonic laser sweep
+      this.tone(420, 1680, 0.24, 'sine', 0.11, 0.12);
+      this.tone(880, 1320, 0.65, 'sawtooth', 0.09, 0.22);
+      this.noise(0.5, 2900, 1.5, 0.12, 0.22);
       return;
     }
-    if (cue === 'impact') {
-      // Heavy ceiling crash slam + soggy carpet splash + fluorescent ballast ignition
-      this.tone(125, 28, 0.48, 'sine', 0.22, 0);
-      this.noise(0.32, 360, 0.7, 0.2, 0);
-      this.noise(0.24, 1850, 1.3, 0.11, 0.08);
-      // Cold fluorescent tube starter click-click-buzz
-      this.noise(0.03, 2800, 3.5, 0.09, 0.42);
-      this.tone(120, 120, 0.14, 'sawtooth', 0.055, 0.46);
-      this.noise(0.03, 3000, 3.5, 0.09, 0.72);
-      this.tone(120, 120, 0.9, 'sawtooth', 0.065, 0.76);
+    if (theme === 'band') {
+      // Power-chord guitar + punchy bass concert explosion
+      [164.81, 246.94, 329.63, 493.88, 659.25].forEach((f, idx) => {
+        this.tone(f, f * 1.01, 0.55, 'sawtooth', 0.065, 0.12 + idx * 0.03);
+      });
+      this.noise(0.35, 2400, 1.2, 0.11, 0.15);
       return;
     }
-    if (cue === 'labyrinth') {
-      // Haunting wide liminal horror drone chord (tritone + 60Hz hum)
-      this.tone(60, 60, 2.6, 'sawtooth', 0.055, 0);
-      this.tone(110, 108.5, 2.8, 'sine', 0.085, 0.1);
-      this.tone(155.56, 154.0, 2.6, 'triangle', 0.055, 0.35);
-      this.tone(233.08, 229.0, 2.4, 'sine', 0.04, 0.75);
+    if (theme === 'thanhhuyen') {
+      // Jade dragon resonance + shimmering lotus chimes
+      this.tone(174.61, 87.31, 0.58, 'sawtooth', 0.09, 0.14);
+      [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, idx) => this.tone(f, f * 1.01, 0.45, 'triangle', 0.065, 0.14 + idx * 0.055));
       return;
     }
-    // Escape: radiant celadon-gold Xianxia portal bloom + celestial pentatonic arpeggio
-    this.noise(0.65, 1400, 0.7, 0.1, 0);
-    this.tone(146.83, 293.66, 0.9, 'sine', 0.09, 0);
-    [293.66, 440, 587.33, 659.25, 880, 1174.66].forEach((f, idx) => {
-      this.tone(f, f * 1.008, 0.95, 'triangle', 0.068, 0.12 + idx * 0.11);
-    });
+    // Xianxia Ten Thousand Swords celestial chime + thunder boom
+    [440, 587.33, 659.25, 880, 1174.66].forEach((f, idx) => this.tone(f, f * 1.015, 0.48, 'triangle', 0.065, 0.12 + idx * 0.05));
+    this.noise(0.42, 1200, 0.8, 0.13, 0.15);
   }
 }
 

@@ -9,16 +9,16 @@ export const BR_WORLD_SEED = 0x4b00_1e00;
 // Safe drop center in Chunk (0, 0)
 export const BR_SPAWN = { x: BR_TILE * 8, y: BR_TILE * 8 }; // (512, 512)
 
-// Hidden Noclip corner at bottom-left of Sect map (Lower Herb Garden corner)
+// Hidden Noclip corner at bottom-left of Sect map (covers BOTH Lower Herb Garden corner & flying edge!)
 export const BR_NOCLIP_SPOT = {
   x: 274,
   y: 2006,
-  minX: 255,
-  maxX: 385,
-  minY: 1895,
-  maxY: 2025,
+  minX: 0,
+  maxX: 540,
+  minY: 1720,
+  maxY: 2160,
   requiredCasts: 4,
-  windowMs: 9000,
+  windowMs: 12000,
 } as const;
 
 export type BackroomsSector = 'lobby' | 'normal' | 'corridors' | 'pillars' | 'blackout' | 'damp_ruin';

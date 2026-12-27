@@ -684,33 +684,38 @@ export function drawSectNoclipCornerFx(
   tSec: number
 ) {
   const dist = Math.hypot(playerX - BR_NOCLIP_SPOT.x, playerY - BR_NOCLIP_SPOT.y);
-  if (dist > 220 && chargeCount <= 0) return;
+  const inZone =
+    playerX >= BR_NOCLIP_SPOT.minX &&
+    playerX <= BR_NOCLIP_SPOT.maxX &&
+    playerY >= BR_NOCLIP_SPOT.minY &&
+    playerY <= BR_NOCLIP_SPOT.maxY;
+  if (dist > 340 && !inZone && chargeCount <= 0) return;
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  const nearAlpha = Math.max(0, 1 - dist / 220);
+  const nearAlpha = inZone ? 0.8 : Math.max(0, 1 - dist / 340);
 
-  // Faint reality hairline seam in the bottom-left corner (purely visual cue, zero text!)
-  const seamAlpha = Math.min(0.85, nearAlpha * 0.24 + chargeCount * 0.18);
-  const bx = BR_NOCLIP_SPOT.x;
-  const by = BR_NOCLIP_SPOT.y;
+  // Reality hairline seam appears right under player's feet when spamming skills in the bottom-left corner
+  const seamAlpha = Math.min(0.92, nearAlpha * 0.32 + chargeCount * 0.2);
+  const bx = chargeCount > 0 ? Math.round(playerX) : BR_NOCLIP_SPOT.x;
+  const by = chargeCount > 0 ? Math.round(playerY + 6) : BR_NOCLIP_SPOT.y;
 
   // Hairline mono-yellow / pitch-black pixel seam
   ctx.globalAlpha = seamAlpha;
   ctx.fillStyle = '#070602';
-  const crackW = 14 + chargeCount * 12;
-  const crackH = 6 + chargeCount * 6;
+  const crackW = 18 + chargeCount * 16;
+  const crackH = 7 + chargeCount * 7;
   ctx.fillRect(bx - crackW / 2, by - crackH / 2, crackW, crackH);
 
   // Sickly mono-yellow light bleeding from beneath reality when charging skills
   if (chargeCount > 0) {
     const jitterX = Math.round((Math.sin(tSec * 53) * 3) * chargeCount);
     ctx.fillStyle = '#e5cf63';
-    ctx.fillRect(bx - crackW / 2 + jitterX, by - 2, crackW, 3);
-    for (let i = 0; i < chargeCount * 4; i++) {
-      const ang = tSec * 4 + i * 1.3;
-      const rx = bx + Math.cos(ang) * (10 + i * 4);
-      const ry = by + Math.sin(ang) * (6 + i * 2.5);
+    ctx.fillRect(bx - crackW / 2 + jitterX, by - 2, crackW, 4);
+    for (let i = 0; i < Math.ceil(chargeCount * 5); i++) {
+      const ang = tSec * 4.5 + i * 1.3;
+      const rx = bx + Math.cos(ang) * (12 + i * 4.5);
+      const ry = by + Math.sin(ang) * (7 + i * 2.5);
       ctx.fillStyle = i % 2 === 0 ? '#f4e489' : '#120f05';
       ctx.fillRect(Math.round(rx), Math.round(ry), 4, 4);
     }

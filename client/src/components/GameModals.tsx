@@ -61,6 +61,7 @@ import { BreakthroughTrialModal } from './BreakthroughTrialModal';
 import { SeaWorldPanel } from './SeaWorldPanel';
 import { MinigamesModal, type StoneResultPayload } from './MinigamesModal';
 import { isSeaWorld } from '../../../shared/seaMaps';
+import type { PvpCutsceneTheme } from './PvpSkillCutsceneOverlay';
 import { sfx } from '../utils/sfx';
 
 interface Props {
@@ -97,7 +98,7 @@ interface Props {
   initialBagTab?: 'bag' | 'market';
   onOpenSs2Intro?: () => void;
   onTestFakeBrick?: () => void;
-  onPreviewBackroomsCutscene?: (mode: 'enter' | 'escape') => void;
+  onPreviewPvpCutscene?: (theme: PvpCutsceneTheme) => void;
   lastStoneResult?: StoneResultPayload | null;
   onClearStoneResult?: () => void;
 }
@@ -136,7 +137,7 @@ export const GameModals: React.FC<Props> = ({
   initialBagTab,
   onOpenSs2Intro,
   onTestFakeBrick,
-  onPreviewBackroomsCutscene,
+  onPreviewPvpCutscene,
   lastStoneResult = null,
   onClearStoneResult,
 }) => {
@@ -2284,30 +2285,32 @@ export const GameModals: React.FC<Props> = ({
                     >
                       Vào The Backrooms: Level 0 (Admin)
                     </button>
-                    {onPreviewBackroomsCutscene && (
-                      <>
-                        <button
-                          className="px-btn"
-                          style={{ borderColor: '#f5c451', color: '#ffe89a', background: '#1e1909' }}
-                          onClick={() => {
-                            sfx.click();
-                            onClose();
-                            onPreviewBackroomsCutscene('enter');
-                          }}
-                        >
-                          Xem Cutscene Rơi Level 0
-                        </button>
-                        <button
-                          className="px-btn px-btn-jade"
-                          onClick={() => {
-                            sfx.click();
-                            onClose();
-                            onPreviewBackroomsCutscene('escape');
-                          }}
-                        >
-                          Xem Cutscene Thoát Level 0
-                        </button>
-                      </>
+                    {onPreviewPvpCutscene && (
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', width: '100%' }}>
+                        {(
+                          [
+                            ['vuonglam', 'Cutscene PvP: Vương Lâm'],
+                            ['huyetnhan', 'Cutscene PvP: Huyết Nhãn'],
+                            ['thanhhuyen', 'Cutscene PvP: Thanh Huyền'],
+                            ['ultraman', 'Cutscene PvP: Ultraman'],
+                            ['band', 'Cutscene PvP: Rock Band'],
+                            ['xianxia', 'Cutscene PvP: Vạn Kiếm'],
+                          ] as [PvpCutsceneTheme, string][]
+                        ).map(([th, lbl]) => (
+                          <button
+                            key={th}
+                            className="px-btn px-btn-gold"
+                            style={{ fontSize: 10, padding: '4px 7px' }}
+                            onClick={() => {
+                              sfx.click();
+                              onClose();
+                              onPreviewPvpCutscene(th);
+                            }}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
                     )}
                     <button
                       className={`px-btn ${self.ss2GlobalUnlocked ? 'px-btn-jade' : 'px-btn-crimson'}`}

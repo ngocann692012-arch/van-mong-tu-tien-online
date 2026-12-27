@@ -1130,10 +1130,10 @@ export class GameWorldDO extends DurableObject<Env> {
           offlineReport,
           acSalt,
           serverTime: nowWs,
-          clientRev: '20261227-v12',
+          clientRev: '20261227-v13',
         };
         server.send(JSON.stringify(initMsg));
-        if (url.searchParams.get('cv') !== '20261227-v12') {
+        if (url.searchParams.get('cv') !== '20261227-v13') {
           server.send(
             JSON.stringify({
               type: 'toast',
@@ -2685,7 +2685,7 @@ export class GameWorldDO extends DurableObject<Env> {
       case 'enter_backrooms_l0': {
         const nearCorner =
           p.worldId === 'sect' &&
-          (isInBackroomsNoclipCorner(p.x, p.y) || Math.hypot(p.x - BR_NOCLIP_SPOT.x, p.y - BR_NOCLIP_SPOT.y) <= 230);
+          (isInBackroomsNoclipCorner(p.x, p.y) || (p.x <= 680 && p.y >= 1620));
         if (p.role !== 'admin' && !nearCorner) {
           this.recordAntiCheatViolation(p, 'Noclip Trái Phép Vào Backrooms', 'medium', `Thử enter_backrooms_l0 tại ${p.worldId}(${Math.round(p.x)},${Math.round(p.y)})`, now);
           return;
