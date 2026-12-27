@@ -50,7 +50,30 @@ export interface PlayerPublicState {
   deviationKind?: 'none' | 'injured' | 'tau_hoa' | 'bao_the';
   deviationUntil?: number;
   stunnedUntil?: number;
+  overdriveUntil?: number;
   moveSeq?: number;
+}
+
+export interface MinigameStats {
+  fishCaught: number;
+  fishSpecies: string[];
+  bestTrigramFloor: number;
+  perfectPills: number;
+  stonesCutToday: number;
+  stonesCutDate: string;
+  totalStonesCut: number;
+  jackpots: number;
+  claimedMilestones: string[];
+}
+
+export interface WorldEventState {
+  id: string;
+  kind: 'qi_tide' | 'meteor_shower' | 'wandering_merchant';
+  title: string;
+  desc: string;
+  zoneId?: string;
+  startedAt: number;
+  endsAt: number;
 }
 
 export interface LeaderboardEntry {
@@ -191,6 +214,10 @@ export interface PlayerPrivateState extends PlayerPublicState {
   controlsInvertedUntil?: number;
   healLockedUntil?: number;
   ss2GlobalUnlocked?: boolean;
+  overdriveCharge?: number;
+  comboCount?: number;
+  minigameStats?: MinigameStats;
+  worldEvent?: WorldEventState | null;
 }
 
 export interface WorldEntityState {
@@ -323,7 +350,8 @@ export type GuideActionModal =
   | 'nhiemvu'
   | 'hanhtrang'
   | 'daily'
-  | 'tongmon';
+  | 'tongmon'
+  | 'minigames';
 
 export interface AntiCheatLogEntry {
   id: string;
@@ -453,7 +481,14 @@ export type ClientMessage =
   | { type: 'admin_resolve_anticheat'; logId: string; action: 'dismiss' | 'kick' | 'nerf' | 'ban'; reason?: string; confirmStep?: number }
   | { type: 'admin_unban_all_ac' }
   | { type: 'admin_nerf_player'; targetAccountId: string; mode: 'rebalance' | 'hard_reset' }
-  | { type: 'admin_rebalance_all' };
+  | { type: 'admin_rebalance_all' }
+  | { type: 'activate_overdrive' }
+  | { type: 'minigame_fish_claim'; speciesId: string; perfect: boolean }
+  | { type: 'minigame_alchemy_claim'; itemId: 'hoi_linh_dan' | 'tu_khi_dan' | 'truc_co_dan'; hits: number }
+  | { type: 'minigame_trigram_claim'; floor: number }
+  | { type: 'minigame_stone_cut'; tier: 'pham' | 'linh' | 'hondon' }
+  | { type: 'claim_codex_milestone'; milestoneId: string }
+  | { type: 'buy_wandering_offer'; offerIdx: number };
 
 // Server -> Client WebSocket messages
 export type ServerMessage =
@@ -511,4 +546,14 @@ export type ServerMessage =
   | { type: 'ss2_fake_brick'; commandText: string }
   | { type: 'ss2_kernel_cmd'; commandText: string; kind: string; terminalLines: string[]; durationMs: number }
   | { type: 'ss2_victory'; spiritStones: number; immortalJade: number; titleName: string; architectWarning?: string }
+  | {
+      type: 'minigame_stone_result';
+      tier: 'pham' | 'linh' | 'hondon';
+      outcome: 'empty' | 'stones' | 'material' | 'jackpot';
+      label: string;
+      spiritStones: number;
+      immortalJade: number;
+      itemId?: string;
+      itemQty?: number;
+    }
   | { type: 'toast'; text: string; tone?: 'info' | 'gold' | 'error' };

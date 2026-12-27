@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PixelIcon } from './PixelIcons';
 import type { GuideActionModal, GuidePayload } from '../../../shared/protocol';
 import { sfx } from '../utils/sfx';
 
@@ -20,81 +21,81 @@ export const NEWBIE_GUIDE_STEPS: GuideStepDef[] = [
     id: 'move_map',
     badge: 'BƯỚC 1 / 5 · NHẬP MÔN',
     title: 'Di Chuyển & Bản Đồ Vân Mộng Tông',
-    icon: '🗺',
+    icon: '',
     accent: '#52e8b8',
     summary: 'Chào mừng đạo hữu đến với Vân Mộng Tu Tiên Online! Hãy làm quen cách di chuyển và các đảo tu luyện chính:',
     bullets: [
-      { icon: '🕹', label: 'Di chuyển dễ dàng', desc: 'Trên điện thoại kéo Joystick góc trái; trên PC dùng WASD / mũi tên hoặc chạm trực tiếp lên mặt đất.' },
-      { icon: '🏛', label: 'Đại Điện & Tàng Kinh Các', desc: 'Đứng tại Đại Điện được x2 tốc độ Tụ Khí. Gặp Trưởng Lão ở Tàng Kinh Các để học Công Pháp.' },
-      { icon: '⚔', label: 'Diễn Võ Trường & PvP', desc: 'Đánh Mộc Nhân / Yêu Thú ở Diễn Võ Trường (phía Đông). Đi qua Cổng Sơn Môn xuống cầu thang Nam để vào Đấu Trường PvP!' },
+      { icon: '', label: 'Di chuyển dễ dàng', desc: 'Trên điện thoại kéo Joystick góc trái; trên PC dùng WASD / mũi tên hoặc chạm trực tiếp lên mặt đất.' },
+      { icon: '', label: 'Đại Điện & Tàng Kinh Các', desc: 'Đứng tại Đại Điện được x2 tốc độ Tụ Khí. Gặp Trưởng Lão ở Tàng Kinh Các để học Công Pháp.' },
+      { icon: '', label: 'Diễn Võ Trường & PvP', desc: 'Đánh Mộc Nhân / Yêu Thú ở Diễn Võ Trường (phía Đông). Đi qua Cổng Sơn Môn xuống cầu thang Nam để vào Đấu Trường PvP!' },
     ],
     tip: 'Mẹo: Bấm Bản Đồ (góc phải trên) để tự động chạy tới bất kỳ khu vực nào trong tông môn!',
     actionModal: 'map',
-    actionLabel: '🗺 Mở Bản Đồ Ngay',
+    actionLabel: 'Mở Bản Đồ Ngay',
   },
   {
     id: 'cultivate',
     badge: 'BƯỚC 2 / 5 · TU LUYỆN',
     title: 'Tụ Khí, Công Pháp & Linh Thú',
-    icon: '🧘',
+    icon: '',
     accent: '#72ffe0',
     summary: 'Tích lũy Tu Vi là con đường chính để tăng Cảnh Giới và Lực Chiến:',
     bullets: [
-      { icon: '✨', label: 'Tụ Khí / Tự Tu', desc: 'Bấm nút Tụ Khí (góc trái dưới) hoặc bật Tự Tu để nhân vật tự động hấp thụ linh khí và tự đánh quái gần đó.' },
-      { icon: '📜', label: 'Công Pháp & Cường Hóa', desc: 'Dùng Linh Thạch mua và nâng cấp Công Pháp, cường hóa Vũ Khí trong mục Tu Luyện để tăng mạnh Khí Huyết & Công Kích.' },
-      { icon: '🦊', label: 'Linh Thú & Đan x2', desc: 'Triệu hồi Linh Thú đồng hành, bật Tụ Linh & dùng Đan x2 để tăng tốc độ tu luyện vượt trội!' },
+      { icon: '', label: 'Tụ Khí / Tự Tu', desc: 'Bấm nút Tụ Khí (góc trái dưới) hoặc bật Tự Tu để nhân vật tự động hấp thụ linh khí và tự đánh quái gần đó.' },
+      { icon: '', label: 'Công Pháp & Cường Hóa', desc: 'Dùng Linh Thạch mua và nâng cấp Công Pháp, cường hóa Vũ Khí trong mục Tu Luyện để tăng mạnh Khí Huyết & Công Kích.' },
+      { icon: '', label: 'Linh Thú & Đan x2', desc: 'Triệu hồi Linh Thú đồng hành, bật Tụ Linh & dùng Đan x2 để tăng tốc độ tu luyện vượt trội!' },
     ],
     tip: 'Mẹo: Nhớ bấm Phúc Lợi (Điểm Danh) mỗi ngày để nhận miễn phí Linh Thạch, Tiên Ngọc & Đan Dược!',
     actionModal: 'congphap',
-    actionLabel: '📜 Mở Công Pháp',
+    actionLabel: 'Mở Công Pháp',
   },
   {
     id: 'combat_dodge',
     badge: 'BƯỚC 3 / 5 · CHIẾN ĐẤU',
     title: 'Chiêu Thức, Né Vòng Đỏ & Phản Kích',
-    icon: '⚔',
+    icon: '',
     accent: '#ff7d6b',
     summary: 'Quái vật & Boss rất thông minh — chúng sẽ chủ động truy đuổi và tung đòn cảnh báo!',
     bullets: [
-      { icon: '🔥', label: 'Đánh thường & 4 Kỹ Năng', desc: 'Dùng cụm nút góc phải (phím Space / 1-2-3-4 trên PC). Chiêu 1 thường là lướt + Hộ Thuẫn giảm 50% sát thương!' },
-      { icon: '⚠', label: 'Né Vòng Cảnh Báo Đỏ', desc: 'Khi quái/Boss hiện vòng tròn đỏ đang đầy dần trên đất, hãy chạy hoặc lướt ra ngoài trước khi nổ!' },
-      { icon: '⚡', label: 'Né Hoàn Hảo & Liên Trảm', desc: 'Né thành công kích hoạt ✨ NÉ HOÀN HẢO (+22% Linh Lực & +35% sát thương PHẢN KÍCH 4.5s). Diệt quái liên tục lên Liên Trảm x5 (+40% thưởng)!' },
+      { icon: '', label: 'Đánh thường & 4 Kỹ Năng', desc: 'Dùng cụm nút góc phải (phím Space / 1-2-3-4 trên PC). Chiêu 1 thường là lướt + Hộ Thuẫn giảm 50% sát thương!' },
+      { icon: '', label: 'Né Vòng Cảnh Báo Đỏ', desc: 'Khi quái/Boss hiện vòng tròn đỏ đang đầy dần trên đất, hãy chạy hoặc lướt ra ngoài trước khi nổ!' },
+      { icon: '', label: 'Né Hoàn Hảo & Liên Trảm', desc: 'Né thành công kích hoạt NÉ HOÀN HẢO (+22% Linh Lực & +35% sát thương PHẢN KÍCH 4.5s). Diệt quái liên tục lên Liên Trảm x5 (+40% thưởng)!' },
     ],
     tip: 'Mẹo: Mỗi loại Vũ Khí (Kiếm, Đao, Thương, Pháp, Họa, Cung, Quạt) có cơ chế đánh khác hẳn nhau — thử đổi trong mục Tu Luyện!',
     actionModal: 'tuluyen',
-    actionLabel: '⚔ Xem Môn Phái & Vũ Khí',
+    actionLabel: 'Xem Môn Phái & Vũ Khí',
   },
   {
     id: 'breakthrough',
     badge: 'BƯỚC 4 / 5 · ĐỘT PHÁ',
     title: 'Đột Phá Cảnh Giới · Bí Cảnh Trảm Boss',
-    icon: '👹',
+    icon: '',
     accent: '#c48bff',
     summary: 'Khi thanh Tu Vi (TV) đầy 100%, bạn sẽ bước vào Bí Cảnh Boss · Đài Phong Ấn để đột phá:',
     bullets: [
-      { icon: '🗡', label: '1v1 Boss Thủ Hộ Cảnh Giới', desc: 'Bấm nút vàng Đột Phá ở góc trái trên để vào đấu trường riêng (không bị ai ks). Trảm Boss xong sẽ tự thăng cảnh giới!' },
-      { icon: '🧪', label: 'Chuẩn Bị Đan Dược', desc: 'Đại cảnh giới (như lên Trúc Cơ, Kim Đan...) cần Đan xúc tác (luyện tại Luyện Đan hoặc săn Boss). Ăn Hộ Kiếp Đan giảm 35% sát thương Boss!' },
-      { icon: '🛡', label: 'An Toàn Khi Rút Lui', desc: 'Nếu Boss mạnh quá, bấm ↩ Rút Lui hoặc đi xuống vòng trận xanh phía Nam. Thua KHÔNG làm mất Đan xúc tác!' },
+      { icon: '', label: '1v1 Boss Thủ Hộ Cảnh Giới', desc: 'Bấm nút vàng Đột Phá ở góc trái trên để vào đấu trường riêng (không bị ai ks). Trảm Boss xong sẽ tự thăng cảnh giới!' },
+      { icon: '', label: 'Chuẩn Bị Đan Dược', desc: 'Đại cảnh giới (như lên Trúc Cơ, Kim Đan...) cần Đan xúc tác (luyện tại Luyện Đan hoặc săn Boss). Ăn Hộ Kiếp Đan giảm 35% sát thương Boss!' },
+      { icon: '', label: 'An Toàn Khi Rút Lui', desc: 'Nếu Boss mạnh quá, bấm Rút Lui hoặc đi xuống vòng trận xanh phía Nam. Thua KHÔNG làm mất Đan xúc tác!' },
     ],
-    tip: 'Mẹo: Khi Boss dưới 50% máu sẽ vào trạng thái 🔥 CUỒNG NỘ — căn né vòng đỏ để Phản Kích cực nhanh!',
+    tip: 'Mẹo: Khi Boss dưới 50% máu sẽ vào trạng thái CUỒNG NỘ — căn né vòng đỏ để Phản Kích cực nhanh!',
     actionModal: 'breakthrough',
-    actionLabel: '⚡ Xem Đột Phá',
+    actionLabel: 'Xem Đột Phá',
   },
   {
     id: 'talents_social',
     badge: 'BƯỚC 5 / 5 · THÀNH TIÊN',
     title: 'Thiên Phú, Luyện Đan & Giao Lưu',
-    icon: '🌟',
+    icon: '*',
     accent: '#f5c451',
     summary: 'Những tính năng giúp nhân vật của bạn mạnh vượt trội so với đồng đạo:',
     bullets: [
-      { icon: '🎲', label: 'Quay 3 Ô Thiên Phú', desc: 'Vào Hồ Sơ → Thiên Phú để quay linh căn/thể chất (có khóa ô ưng ý, bảo hiểm Pity và Combo ẩn cực mạnh!).' },
-      { icon: '⚗', label: 'Luyện Đan & Chợ Đen', desc: 'Thu thập Linh Thảo & Yêu Đan để luyện Trúc Cơ Đan, Hộ Kiếp Đan hoặc mua bán với người chơi khác tại Chợ Đen.' },
-      { icon: '💬', label: 'Chat & Xem Hồ Sơ', desc: 'Chạm vào nhân vật người khác để xem Hồ Sơ, tặng Linh Thạch, mời vào Tông Môn hoặc rủ lên Đấu Trường PvP!' },
+      { icon: '', label: 'Quay 3 Ô Thiên Phú', desc: 'Vào Hồ Sơ → Thiên Phú để quay linh căn/thể chất (có khóa ô ưng ý, bảo hiểm Pity và Combo ẩn cực mạnh!).' },
+      { icon: '', label: 'Luyện Đan & Chợ Đen', desc: 'Thu thập Linh Thảo & Yêu Đan để luyện Trúc Cơ Đan, Hộ Kiếp Đan hoặc mua bán với người chơi khác tại Chợ Đen.' },
+      { icon: '', label: 'Chat & Xem Hồ Sơ', desc: 'Chạm vào nhân vật người khác để xem Hồ Sơ, tặng Linh Thạch, mời vào Tông Môn hoặc rủ lên Đấu Trường PvP!' },
     ],
     tip: 'Bạn có thể mở lại bảng Hướng Dẫn này bất cứ lúc nào bằng nút [?] ở góc trên màn hình!',
     actionModal: 'profile',
-    actionLabel: '👤 Mở Hồ Sơ & Thiên Phú',
+    actionLabel: 'Mở Hồ Sơ & Thiên Phú',
   },
 ];
 
@@ -167,10 +168,10 @@ export const NewbieGuideOverlay: React.FC<Props> = ({
                   letterSpacing: 0.5,
                 }}
               >
-                👑 HƯỚNG DẪN TRỰC TIẾP TỪ ADMIN{guide.senderName ? ` · ${guide.senderName}` : ''}
+                HƯỚNG DẪN TRỰC TIẾP TỪ ADMIN{guide.senderName ? ` · ${guide.senderName}` : ''}
               </div>
               <div style={{ fontSize: 17, fontWeight: 700, color: '#ffe28a', lineHeight: 1.25 }}>
-                📖 {guide.title || 'Chỉ Dẫn Từ Quản Trị Viên'}
+                <PixelIcon name="codex" size={13} /> {guide.title || 'Chỉ Dẫn Từ Quản Trị Viên'}
               </div>
             </div>
             <button
@@ -181,7 +182,7 @@ export const NewbieGuideOverlay: React.FC<Props> = ({
                 onClose(false);
               }}
             >
-              ✕
+              X
             </button>
           </div>
 
@@ -213,7 +214,7 @@ export const NewbieGuideOverlay: React.FC<Props> = ({
                     onOpenModal(m);
                   }}
                 >
-                  ➜ {guide.actionLabel || 'Mở Tính Năng Này'}
+                  → {guide.actionLabel || 'Mở Tính Năng Này'}
                 </button>
               )}
               <button
@@ -224,7 +225,7 @@ export const NewbieGuideOverlay: React.FC<Props> = ({
                   onSwitchToFullGuide();
                 }}
               >
-                📚 Xem Full HD Tân Thủ
+                Xem Full HD Tân Thủ
               </button>
             </div>
             <button
@@ -235,7 +236,7 @@ export const NewbieGuideOverlay: React.FC<Props> = ({
                 onClose(false);
               }}
             >
-              ✓ Đã Hiểu
+              Đã Hiểu
             </button>
           </div>
         </div>
@@ -284,7 +285,7 @@ export const NewbieGuideOverlay: React.FC<Props> = ({
                   color: '#fff',
                 }}
               >
-                👑 ADMIN {guide.senderName || ''} GỬI HƯỚNG DẪN
+                ADMIN {guide.senderName || ''} GỬI HƯỚNG DẪN
               </span>
             )}
             <span
@@ -302,7 +303,7 @@ export const NewbieGuideOverlay: React.FC<Props> = ({
               onClose(true);
             }}
           >
-            Bỏ Qua (Skip) ✕
+            Bỏ Qua (Skip) X
           </button>
         </div>
 
@@ -377,7 +378,7 @@ export const NewbieGuideOverlay: React.FC<Props> = ({
             lineHeight: 1.4,
           }}
         >
-          💡 {step.tip}
+          {step.tip}
         </div>
 
         {/* Navigation Footer */}
@@ -431,7 +432,7 @@ export const NewbieGuideOverlay: React.FC<Props> = ({
                   onClose(true);
                 }}
               >
-                🚀 Bắt Đầu Tu Tiên!
+                Bắt Đầu Tu Tiên!
               </button>
             )}
           </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { PixelIcon } from './PixelIcons';
 import { ITEMS, REALMS, getRealmBossDef } from '../../../shared/gameData';
 import type { ClientMessage, PlayerPrivateState, WorldEntityState } from '../../../shared/protocol';
 import { sfx } from '../utils/sfx';
@@ -29,7 +30,7 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
   if (self.realmId >= REALMS.length - 1) {
     return (
       <div className="px-box px-box-gold" style={{ padding: 14, textAlign: 'center' }}>
-        <div style={{ fontSize: 15, fontWeight: 700, color: '#f5c451' }}>✦ Đã Đạt Đỉnh Chân Tiên Vĩnh Hằng!</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: '#f5c451' }}><PixelIcon name="star" size={13} /> Đã Đạt Đỉnh Chân Tiên Vĩnh Hằng!</div>
       </div>
     );
   }
@@ -77,10 +78,10 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
 
         <div style={{ flex: 1, minWidth: 190 }}>
           <div style={{ fontSize: 11, color: isMajor ? '#ff8ca2' : '#c48bff', fontWeight: 700 }}>
-            {isMajor ? '⚡ ĐẠI CẢNH GIỚI · BÍ CẢNH TRẢM BOSS' : '✦ BÍ CẢNH ĐỘ KIẾP · THỦ HỘ CẢNH GIỚI'}
+            {isMajor ? 'ĐẠI CẢNH GIỚI · BÍ CẢNH TRẢM BOSS' : 'BÍ CẢNH ĐỘ KIẾP · THỦ HỘ CẢNH GIỚI'}
           </div>
           <div style={{ fontSize: 16, fontWeight: 700, color: '#ffe27a', marginTop: 2 }}>
-            👹 {bossDef.name}
+            <PixelIcon name="skull" size={13} /> {bossDef.name}
           </div>
           <div style={{ fontSize: 11, color: '#9aa8c7', marginTop: 1 }}>{bossDef.title}</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6, fontSize: 12 }}>
@@ -107,13 +108,13 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
           <span>
             Tu Vi:{' '}
             <strong style={{ color: tuViReady ? '#58e396' : '#ff6b7a' }}>
-              {Math.min(100, Math.round((self.tuVi / Math.max(1, realm.maxTuVi)) * 100))}% {tuViReady ? '✓' : '(Cần 100%)'}
+              {Math.min(100, Math.round((self.tuVi / Math.max(1, realm.maxTuVi)) * 100))}% {tuViReady ? '' : '(Cần 100%)'}
             </strong>
           </span>
           <span>
             Cấp Độ:{' '}
             <strong style={{ color: levelReady ? '#58e396' : '#ff6b7a' }}>
-              Lv.{self.level || 1}/{reqLevel} {levelReady ? '✓' : `(Thiếu ${reqLevel - (self.level || 1)} Lv)`}
+              Lv.{self.level || 1}/{reqLevel} {levelReady ? '' : `(Thiếu ${reqLevel - (self.level || 1)} Lv)`}
             </strong>
           </span>
           {reqItem && (
@@ -136,7 +137,7 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
               Dùng Hộ Kiếp Đan (+Hộ Thuẫn, còn {hoKiepCount})
             </button>
           )}
-          {hasHoKiep && <span className="px-tag" style={{ borderColor: '#58e396', color: '#58e396' }}>✓ Đã kích Hộ Kiếp</span>}
+          {hasHoKiep && <span className="px-tag" style={{ borderColor: '#58e396', color: '#58e396' }}><PixelIcon name="check" size={13} /> Đã kích Hộ Kiếp</span>}
         </div>
       </div>
 
@@ -152,7 +153,7 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
               onClose();
             }}
           >
-            ↩ Rút Lui Về Đại Điện
+            Rút Lui Về Đại Điện
           </button>
         ) : (
           <button
@@ -165,7 +166,7 @@ export const BreakthroughTrialModal: React.FC<Props> = ({ self, onSend, onClose 
               onClose();
             }}
           >
-            ⚔ VÀO BÍ CẢNH TRẢM BOSS → {nextRealm.name}
+            VÀO BÍ CẢNH TRẢM BOSS → {nextRealm.name}
           </button>
         )}
       </div>

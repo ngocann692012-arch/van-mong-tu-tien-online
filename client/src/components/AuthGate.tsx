@@ -259,7 +259,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
                 setError('');
               }}
             >
-              Đăng Ký {!hasAdmin ? '👑' : ''}
+              Đăng Ký {!hasAdmin ? '' : ''}
             </button>
             <button
               type="button"
@@ -286,7 +286,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
               marginBottom: 12,
             }}
           >
-            👑 Server chưa có Admin — Tài khoản đăng ký đầu tiên sẽ tự động nhận chức <strong>ADMIN Tối Cao</strong> (HUD riêng & quyền ban thưởng)!
+            Server chưa có Admin — Tài khoản đăng ký đầu tiên sẽ tự động nhận chức <strong>ADMIN Tối Cao</strong> (HUD riêng & quyền ban thưởng)!
           </div>
         )}
 
@@ -338,13 +338,13 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
                 if (forgotReqId) void checkForgotStatus(forgotReqId);
               }}
             >
-              🔑 Quên Tên Tài Khoản / Mật Khẩu? (Hỏi Admin cấp lại)
+              Quên Tên Tài Khoản / Mật Khẩu? (Hỏi Admin cấp lại)
             </button>
           </form>
         ) : mode === 'forgot' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ fontSize: 14, color: '#ffe28a', fontWeight: 700 }}>
-              🔑 Khôi Phục Tài Khoản &amp; Mật Khẩu (Cần Admin Xác Nhận)
+              <PixelIcon name="key" size={13} /> Khôi Phục Tài Khoản &amp; Mật Khẩu (Cần Admin Xác Nhận)
             </div>
             <div style={{ fontSize: 12, color: '#b7c7eb', background: 'rgba(30, 44, 78, 0.55)', border: '1px solid #3b5387', padding: '8px 10px' }}>
               Nếu bạn quên tên đăng nhập hoặc mật khẩu, hãy gửi yêu cầu để <strong>Admin</strong> đối chiếu &amp; cấp lại. Bạn phải hỏi/chờ Admin duyệt mới nhận được tài khoản và mật khẩu mới!
@@ -387,7 +387,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
                 )}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button type="button" disabled={loading} className="px-btn px-btn-gold" style={{ fontSize: 11 }} onClick={() => void checkForgotStatus()}>
-                    🔄 Kiểm Tra Admin Đã Duyệt Chưa
+                    <PixelIcon name="refresh" size={13} /> Kiểm Tra Admin Đã Duyệt Chưa
                   </button>
                   <button
                     type="button"
@@ -544,7 +544,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
                 }}
               >
                 <div style={{ fontSize: 12, fontWeight: 700, color: selectedWeapon.accent }}>
-                  ✦ Cơ Chế: {selectedWeapon.mechanicTitle}
+                  <PixelIcon name="star" size={13} /> Cơ Chế: {selectedWeapon.mechanicTitle}
                 </div>
                 <div style={{ fontSize: 11, color: '#d7e2fc', marginTop: 3, lineHeight: 1.4 }}>
                   {selectedWeapon.mechanicDesc}
@@ -733,7 +733,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
                     title="Đổi Đạo Hiệu ngẫu nhiên"
                     style={{ padding: '8px 10px', fontSize: 13, flexShrink: 0 }}
                   >
-                    🎲 Ngẫu Nhiên
+                    Ngẫu Nhiên
                   </button>
                 </div>
 
@@ -777,7 +777,7 @@ export const AuthGate: React.FC<Props> = ({ onAuthenticated }) => {
                       style={{ width: '100%', background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '8px 10px', fontSize: 13 }}
                     />
                     <button type="submit" disabled={loading} className="px-btn px-btn-gold" style={{ padding: '11px 12px', fontSize: 14 }}>
-                      {!hasAdmin ? '👑 Tạo Tài Khoản ADMIN & Vào Game' : `Đăng Ký & Gia Nhập ${selectedWeapon.sectName}`}
+                      {!hasAdmin ? 'Tạo Tài Khoản ADMIN & Vào Game' : `Đăng Ký & Gia Nhập ${selectedWeapon.sectName}`}
                     </button>
                   </form>
                 )}

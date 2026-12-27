@@ -406,6 +406,323 @@ export const PixelIcon: React.FC<{ name: string; size?: number }> = ({ name, siz
           <rect x="12" y="9" width="2" height="2" fill="#de4c5e" />
         </svg>
       );
+    case 'crown':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="2" y="5" width="2" height="6" fill="#f5c451" />
+          <rect x="7" y="3" width="2" height="8" fill="#ffe27a" />
+          <rect x="12" y="5" width="2" height="6" fill="#f5c451" />
+          <rect x="4" y="7" width="8" height="4" fill="#f5c451" />
+          <rect x="2" y="11" width="12" height="2" fill="#b87e1b" />
+          <rect x="7" y="8" width="2" height="2" fill="#ff385c" />
+        </svg>
+      );
+    case 'shield':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="3" y="2" width="10" height="2" fill="#72ffe0" />
+          <rect x="2" y="4" width="12" height="5" fill="#3ec79a" />
+          <rect x="4" y="9" width="8" height="3" fill="#2a9472" />
+          <rect x="6" y="12" width="4" height="2" fill="#1b6b52" />
+          <rect x="5" y="5" width="2" height="4" fill="#c9ffed" />
+        </svg>
+      );
+    case 'sword':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="11" y="2" width="3" height="3" fill="#e2f1ff" />
+          <rect x="9" y="4" width="3" height="3" fill="#7ee6ff" />
+          <rect x="7" y="6" width="3" height="3" fill="#4da8da" />
+          <rect x="5" y="8" width="3" height="3" fill="#f5c451" />
+          <rect x="3" y="7" width="2" height="2" fill="#f5c451" />
+          <rect x="7" y="11" width="2" height="2" fill="#f5c451" />
+          <rect x="2" y="11" width="3" height="3" fill="#9c6428" />
+        </svg>
+      );
+    case 'compass':
+    case 'sea':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="1" width="8" height="2" fill="#52c8ff" />
+          <rect x="2" y="3" width="12" height="10" fill="#183862" />
+          <rect x="4" y="13" width="8" height="2" fill="#52c8ff" />
+          <rect x="4" y="3" width="8" height="10" fill="#1e4b7a" />
+          <rect x="7" y="4" width="2" height="4" fill="#ff5c7a" />
+          <rect x="7" y="8" width="2" height="4" fill="#ffe27a" />
+          <rect x="6" y="7" width="4" height="2" fill="#ffffff" />
+        </svg>
+      );
+    case 'fire':
+    case 'overdrive':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="7" y="1" width="2" height="3" fill="#ffe27a" />
+          <rect x="5" y="4" width="6" height="4" fill="#ff6e30" />
+          <rect x="3" y="7" width="10" height="5" fill="#ff2448" />
+          <rect x="5" y="12" width="6" height="2" fill="#b81234" />
+          <rect x="6" y="7" width="4" height="4" fill="#ffe27a" />
+        </svg>
+      );
+    case 'dragon':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="9" y="1" width="2" height="2" fill="#ffd466" />
+          <rect x="12" y="2" width="2" height="2" fill="#ffd466" />
+          <rect x="7" y="3" width="6" height="4" fill="#ff1c4b" />
+          <rect x="10" y="4" width="2" height="1" fill="#ffffff" />
+          <rect x="4" y="6" width="6" height="4" fill="#d9143c" />
+          <rect x="2" y="9" width="6" height="4" fill="#ff385c" />
+          <rect x="6" y="11" width="6" height="3" fill="#ffd466" />
+        </svg>
+      );
+    case 'skull':
+    case 'ban':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="2" width="8" height="2" fill="#ffd4dc" />
+          <rect x="3" y="4" width="10" height="6" fill="#f1e4e8" />
+          <rect x="5" y="6" width="2" height="2" fill="#ff245b" />
+          <rect x="9" y="6" width="2" height="2" fill="#ff245b" />
+          <rect x="5" y="10" width="6" height="3" fill="#d6c2c8" />
+          <rect x="6" y="11" width="1" height="2" fill="#2b0914" />
+          <rect x="9" y="11" width="1" height="2" fill="#2b0914" />
+        </svg>
+      );
+    case 'lock':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="5" y="2" width="6" height="2" fill="#94a3b8" />
+          <rect x="4" y="4" width="2" height="3" fill="#94a3b8" />
+          <rect x="10" y="4" width="2" height="3" fill="#94a3b8" />
+          <rect x="3" y="7" width="10" height="7" fill="#f5c451" />
+          <rect x="7" y="9" width="2" height="3" fill="#1a1204" />
+        </svg>
+      );
+    case 'unlock':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="6" y="2" width="6" height="2" fill="#58e396" />
+          <rect x="10" y="4" width="2" height="3" fill="#58e396" />
+          <rect x="3" y="7" width="10" height="7" fill="#3ec79a" />
+          <rect x="7" y="9" width="2" height="3" fill="#0c261c" />
+        </svg>
+      );
+    case 'key':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="2" y="5" width="5" height="6" fill="#f5c451" />
+          <rect x="3" y="7" width="2" height="2" fill="#1a1204" />
+          <rect x="7" y="7" width="7" height="2" fill="#ffe27a" />
+          <rect x="10" y="9" width="2" height="2" fill="#f5c451" />
+          <rect x="13" y="9" width="1" height="3" fill="#f5c451" />
+        </svg>
+      );
+    case 'gift':
+    case 'chest':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="3" y="2" width="4" height="2" fill="#ff5c7a" />
+          <rect x="9" y="2" width="4" height="2" fill="#ff5c7a" />
+          <rect x="2" y="4" width="12" height="3" fill="#f5c451" />
+          <rect x="3" y="7" width="10" height="7" fill="#c9853b" />
+          <rect x="7" y="4" width="2" height="10" fill="#ff5c7a" />
+        </svg>
+      );
+    case 'trophy':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="2" width="8" height="6" fill="#f5c451" />
+          <rect x="2" y="3" width="2" height="3" fill="#ffe27a" />
+          <rect x="12" y="3" width="2" height="3" fill="#ffe27a" />
+          <rect x="6" y="8" width="4" height="3" fill="#d49b2a" />
+          <rect x="4" y="11" width="8" height="3" fill="#9c6b16" />
+          <rect x="6" y="3" width="2" height="3" fill="#fff3b0" />
+        </svg>
+      );
+    case 'gear':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="6" y="1" width="4" height="2" fill="#94a3b8" />
+          <rect x="6" y="13" width="4" height="2" fill="#94a3b8" />
+          <rect x="1" y="6" width="2" height="4" fill="#94a3b8" />
+          <rect x="13" y="6" width="2" height="4" fill="#94a3b8" />
+          <rect x="3" y="3" width="10" height="10" fill="#cbd5e1" />
+          <rect x="6" y="6" width="4" height="4" fill="#1e293b" />
+        </svg>
+      );
+    case 'help':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="2" width="8" height="2" fill="#72ffe0" />
+          <rect x="10" y="4" width="2" height="3" fill="#72ffe0" />
+          <rect x="7" y="7" width="3" height="2" fill="#72ffe0" />
+          <rect x="7" y="9" width="2" height="2" fill="#52e8b8" />
+          <rect x="7" y="12" width="2" height="2" fill="#ffe27a" />
+        </svg>
+      );
+    case 'star':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="7" y="1" width="2" height="14" fill="#ffe27a" />
+          <rect x="1" y="7" width="14" height="2" fill="#f5c451" />
+          <rect x="4" y="4" width="8" height="8" fill="#ffe27a" />
+          <rect x="6" y="6" width="4" height="4" fill="#ffffff" />
+        </svg>
+      );
+    case 'heart':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="3" y="3" width="4" height="4" fill="#ff4d6d" />
+          <rect x="9" y="3" width="4" height="4" fill="#ff4d6d" />
+          <rect x="2" y="5" width="12" height="4" fill="#ff245b" />
+          <rect x="4" y="9" width="8" height="3" fill="#d9143c" />
+          <rect x="6" y="12" width="4" height="2" fill="#a80d2c" />
+        </svg>
+      );
+    case 'warn':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="7" y="2" width="2" height="2" fill="#f5c451" />
+          <rect x="5" y="4" width="6" height="3" fill="#f5c451" />
+          <rect x="3" y="7" width="10" height="4" fill="#f59e0b" />
+          <rect x="2" y="11" width="12" height="3" fill="#d97706" />
+          <rect x="7" y="5" width="2" height="4" fill="#1a1204" />
+          <rect x="7" y="11" width="2" height="2" fill="#1a1204" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="11" y="3" width="3" height="3" fill="#58e396" />
+          <rect x="9" y="5" width="3" height="3" fill="#58e396" />
+          <rect x="7" y="7" width="3" height="3" fill="#3ec79a" />
+          <rect x="5" y="9" width="3" height="3" fill="#3ec79a" />
+          <rect x="3" y="7" width="2" height="3" fill="#58e396" />
+        </svg>
+      );
+    case 'cross':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="3" y="3" width="3" height="3" fill="#ff4d6d" />
+          <rect x="10" y="3" width="3" height="3" fill="#ff4d6d" />
+          <rect x="6" y="6" width="4" height="4" fill="#ff245b" />
+          <rect x="3" y="10" width="3" height="3" fill="#ff4d6d" />
+          <rect x="10" y="10" width="3" height="3" fill="#ff4d6d" />
+        </svg>
+      );
+    case 'minigame':
+    case 'fish':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="2" y="6" width="2" height="4" fill="#52c8ff" />
+          <rect x="4" y="5" width="2" height="6" fill="#72ffe0" />
+          <rect x="6" y="4" width="6" height="8" fill="#3ec79a" />
+          <rect x="12" y="6" width="2" height="4" fill="#72ffe0" />
+          <rect x="10" y="6" width="2" height="2" fill="#0c1526" />
+          <rect x="7" y="5" width="2" height="2" fill="#ffe27a" />
+        </svg>
+      );
+    case 'trigram':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="1" width="8" height="2" fill="#b876ff" />
+          <rect x="2" y="3" width="12" height="10" fill="#2a1647" />
+          <rect x="4" y="13" width="8" height="2" fill="#b876ff" />
+          <rect x="5" y="4" width="6" height="2" fill="#ffe27a" />
+          <rect x="5" y="7" width="2" height="2" fill="#72ffe0" />
+          <rect x="9" y="7" width="2" height="2" fill="#72ffe0" />
+          <rect x="5" y="10" width="6" height="2" fill="#ffe27a" />
+        </svg>
+      );
+    case 'stone_cut':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="3" width="8" height="10" fill="#64748b" />
+          <rect x="2" y="5" width="12" height="6" fill="#475569" />
+          <rect x="6" y="5" width="4" height="6" fill="#58e396" />
+          <rect x="7" y="6" width="2" height="4" fill="#a8ffde" />
+        </svg>
+      );
+    case 'codex':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="2" y="2" width="12" height="12" fill="#f5c451" />
+          <rect x="4" y="3" width="8" height="10" fill="#2a1c42" />
+          <rect x="6" y="5" width="4" height="2" fill="#ffe27a" />
+          <rect x="5" y="8" width="6" height="1" fill="#72ffe0" />
+          <rect x="5" y="10" width="5" height="1" fill="#72ffe0" />
+        </svg>
+      );
+    case 'balance':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="7" y="2" width="2" height="11" fill="#f5c451" />
+          <rect x="2" y="4" width="12" height="2" fill="#ffe27a" />
+          <rect x="2" y="6" width="3" height="3" fill="#72ffe0" />
+          <rect x="11" y="6" width="3" height="3" fill="#ff5c7a" />
+          <rect x="4" y="13" width="8" height="2" fill="#b87e1b" />
+        </svg>
+      );
+    case 'refresh':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="3" width="8" height="2" fill="#72ffe0" />
+          <rect x="10" y="5" width="3" height="3" fill="#72ffe0" />
+          <rect x="4" y="11" width="8" height="2" fill="#52c8ff" />
+          <rect x="3" y="8" width="3" height="3" fill="#52c8ff" />
+        </svg>
+      );
+    case 'tower':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="6" y="1" width="4" height="2" fill="#ff5c7a" />
+          <rect x="4" y="3" width="8" height="2" fill="#f5c451" />
+          <rect x="5" y="5" width="6" height="3" fill="#64748b" />
+          <rect x="3" y="8" width="10" height="2" fill="#f5c451" />
+          <rect x="4" y="10" width="8" height="4" fill="#475569" />
+          <rect x="7" y="11" width="2" height="3" fill="#ffe27a" />
+        </svg>
+      );
+    case 'portal':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="4" y="1" width="8" height="2" fill="#b876ff" />
+          <rect x="2" y="3" width="2" height="10" fill="#72ffe0" />
+          <rect x="12" y="3" width="2" height="10" fill="#72ffe0" />
+          <rect x="4" y="13" width="8" height="2" fill="#b876ff" />
+          <rect x="5" y="4" width="6" height="8" fill="#3b1d6e" />
+          <rect x="7" y="6" width="2" height="4" fill="#ffffff" />
+        </svg>
+      );
+    case 'bolt':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="8" y="1" width="4" height="3" fill="#ffe27a" />
+          <rect x="6" y="4" width="4" height="3" fill="#f5c451" />
+          <rect x="4" y="7" width="7" height="2" fill="#fff3b0" />
+          <rect x="7" y="9" width="4" height="3" fill="#f5c451" />
+          <rect x="5" y="12" width="3" height="3" fill="#d97706" />
+        </svg>
+      );
+    case 'meteor':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="10" y="2" width="4" height="2" fill="#ffe27a" />
+          <rect x="7" y="4" width="5" height="3" fill="#ff7d52" />
+          <rect x="3" y="7" width="7" height="6" fill="#ff245b" />
+          <rect x="5" y="9" width="3" height="3" fill="#ffffff" />
+        </svg>
+      );
+    case 'moon':
+      return (
+        <svg viewBox="0 0 16 16" style={s}>
+          <rect x="5" y="2" width="6" height="2" fill="#ff4d8d" />
+          <rect x="3" y="4" width="4" height="8" fill="#ff4d8d" />
+          <rect x="5" y="12" width="6" height="2" fill="#b81d58" />
+          <rect x="7" y="4" width="2" height="2" fill="#ff9cc2" />
+          <rect x="7" y="10" width="2" height="2" fill="#ff9cc2" />
+        </svg>
+      );
     default:
       return null;
   }

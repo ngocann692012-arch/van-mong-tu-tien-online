@@ -99,6 +99,7 @@ import type {
   InkStrokeEvent,
   LeaderboardEntry,
   MarketListing,
+  MinigameStats,
   PlayerPrivateState,
   PlayerPublicState,
   RecoveryRequestSummary,
@@ -109,6 +110,7 @@ import type {
   VfxEvent,
   WorldBossBannerState,
   WorldEntityState,
+  WorldEventState,
 } from '../../shared/protocol';
 import {
   ACHIEVEMENTS,
@@ -157,6 +159,10 @@ interface OnlinePlayer extends PlayerPrivateState {
   killStreakUntil?: number;
   glitchInstId?: string;
   glitchHitIFrameUntil?: number;
+  overdriveCharge: number;
+  overdriveUntil: number;
+  lastComboAt: number;
+  minigameStats: MinigameStats;
 }
 
 interface EntityAiState {
@@ -252,6 +258,9 @@ export class GameWorldDO extends DurableObject<Env> {
   acState = new Map<string, AcSessionState>();
   lastWorldBossSpawnAt = 0;
   worldBossRotation = 0;
+  worldEvent: WorldEventState | null = null;
+  lastWorldEventAt = 0;
+  worldEventRotation = 0;
   lastCombatAt = 0;
   lastInputAt = 0;
   nextAlarmAt = 0;
@@ -437,6 +446,7 @@ export class GameWorldDO extends DurableObject<Env> {
       "ALTER TABLE characters ADD COLUMN partner_id TEXT DEFAULT NULL",
       "ALTER TABLE anticheat_logs ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'",
       "ALTER TABLE anticheat_logs ADD COLUMN hits INTEGER NOT NULL DEFAULT 1",
+      "ALTER TABLE characters ADD COLUMN minigame_stats_json TEXT NOT NULL DEFAULT '{}'",
     ];
     for (const m of migrations) {
       try {
@@ -1106,14 +1116,14 @@ export class GameWorldDO extends DurableObject<Env> {
           offlineReport,
           acSalt,
           serverTime: nowWs,
-          clientRev: '20261226-v4',
+          clientRev: '20261227-v5',
         };
         server.send(JSON.stringify(initMsg));
-        if (url.searchParams.get('cv') !== '20261226-v4') {
+        if (url.searchParams.get('cv') !== '20261227-v5') {
           server.send(
             JSON.stringify({
               type: 'toast',
-              text: '⚡ Đã có bản cập nhật mới (Fix load map 0ms trên PC)! Hãy bấm Ctrl + F5 (hoặc đóng tab mở lại) để cập nhật ngay!',
+              text: 'Đã có bản BIG UPDATE (Vương Lâm SSR, Rồng Nano Banana, 4 Minigame & Nộ Khí)! Hãy bấm Ctrl + F5 nếu trang chưa tự tải lại!',
               tone: 'gold',
             })
           );
@@ -1237,6 +1247,36 @@ export class GameWorldDO extends DurableObject<Env> {
     const partnerId: string | null = row.partner_id || null;
     const partnerName = partnerId ? this.getPlayerDisplayName(partnerId) : null;
 
+    let minigameStats: MinigameStats = {
+      fishCaught: 0,
+      fishSpecies: [],
+      bestTrigramFloor: 0,
+      perfectPills: 0,
+      stonesCutToday: 0,
+      stonesCutDate: '',
+      totalStonesCut: 0,
+      jackpots: 0,
+      claimedMilestones: [],
+    };
+    try {
+      const pmg = JSON.parse(row.minigame_stats_json || '{}');
+      if (pmg && typeof pmg === 'object') {
+        minigameStats = {
+          fishCaught: Math.max(0, Number(pmg.fishCaught) || 0),
+          fishSpecies: Array.isArray(pmg.fishSpecies) ? pmg.fishSpecies.filter((x: unknown): x is string => typeof x === 'string') : [],
+          bestTrigramFloor: Math.max(0, Number(pmg.bestTrigramFloor) || 0),
+          perfectPills: Math.max(0, Number(pmg.perfectPills) || 0),
+          stonesCutToday: Math.max(0, Number(pmg.stonesCutToday) || 0),
+          stonesCutDate: typeof pmg.stonesCutDate === 'string' ? pmg.stonesCutDate : '',
+          totalStonesCut: Math.max(0, Number(pmg.totalStonesCut) || 0),
+          jackpots: Math.max(0, Number(pmg.jackpots) || 0),
+          claimedMilestones: Array.isArray(pmg.claimedMilestones) ? pmg.claimedMilestones.filter((x: unknown): x is string => typeof x === 'string') : [],
+        };
+      }
+    } catch {
+      // default
+    }
+
     const player: OnlinePlayer = {
       id: accountId,
       username: acc.username,
@@ -1262,6 +1302,10 @@ export class GameWorldDO extends DurableObject<Env> {
       partnerId,
       partnerName,
       partnerRequestFrom: null,
+      overdriveCharge: 0,
+      overdriveUntil: 0,
+      lastComboAt: 0,
+      minigameStats,
       activeTowerFloor: 0,
       stunnedUntil: 0,
       deviationKind: 'none',
@@ -1693,6 +1737,15 @@ export class GameWorldDO extends DurableObject<Env> {
     if (p.tuLinhBuffUntil > now) mult = Number((mult * 1.3).toFixed(2));
     if (p.shieldUntil > now) mult = Number((mult * 1.25).toFixed(2));
     if (this.isNearPartner(p)) mult = Number((mult * (1 + PARTNER_QI_BONUS_PCT / 100)).toFixed(2));
+    if (
+      this.worldEvent &&
+      this.worldEvent.endsAt > now &&
+      this.worldEvent.kind === 'qi_tide' &&
+      p.worldId === 'sect' &&
+      (!this.worldEvent.zoneId || zone.id === this.worldEvent.zoneId)
+    ) {
+      mult = Number((mult * 3.0).toFixed(2));
+    }
     if (p.role === 'admin') mult = Number((mult * 1.5).toFixed(2));
 
     p.maxHp = Math.max(100, Math.round((realm.maxHp + lvBonus.hp + statBonus.hp + eqBonus.hp) * (1 + hpBonusPct / 100)) + (ab.hp || 0));
@@ -1705,9 +1758,10 @@ export class GameWorldDO extends DurableObject<Env> {
 
     const activeDeviation = (p.deviationUntil || 0) > now ? p.deviationKind : 'none';
     const tauHoaAtkMult = activeDeviation === 'tau_hoa' ? 1.35 : 1;
+    const overdriveAtkMult = (p.overdriveUntil || 0) > now ? 1.35 : 1;
     const injuredQiMult = activeDeviation === 'injured' ? 0.8 : 1;
 
-    const effectiveAtk = Math.max(1, Math.round((realm.baseAtk + lvBonus.atk + statBonus.atk + eqBonus.atk) * (1 + atkBonusPct / 100) * tauHoaAtkMult) + (ab.atk || 0));
+    const effectiveAtk = Math.max(1, Math.round((realm.baseAtk + lvBonus.atk + statBonus.atk + eqBonus.atk) * (1 + atkBonusPct / 100) * tauHoaAtkMult * overdriveAtkMult) + (ab.atk || 0));
     const wDef = getWeaponDef(p.weaponId);
     p.atk = effectiveAtk;
     p.critChance = Number(Math.min(0.75, Math.max(0.01, wDef.basicAttack.critChance + p.realmId * 0.003 + (p.weaponLevel || 0) * 0.008 + (tSum.critChancePct + statBonus.critPct + eqBonus.critPct + (ab.critPct || 0)) / 100)).toFixed(3));
@@ -1740,7 +1794,7 @@ export class GameWorldDO extends DurableObject<Env> {
         title_id = ?, bio = ?, last_checkin_day = ?, checkin_streak = ?,
         beasts_killed = ?, pills_crafted = ?, treasures_opened = ?, weapon_level = ?, unlocked_skins_json = ?,
         talents_json = ?, pity_epic = ?, pity_leg = ?, chaos_stacks = ?, admin_bonus_json = ?,
-        level = ?, exp = ?, tower_floor = ?, stat_points_json = ?, equipment_json = ?, achievements_json = ?, perfect_dodges = ?, partner_id = ?,
+        level = ?, exp = ?, tower_floor = ?, stat_points_json = ?, equipment_json = ?, achievements_json = ?, perfect_dodges = ?, partner_id = ?, minigame_stats_json = ?,
         updated_at = ?
       WHERE account_id = ?`,
       p.name, p.skinId, p.weaponId, p.worldId === 'trial' || p.worldId === 'glitch' || p.worldId === 'ss2' ? 'sect' : p.worldId, p.realmId, p.tuVi, p.hp, p.mp, p.spiritStones, p.immortalJade,
@@ -1761,6 +1815,7 @@ export class GameWorldDO extends DurableObject<Env> {
       JSON.stringify(p.claimedAchievements || []),
       p.perfectDodges || 0,
       p.partnerId || null,
+      JSON.stringify(p.minigameStats || {}),
       Date.now(), p.id
     );
     this.saveGlitchSessionSql(p);
@@ -1818,6 +1873,7 @@ export class GameWorldDO extends DurableObject<Env> {
       deviationKind: (p.deviationUntil || 0) > Date.now() ? p.deviationKind : 'none',
       deviationUntil: (p.deviationUntil || 0) > Date.now() ? p.deviationUntil : 0,
       stunnedUntil: (p.stunnedUntil || 0) > Date.now() ? p.stunnedUntil : 0,
+      overdriveUntil: (p.overdriveUntil || 0) > Date.now() ? p.overdriveUntil : 0,
       moveSeq: p.moveSeq,
     };
   }
@@ -1851,6 +1907,10 @@ export class GameWorldDO extends DurableObject<Env> {
       controlsInvertedUntil: (p.controlsInvertedUntil || 0) > Date.now() ? p.controlsInvertedUntil || 0 : 0,
       healLockedUntil: (p.healLockedUntil || 0) > Date.now() ? p.healLockedUntil || 0 : 0,
       ss2GlobalUnlocked: this.ss2GlobalUnlocked,
+      overdriveCharge: Math.min(100, Math.round(p.overdriveCharge || 0)),
+      comboCount: (p.lastComboAt || 0) + 5000 > Date.now() ? p.comboCount || 0 : 0,
+      minigameStats: p.minigameStats,
+      worldEvent: this.worldEvent && this.worldEvent.endsAt > Date.now() ? this.worldEvent : null,
       inventory: p.inventory, ownedPets: p.ownedPets, activeQuestId: p.activeQuestId,
       questProgress: p.questProgress, lastCheckinDay: p.lastCheckinDay, checkinStreak: p.checkinStreak, muted: p.muted,
       cooldowns: p.cooldowns,
@@ -3679,8 +3739,220 @@ export class GameWorldDO extends DurableObject<Env> {
         ws.send(JSON.stringify({ type: 'admin_accounts', accounts: this.getAdminAccountSummaries(), recoveryRequests: this.getRecoveryRequests() }));
         const acData = this.getAntiCheatData();
         ws.send(JSON.stringify({ type: 'admin_anticheat_data', logs: acData.logs, suspects: acData.suspects }));
-        this.pushChat('system', 'sys', 'Thiên Đạo', 'CÂN BẰNG', '#f5c451', `⚖ Admin đã kích hoạt Thiên Đạo Cân Bằng — chuẩn hóa chỉ số toàn bộ ${n} đạo hữu trên server!`);
-        this.sendToPlayer(p.id, { type: 'toast', text: `⚖ Đã Nerf & chuẩn hóa thành công ${n} tài khoản trên server!`, tone: 'gold' });
+        this.pushChat('system', 'sys', 'Thiên Đạo', 'CÂN BẰNG', '#f5c451', `Admin đã kích hoạt Thiên Đạo Cân Bằng — chuẩn hóa chỉ số toàn bộ ${n} đạo hữu trên server!`);
+        this.sendToPlayer(p.id, { type: 'toast', text: `Đã Nerf & chuẩn hóa thành công ${n} tài khoản trên server!`, tone: 'gold' });
+        break;
+      }
+      case 'activate_overdrive': {
+        if ((p.overdriveUntil || 0) > now) return;
+        if ((p.overdriveCharge || 0) < 100 && !p.godMode) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Nộ Khí chưa đạt 100%! Hãy tung chiêu hoặc đánh trúng kẻ địch để tích nộ.', tone: 'error' });
+          return;
+        }
+        p.overdriveCharge = 0;
+        p.overdriveUntil = now + 10_000;
+        this.computeStats(p, now);
+        this.pendingVfx.push({
+          id: crypto.randomUUID(),
+          worldId: p.worldId,
+          ownerId: p.worldId === 'trial' ? p.id : p.worldId === 'glitch' || p.worldId === 'ss2' ? (p.glitchInstId || p.id) : undefined,
+          kind: 'dotpha',
+          x: p.x,
+          y: p.y,
+          color: '#ff4260',
+        });
+        this.pendingTexts.push({
+          id: crypto.randomUUID(),
+          worldId: p.worldId,
+          ownerId: p.worldId === 'trial' ? p.id : p.worldId === 'glitch' || p.worldId === 'ss2' ? (p.glitchInstId || p.id) : undefined,
+          x: p.x,
+          y: p.y - 54,
+          text: 'THIÊN NHÂN HỢP NHẤT! +35% CÔNG',
+          color: '#ffe27a',
+          kind: 'crit',
+        });
+        this.sendToPlayer(p.id, { type: 'toast', text: 'Đã bùng nổ Thiên Nhân Hợp Nhất! +35% Công Kích & -20% Hồi Chiêu trong 10 giây!', tone: 'gold' });
+        break;
+      }
+      case 'minigame_fish_claim': {
+        const fishTable: Record<string, { name: string; stones: number; jade: number }> = {
+          chep_linh: { name: 'Cá Chép Linh Khí', stones: 320, jade: 2 },
+          thanh_lien: { name: 'Thanh Liên Ngư', stones: 620, jade: 5 },
+          van_hai: { name: 'Vân Hải Ngân Ngư', stones: 1100, jade: 9 },
+          tu_quang: { name: 'Tử Quang Cẩm Lý', stones: 1850, jade: 16 },
+          kim_long: { name: 'Kim Long Ngư', stones: 3400, jade: 28 },
+          huyen_bang: { name: 'Huyền Băng Long Ngư', stones: 4600, jade: 38 },
+          huyet_anh: { name: 'Huyết Ảnh Cổ Ngư', stones: 7200, jade: 60 },
+          ruong_co: { name: 'Rương Cổ Trôi Dạt', stones: 5500, jade: 55 },
+        };
+        const sp = fishTable[msg.speciesId];
+        if (!sp) return;
+        const mult = msg.perfect ? 1.35 : 1;
+        const stones = Math.round(sp.stones * mult);
+        const jade = Math.round(sp.jade * mult);
+        p.spiritStones += stones;
+        p.immortalJade += jade;
+        p.minigameStats.fishCaught += 1;
+        if (!p.minigameStats.fishSpecies.includes(msg.speciesId)) {
+          p.minigameStats.fishSpecies.push(msg.speciesId);
+        }
+        this.grantExp(p, msg.perfect ? 180 : 120, now);
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: `Câu được [${sp.name}]${msg.perfect ? ' (Hoàn Hảo!)' : ''}: +${stones.toLocaleString('en-US')} Đá, +${jade} Tiên Ngọc!`,
+          tone: 'gold',
+        });
+        break;
+      }
+      case 'minigame_alchemy_claim': {
+        const validItems = new Set(['hoi_linh_dan', 'tu_khi_dan', 'truc_co_dan']);
+        if (!validItems.has(msg.itemId)) return;
+        const hits = Math.max(0, Math.min(3, Math.floor(Number(msg.hits) || 0)));
+        const qty = hits === 3 ? 3 : hits === 2 ? 2 : 1;
+        const jadeBonus = hits === 3 ? 18 : hits === 2 ? 7 : 2;
+        p.inventory[msg.itemId] = (p.inventory[msg.itemId] || 0) + qty;
+        p.immortalJade += jadeBonus;
+        p.pillsCrafted += qty;
+        if (hits === 3) p.minigameStats.perfectPills += 1;
+        this.advanceQuest(p, 'pill', qty);
+        this.grantExp(p, 90 + hits * 65, now);
+        this.persistPlayer(p);
+        const grade = hits === 3 ? 'Cực Phẩm' : hits === 2 ? 'Thượng Phẩm' : hits === 1 ? 'Trung Phẩm' : 'Hạ Phẩm';
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: `Luyện Đan ${grade} (${hits}/3): +${qty} ${ITEMS[msg.itemId]?.name || msg.itemId} & +${jadeBonus} Tiên Ngọc!`,
+          tone: hits >= 2 ? 'gold' : 'info',
+        });
+        break;
+      }
+      case 'minigame_trigram_claim': {
+        const floor = Math.max(1, Math.min(15, Math.floor(Number(msg.floor) || 0)));
+        const stones = floor * 480 + floor * floor * 90;
+        const jade = floor * 4 + (floor >= 5 ? 12 : 0) + (floor >= 9 ? 35 : 0);
+        const tuViGain = Math.min(p.maxTuVi, Math.round(p.qiPerSec * 12 * floor));
+        p.spiritStones += stones;
+        p.immortalJade += jade;
+        p.tuVi = Math.min(p.maxTuVi, p.tuVi + tuViGain);
+        if (floor > p.minigameStats.bestTrigramFloor) {
+          p.minigameStats.bestTrigramFloor = floor;
+        }
+        this.grantExp(p, floor * 95, now);
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: `Phá giải Tầng ${floor} Bát Quái Trận: +${stones.toLocaleString('en-US')} Đá, +${jade} Ngọc, +${tuViGain.toLocaleString('en-US')} Tu Vi!`,
+          tone: 'gold',
+        });
+        break;
+      }
+      case 'minigame_stone_cut': {
+        const tierCost: Record<'pham' | 'linh' | 'hondon', number> = { pham: 600, linh: 2500, hondon: 8000 };
+        const cost = tierCost[msg.tier];
+        if (!cost) return;
+        const today = new Date().toISOString().slice(0, 10);
+        if (p.minigameStats.stonesCutDate !== today) {
+          p.minigameStats.stonesCutDate = today;
+          p.minigameStats.stonesCutToday = 0;
+        }
+        if (p.minigameStats.stonesCutToday >= 10) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Bạn đã mổ đủ 10 khối Nguyên Thạch hôm nay! Quay lại ngày mai nhé.', tone: 'error' });
+          return;
+        }
+        if (p.spiritStones < cost) {
+          this.sendToPlayer(p.id, { type: 'toast', text: `Không đủ ${cost.toLocaleString('en-US')} Linh Thạch!`, tone: 'error' });
+          return;
+        }
+        p.spiritStones -= cost;
+        p.minigameStats.stonesCutToday += 1;
+        p.minigameStats.totalStonesCut += 1;
+        const r = Math.random();
+        let outcome: 'empty' | 'stones' | 'material' | 'jackpot' = 'empty';
+        let label = 'Đá Rỗng · Hoàn Vốn Nhẹ';
+        let rewardStones = Math.round(cost * 0.35);
+        let rewardJade = 0;
+        let rewardItemId: string | undefined;
+        let rewardItemQty: number | undefined;
+        if (r < 0.08) {
+          outcome = 'jackpot';
+          label = 'ĐẠI NỔ LÕI TIÊN NGỌC!!';
+          rewardStones = Math.round(cost * 2.6);
+          rewardJade = msg.tier === 'hondon' ? 140 : msg.tier === 'linh' ? 55 : 18;
+          p.minigameStats.jackpots += 1;
+        } else if (r < 0.34) {
+          outcome = 'material';
+          label = 'LÕI DỊ BẢO HIẾM!';
+          rewardStones = Math.round(cost * 0.6);
+          rewardJade = msg.tier === 'hondon' ? 35 : msg.tier === 'linh' ? 14 : 4;
+          rewardItemId = msg.tier === 'pham' ? 'tu_khi_dan' : 'kim_dan_bao_lo';
+          rewardItemQty = msg.tier === 'hondon' ? 3 : 2;
+        } else if (r < 0.72) {
+          outcome = 'stones';
+          label = 'MẠCH LINH THẠCH TINH KHIẾT';
+          rewardStones = Math.round(cost * 1.45);
+          rewardJade = msg.tier === 'hondon' ? 12 : msg.tier === 'linh' ? 5 : 1;
+        }
+        p.spiritStones += rewardStones;
+        p.immortalJade += rewardJade;
+        if (rewardItemId && rewardItemQty) {
+          p.inventory[rewardItemId] = (p.inventory[rewardItemId] || 0) + rewardItemQty;
+        }
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, {
+          type: 'minigame_stone_result',
+          tier: msg.tier,
+          outcome,
+          label,
+          spiritStones: rewardStones,
+          immortalJade: rewardJade,
+          itemId: rewardItemId,
+          itemQty: rewardItemQty,
+        });
+        break;
+      }
+      case 'claim_codex_milestone': {
+        const defs: Record<string, { jade: number; stones: number; check: (s: MinigameStats) => boolean }> = {
+          fish_5: { jade: 40, stones: 3000, check: (s) => s.fishCaught >= 5 },
+          fish_species_5: { jade: 90, stones: 8000, check: (s) => s.fishSpecies.length >= 5 },
+          trigram_5: { jade: 70, stones: 6000, check: (s) => s.bestTrigramFloor >= 5 },
+          trigram_9: { jade: 180, stones: 18000, check: (s) => s.bestTrigramFloor >= 9 },
+          pill_3: { jade: 85, stones: 7500, check: (s) => s.perfectPills >= 3 },
+          stone_5: { jade: 75, stones: 6500, check: (s) => s.totalStonesCut >= 5 },
+        };
+        const m = defs[msg.milestoneId];
+        if (!m) return;
+        if (p.minigameStats.claimedMilestones.includes(msg.milestoneId)) return;
+        if (!m.check(p.minigameStats)) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Chưa đủ điều kiện nhận mốc thành tựu này!', tone: 'error' });
+          return;
+        }
+        p.minigameStats.claimedMilestones.push(msg.milestoneId);
+        p.immortalJade += m.jade;
+        p.spiritStones += m.stones;
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, { type: 'toast', text: `Đã nhận thưởng Sổ Tay Du Hí: +${m.jade} Tiên Ngọc & +${m.stones.toLocaleString('en-US')} Linh Thạch!`, tone: 'gold' });
+        break;
+      }
+      case 'buy_wandering_offer': {
+        if (!this.worldEvent || this.worldEvent.endsAt <= now || this.worldEvent.kind !== 'wandering_merchant') {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Du Thương Huyền Bí đã rời khỏi Sơn Môn!', tone: 'error' });
+          return;
+        }
+        const offers = [
+          { cost: 1500, label: 'Gói Đan Dược (3 Tụ Khí Đan + 2 Kim Đan Bảo Lộ)', apply: () => { p.inventory['tu_khi_dan'] = (p.inventory['tu_khi_dan'] || 0) + 3; p.inventory['kim_dan_bao_lo'] = (p.inventory['kim_dan_bao_lo'] || 0) + 2; } },
+          { cost: 4000, label: 'Hải Linh Châu x2', apply: () => { p.inventory['hai_linh_chau'] = (p.inventory['hai_linh_chau'] || 0) + 2; } },
+          { cost: 6000, label: 'Tiên Ngọc x40', apply: () => { p.immortalJade += 40; } },
+        ];
+        const off = offers[msg.offerIdx];
+        if (!off) return;
+        if (p.spiritStones < off.cost) {
+          this.sendToPlayer(p.id, { type: 'toast', text: `Không đủ ${off.cost.toLocaleString('en-US')} Linh Thạch!`, tone: 'error' });
+          return;
+        }
+        p.spiritStones -= off.cost;
+        off.apply();
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, { type: 'toast', text: `Mua thành công [${off.label}] từ Du Thương Huyền Bí!`, tone: 'gold' });
         break;
       }
       // ADMIN COMMANDS
@@ -4534,8 +4806,14 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private runBasicAttack(p: OnlinePlayer, aimAngle?: number, now = Date.now()) {
     const ctx = this.buildCombatContext(p, now);
-    executeBasicAttack(ctx.actor, ctx.enemies, ctx.entities, ctx.cb, aimAngle, now);
-    p.comboCount = ctx.actor.comboCount || 0;
+    const fired = executeBasicAttack(ctx.actor, ctx.enemies, ctx.entities, ctx.cb, aimAngle, now);
+    if (fired) {
+      p.comboCount = (p.lastComboAt + 5000 > now ? (p.comboCount || 0) : 0) + 1;
+      p.lastComboAt = now;
+      if ((p.overdriveUntil || 0) <= now) {
+        p.overdriveCharge = Math.min(100, (p.overdriveCharge || 0) + 7);
+      }
+    }
   }
 
   private runInkAttack(p: OnlinePlayer, points: { x: number; y: number }[], color: string, now = Date.now()) {
@@ -4558,7 +4836,17 @@ export class GameWorldDO extends DurableObject<Env> {
       return;
     }
     const ctx = this.buildCombatContext(p, now);
-    executeWeaponSkill(ctx.actor, skillId, ctx.enemies, ctx.entities, ctx.allies, ctx.cb, targetX, targetY, aimAngle, now);
+    const castOk = executeWeaponSkill(ctx.actor, skillId, ctx.enemies, ctx.entities, ctx.allies, ctx.cb, targetX, targetY, aimAngle, now);
+    if (castOk) {
+      p.comboCount = (p.lastComboAt + 5000 > now ? (p.comboCount || 0) : 0) + 1;
+      p.lastComboAt = now;
+      if ((p.overdriveUntil || 0) <= now) {
+        p.overdriveCharge = Math.min(100, (p.overdriveCharge || 0) + 14);
+      } else if (!p.godMode && p.cooldowns[skillId] && p.cooldowns[skillId] > now) {
+        const rem = p.cooldowns[skillId] - now;
+        p.cooldowns[skillId] = now + Math.round(rem * 0.8);
+      }
+    }
     if (!p.godMode && (p.cdHackUntil || 0) > now && p.cooldowns[skillId] && p.cooldowns[skillId] > now) {
       const baseCd = p.cooldowns[skillId] - now;
       p.cooldowns[skillId] = now + Math.round(baseCd * 1.75) + 2500;
@@ -5186,6 +5474,48 @@ export class GameWorldDO extends DurableObject<Env> {
 
   private tick() {
     const now = Date.now();
+    // Dynamic World Events rotation (every 12 minutes, 3-minute duration)
+    if (this.worldEvent && this.worldEvent.endsAt <= now) {
+      this.worldEvent = null;
+    }
+    if (!this.worldEvent && this.players.size > 0 && (this.lastWorldEventAt === 0 || now - this.lastWorldEventAt >= 720_000)) {
+      this.lastWorldEventAt = now;
+      const rot = this.worldEventRotation % 3;
+      this.worldEventRotation += 1;
+      const dur = 180_000;
+      if (rot === 0) {
+        this.worldEvent = {
+          id: crypto.randomUUID(),
+          kind: 'qi_tide',
+          title: 'Linh Triều Đại Bạo Phát',
+          desc: 'Toàn bộ Vân Mộng Sơn nhận x3.0 Linh Khí Tu Luyện trong 3 phút!',
+          startedAt: now,
+          endsAt: now + dur,
+        };
+      } else if (rot === 1) {
+        this.worldEvent = {
+          id: crypto.randomUUID(),
+          kind: 'meteor_shower',
+          title: 'Mưa Sao Băng Linh Bảo',
+          desc: 'Toàn bộ Rương Kho Báu quanh Sơn Môn đã đồng loạt hồi sinh!',
+          startedAt: now,
+          endsAt: now + dur,
+        };
+        for (const e of this.entities) {
+          if (e.worldId === 'sect' && e.kind === 'treasure') e.respawnAt = 0;
+        }
+      } else {
+        this.worldEvent = {
+          id: crypto.randomUUID(),
+          kind: 'wandering_merchant',
+          title: 'Du Thương Huyền Bí Ghé Thăm',
+          desc: 'Mở mục Du Hí để mua 3 gói ưu đãi đặc biệt trong 3 phút!',
+          startedAt: now,
+          endsAt: now + dur,
+        };
+      }
+      this.pushChat('system', 'sys', 'Thiên Tượng', 'SỰ KIỆN', '#ffe27a', `${this.worldEvent.title}: ${this.worldEvent.desc}`);
+    }
     for (const ent of this.entities) {
       if (ent.respawnAt > 0 && now >= ent.respawnAt) {
         ent.respawnAt = 0;

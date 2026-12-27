@@ -25,6 +25,7 @@ export type ModalId =
   | 'admin'
   | 'map'
   | 'sea'
+  | 'minigames'
   | 'settings'
   | null;
 
@@ -59,6 +60,7 @@ interface Props {
   unknownBoss?: WorldEntityState | null;
   onLeaveGlitch?: () => void;
   onQuickHeal?: () => void;
+  onActivateOverdrive?: () => void;
   onOpenGuide?: () => void;
   nearbyNpc?: WorldEntityState | null;
   onInteractNpc?: (ent: WorldEntityState) => void;
@@ -97,6 +99,7 @@ export const HudOverlay: React.FC<Props> = ({
   unknownBoss,
   onLeaveGlitch,
   onQuickHeal,
+  onActivateOverdrive,
   onOpenGuide,
   nearbyNpc,
   onInteractNpc,
@@ -224,7 +227,14 @@ export const HudOverlay: React.FC<Props> = ({
     { id: 'tongmon', label: 'Tông Môn', icon: 'tongmon' },
     { id: 'nhiemvu', label: 'Nhiệm Vụ', icon: 'nhiemvu' },
     { id: 'hanhtrang', label: 'Hành Trang', icon: 'hanhtrang' },
+    { id: 'minigames', label: 'Du Hí', icon: 'minigame' },
   ];
+
+  const overdriveCharge = Math.min(100, Math.max(0, Math.round(self.overdriveCharge || 0)));
+  const overdriveLeft = Math.max(0, Math.ceil(((self.overdriveUntil || 0) - nowTick) / 1000));
+  const comboCount = self.comboCount || 0;
+  const activeWorldEvent = self.worldEvent && self.worldEvent.endsAt > nowTick ? self.worldEvent : null;
+  const worldEventLeft = activeWorldEvent ? Math.max(0, Math.ceil((activeWorldEvent.endsAt - nowTick) / 1000)) : 0;
 
   const isInGlitch = self.worldId === 'glitch' || self.worldId === 'ss2';
   const { getEraseBinding } = useSs2UiErasure(self.worldId === 'ss2', ss2BossPhase, onKernelEraseLog);
@@ -273,13 +283,13 @@ export const HudOverlay: React.FC<Props> = ({
             </span>
           )}
           {cdHackedLeft > 0 && (
-            <span className="px-tag" style={{ color: '#d8b4fe', borderColor: '#a855f7', background: 'rgba(20,2,26,0.94)', fontSize: 10 }}>
-              ⏱ /cd_lock +75% ({cdHackedLeft}s)
+            <span className="px-tag" style={{ color: '#d8b4fe', borderColor: '#a855f7', background: 'rgba(20,2,26,0.94)', fontSize: 10, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+              <PixelIcon name="warn" size={10} /> /cd_lock +75% ({cdHackedLeft}s)
             </span>
           )}
           {jammedLeft > 0 && jammedSlot && (
-            <span className="px-tag" style={{ color: '#fda4af', borderColor: '#ff2e88', background: 'rgba(30,2,22,0.94)', fontSize: 10 }}>
-              ⛔ /ban_skill {jammedSlot.toUpperCase()} ({jammedLeft}s)
+            <span className="px-tag" style={{ color: '#fda4af', borderColor: '#ff2e88', background: 'rgba(30,2,22,0.94)', fontSize: 10, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+              <PixelIcon name="ban" size={10} /> /ban_skill {jammedSlot.toUpperCase()} ({jammedLeft}s)
             </span>
           )}
         </div>
@@ -301,7 +311,7 @@ export const HudOverlay: React.FC<Props> = ({
           ...erCard.style,
         }}
       >
-        {/* Pixel Portrait -> Opens Profile & Stats */}
+        {/* Pixel Portrait → Opens Profile & Stats */}
         <div
           onClick={() => {
             sfx.click();
@@ -334,7 +344,7 @@ export const HudOverlay: React.FC<Props> = ({
                 transformOrigin: 'top center',
                 marginLeft: isCompactPortrait ? -8 : isMobile ? -4 : 6,
                 marginTop: 0,
-                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=4)',
+                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=7)',
                 backgroundRepeat: 'no-repeat',
                 backgroundPosition: `0px -${skinRow * 56}px`,
                 imageRendering: 'pixelated',
@@ -447,7 +457,7 @@ export const HudOverlay: React.FC<Props> = ({
               Đột Phá
             </button>
           </div>
-          {/* EXP Bar (Level 1 -> 100) */}
+          {/* EXP Bar (Level 1 → 100) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 3 }}>
             <span style={{ width: 18, fontSize: 9, color: '#ffe27a', fontWeight: 700 }}>LV</span>
             <div className="px-bar-track" style={{ flex: 1, height: isMobile ? 6 : 8, borderColor: '#6d5724' }}>
@@ -473,13 +483,19 @@ export const HudOverlay: React.FC<Props> = ({
                 border: `1px solid ${self.deviationKind === 'injured' ? '#ff9f6b' : '#ff4770'}`,
                 background: self.deviationKind === 'injured' ? 'rgba(92,42,20,0.85)' : 'rgba(96,12,42,0.9)',
                 color: self.deviationKind === 'injured' ? '#ffd1a8' : '#ff99b8',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
               }}
             >
-              {self.deviationKind === 'tau_hoa'
-                ? `🔥 TẨU HỎA (+35% Công · ${devLeft}s)`
-                : self.deviationKind === 'bao_the'
-                ? `💀 BẠO THỂ PHẢN PHỆ (${devLeft}s)`
-                : `💔 Kinh Mạch Tổn Thương (${devLeft}s)`}
+              <PixelIcon name={self.deviationKind === 'tau_hoa' ? 'fire' : self.deviationKind === 'bao_the' ? 'skull' : 'heart'} size={11} />
+              <span>
+                {self.deviationKind === 'tau_hoa'
+                  ? `TẨU HỎA (+35% Công · ${devLeft}s)`
+                  : self.deviationKind === 'bao_the'
+                  ? `BẠO THỂ PHẢN PHỆ (${devLeft}s)`
+                  : `Kinh Mạch Tổn Thương (${devLeft}s)`}
+              </span>
             </div>
           )}
         </div>
@@ -505,7 +521,10 @@ export const HudOverlay: React.FC<Props> = ({
             ...erAdmin.style,
           }}
         >
-          <span style={{ fontSize: isMobile ? 10 : 11, fontWeight: 700, color: '#ffd56b' }}>{isMobile ? '👑' : '👑 ADMIN'}</span>
+          <span style={{ fontSize: isMobile ? 10 : 11, fontWeight: 700, color: '#ffd56b', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+            <PixelIcon name="crown" size={12} />
+            {!isMobile && 'ADMIN'}
+          </span>
           <button
             className={`px-btn ${activeModal === 'admin' ? 'px-btn-gold' : 'px-btn-crimson'}`}
             style={{ padding: isMobile ? '2px 5px' : '2px 7px', fontSize: isMobile ? 10 : 11 }}
@@ -571,17 +590,58 @@ export const HudOverlay: React.FC<Props> = ({
         <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 14, fontWeight: 700, color: '#f5c451', letterSpacing: 0.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {currentZone.name} · {currentZone.subtitle.split('·')[0].trim()}
         </div>
-        <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {self.worldId === 'glitch'
-            ? '⚠ VÙNG LỖI · Dùng nút Hồi Máu & né kỹ năng để hạ [Unknown]!'
-            : currentSeaMap
-            ? `🌊 Tầng ${currentSeaMap.order}/13 · Linh khí ×${currentSeaMap.qiMultiplier} · Rơi: ${currentSeaMap.dropItemName}`
-            : self.worldId === 'trial'
-            ? (self.activeTowerFloor || 0) > 0
-              ? `🗼 Tháp Trấn Ma · Tầng ${self.activeTowerFloor}! Hạ Boss để leo tầng kế!`
-              : `⚔ Hạ Boss Độ Kiếp để đột phá lên ${REALMS[Math.min(REALMS.length - 1, self.realmId + 1)]?.name}!`
-            : `NV: ${activeQuest.title} (${self.questProgress}/${activeQuest.targetCount}) ${questDone ? '✓ Nhận!' : ''}`}
+        <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+          {self.worldId === 'glitch' ? (
+            <>
+              <PixelIcon name="warn" size={12} />
+              <span>VÙNG LỖI · Dùng nút Hồi Máu & né kỹ năng để hạ [Unknown]!</span>
+            </>
+          ) : currentSeaMap ? (
+            <>
+              <PixelIcon name="sea" size={12} />
+              <span>Tầng {currentSeaMap.order}/13 · Linh khí ×{currentSeaMap.qiMultiplier} · Rơi: {currentSeaMap.dropItemName}</span>
+            </>
+          ) : self.worldId === 'trial' ? (
+            (self.activeTowerFloor || 0) > 0 ? (
+              <>
+                <PixelIcon name="tower" size={12} />
+                <span>Tháp Trấn Ma · Tầng {self.activeTowerFloor}! Hạ Boss để leo tầng kế!</span>
+              </>
+            ) : (
+              <>
+                <PixelIcon name="sword" size={12} />
+                <span>Hạ Boss Độ Kiếp để đột phá lên {REALMS[Math.min(REALMS.length - 1, self.realmId + 1)]?.name}!</span>
+              </>
+            )
+          ) : (
+            <span>NV: {activeQuest.title} ({self.questProgress}/{activeQuest.targetCount}) {questDone ? '[Hoàn Thành]' : ''}</span>
+          )}
         </div>
+        {activeWorldEvent && self.worldId === 'sect' && (
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              sfx.click();
+              onOpenModal('minigames');
+            }}
+            style={{
+              marginTop: 3,
+              fontSize: isMobile ? 9.5 : 11,
+              color: '#ffe27a',
+              background: 'rgba(64, 34, 8, 0.88)',
+              border: '1px solid #f5c451',
+              padding: '2px 7px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+            }}
+          >
+            <PixelIcon name={activeWorldEvent.kind === 'meteor_shower' ? 'meteor' : activeWorldEvent.kind === 'qi_tide' ? 'bolt' : 'gift'} size={12} />
+            <span>
+              Thiên Tượng: {activeWorldEvent.title} ({Math.floor(worldEventLeft / 60)}:{String(worldEventLeft % 60).padStart(2, '0')})
+            </span>
+          </div>
+        )}
       </div>
       )}
 
@@ -606,8 +666,9 @@ export const HudOverlay: React.FC<Props> = ({
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#ffe27a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {(self.activeTowerFloor || 0) > 0 ? '🗼' : '👹'} {trialBoss ? trialBoss.name : 'Đang triệu hồi Boss...'}
+            <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#ffe27a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <PixelIcon name={(self.activeTowerFloor || 0) > 0 ? 'tower' : 'skull'} size={13} />
+              <span>{trialBoss ? trialBoss.name : 'Đang triệu hồi Boss...'}</span>
             </span>
             <button
               className="px-btn px-btn-crimson"
@@ -617,7 +678,7 @@ export const HudOverlay: React.FC<Props> = ({
                 onLeaveTrial?.();
               }}
             >
-              ↩ Rút Lui
+              Rút Lui
             </button>
           </div>
           {trialBoss && (
@@ -659,8 +720,9 @@ export const HudOverlay: React.FC<Props> = ({
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#ffe4ef', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              ☾ {zalgoify('BOSS SS2: DỊ HỢP THỂ · TAM NGUYỆT', 1)} ☽
+            <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#ffe4ef', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <PixelIcon name="moon" size={12} />
+              <span>{zalgoify('BOSS SS2: DỊ HỢP THỂ · TAM NGUYỆT', 1)}</span>
             </span>
             <span
               style={{
@@ -673,7 +735,7 @@ export const HudOverlay: React.FC<Props> = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              {players.filter((p) => p.worldId === 'ss2').length >= 2 ? '🤝 CO-OP 2/2' : '👤 1/2 CO-OP'}
+              {players.filter((p) => p.worldId === 'ss2').length >= 2 ? 'CO-OP 2/2' : '1/2 CO-OP'}
             </span>
           </div>
           <div
@@ -734,8 +796,9 @@ export const HudOverlay: React.FC<Props> = ({
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#f5d0fe', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              👁️ {zalgoify(Math.floor(nowTick / 250) % 5 === 0 ? 'ERR_0x404' : 'Entity: Unknown', 1)}
+            <span style={{ fontSize: isMobile ? 10 : 13, fontWeight: 700, color: '#f5d0fe', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <PixelIcon name="warn" size={12} />
+              <span>{zalgoify(Math.floor(nowTick / 250) % 5 === 0 ? 'ERR_0x404' : 'Entity: Unknown', 1)}</span>
             </span>
           </div>
           <div
@@ -833,9 +896,9 @@ export const HudOverlay: React.FC<Props> = ({
                   setMobileMenuOpen((v) => !v);
                 }}
               >
-                {mobileMenuOpen ? '✕ Đóng Menu' : '☰ Tính Năng'}
+                {mobileMenuOpen ? 'Đóng Menu' : 'Tính Năng'}
                 {questDone && !mobileMenuOpen && (
-                  <span style={{ marginLeft: 4, color: '#52e8b8', fontWeight: 700 }}>●</span>
+                  <span style={{ marginLeft: 4, width: 6, height: 6, background: '#52e8b8', display: 'inline-block' }} />
                 )}
               </button>
               <button
@@ -848,7 +911,7 @@ export const HudOverlay: React.FC<Props> = ({
                 }}
                 title="Hải Đồ 13 Linh Vực"
               >
-                🌊
+                <PixelIcon name="sea" size={13} />
               </button>
               <button
                 className="px-btn"
@@ -860,7 +923,7 @@ export const HudOverlay: React.FC<Props> = ({
                 }}
                 title="Hướng Dẫn Tân Thủ"
               >
-                ?
+                <PixelIcon name="help" size={13} />
               </button>
               <button
                 className={`px-btn ${activeModal === 'settings' ? 'px-btn-gold' : ''}`}
@@ -872,7 +935,7 @@ export const HudOverlay: React.FC<Props> = ({
                 }}
                 title="Cài Đặt"
               >
-                ⚙
+                <PixelIcon name="gear" size={13} />
               </button>
             </div>
           ) : (
@@ -956,14 +1019,15 @@ export const HudOverlay: React.FC<Props> = ({
             </button>
             <button
               className="px-btn"
-              style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 10px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#38bdf8', color: '#7dd3fc', whiteSpace: 'nowrap' }}
+              style={{ padding: isCompactPortrait ? '2px 4px' : isMobile ? '2px 5px' : '3px 10px', fontSize: isCompactPortrait ? 9 : isMobile ? 10 : 12, borderColor: '#38bdf8', color: '#7dd3fc', whiteSpace: 'nowrap', gap: 4 }}
               onClick={() => {
                 sfx.click();
                 onOpenModal(activeModal === 'sea' ? null : 'sea');
               }}
               title="Mở Hải Đồ 13 Linh Vực Thiên Quyết Đại Lục"
             >
-              {isCompactPortrait ? '🌊 13Map' : '🌊 Hải Đồ'}
+              <PixelIcon name="sea" size={13} />
+              <span>{isCompactPortrait ? '13Map' : 'Hải Đồ'}</span>
             </button>
             <button
               className="px-btn"
@@ -1315,7 +1379,7 @@ export const HudOverlay: React.FC<Props> = ({
           }}
           title={isFs ? 'Thoát Toàn Màn Hình' : 'Mở Toàn Màn Hình'}
         >
-          {isFs ? '🗗' : '⛶'}
+          {isFs ? 'THOÁT FS' : 'FS'}
         </button>
       </div>
       )}
@@ -1347,7 +1411,7 @@ export const HudOverlay: React.FC<Props> = ({
               boxShadow: '0 4px 0 #1a1204, 0 0 18px rgba(245, 196, 81, 0.45)',
             }}
           >
-            <span>{nearbyNpc.kind === 'ss2_key_drop' ? '🔑' : '💬'}</span>
+            <PixelIcon name={nearbyNpc.kind === 'ss2_key_drop' ? 'key' : 'chat'} size={15} />
             <span>
               {nearbyNpc.kind === 'ss2_key_drop'
                 ? 'Nhặt: Chìa Khóa SS2!'
@@ -1548,6 +1612,10 @@ export const HudOverlay: React.FC<Props> = ({
                 ? 'spacium_beam'
                 : self.weaponId === 'bass'
                 ? 'bass_amp'
+                : self.weaponId === 'co_than_an'
+                ? 'trigram'
+                : self.weaponId === 'huyet_bai'
+                ? 'fire'
                 : 'loiphap',
             angleDeg: 180,
           },
@@ -1564,6 +1632,8 @@ export const HudOverlay: React.FC<Props> = ({
                 ? 'spacium_beam'
                 : self.weaponId === 'bass'
                 ? 'bass_amp'
+                : self.weaponId === 'co_than_an' || self.weaponId === 'huyet_bai'
+                ? 'dragon'
                 : 'vankiem',
             angleDeg: 148,
           },
@@ -1574,12 +1644,14 @@ export const HudOverlay: React.FC<Props> = ({
                 ? 'guitar_note'
                 : self.weaponId === 'ngoclong'
                 ? 'jade_lotus'
+                : self.weaponId === 'co_than_an'
+                ? 'moon'
                 : 'hothe',
             angleDeg: 116,
           },
           {
             slot: 's3',
-            icon: self.weaponId === 'ngoclong' ? 'jade_lotus' : 'danhoi',
+            icon: self.weaponId === 'ngoclong' ? 'jade_lotus' : self.weaponId === 'co_than_an' ? 'fire' : 'danhoi',
             angleDeg: 84,
           },
         ];
@@ -1633,9 +1705,7 @@ export const HudOverlay: React.FC<Props> = ({
                 zIndex: 22,
               }}
             >
-              <span style={{ fontSize: isShortLandscape ? 15 : isMobile ? 17 : 20, lineHeight: 1 }}>
-                {healLockedLeftMs > 0 ? '☠️' : '🧪'}
-              </span>
+              <PixelIcon name={healLockedLeftMs > 0 ? 'skull' : 'luyendan'} size={isShortLandscape ? 16 : isMobile ? 18 : 22} />
               <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 9 : 10, fontWeight: 700, whiteSpace: 'nowrap' }}>
                 {healLockedLeftMs > 0 ? 'Bị Khóa' : totalHealPotions > 0 ? `Hồi x${totalHealPotions}` : 'Hết'}
               </span>
@@ -1643,8 +1713,15 @@ export const HudOverlay: React.FC<Props> = ({
                 <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#d1fae5' }}>Q</span>
               )}
               {(healLockedLeftMs > 0 || healCdLeftMs > 0) && (
-                <div className="skill-cd-overlay" style={healLockedLeftMs > 0 ? { background: 'rgba(88, 12, 92, 0.88)', color: '#ff85b3' } : undefined}>
-                  {healLockedLeftMs > 0 ? `🔒${Math.ceil(healLockedLeftMs / 1000)}s` : `${Math.ceil(healCdLeftMs / 1000)}s`}
+                <div className="skill-cd-overlay" style={healLockedLeftMs > 0 ? { background: 'rgba(88, 12, 92, 0.88)', color: '#ff85b3', gap: 2 } : undefined}>
+                  {healLockedLeftMs > 0 ? (
+                    <>
+                      <PixelIcon name="lock" size={11} />
+                      <span>{Math.ceil(healLockedLeftMs / 1000)}s</span>
+                    </>
+                  ) : (
+                    `${Math.ceil(healCdLeftMs / 1000)}s`
+                  )}
                 </div>
               )}
             </button>
@@ -1725,8 +1802,51 @@ export const HudOverlay: React.FC<Props> = ({
                     display: 'flex',
                     gap: isShortLandscape ? 4 : 6,
                     pointerEvents: 'auto',
+                    alignItems: 'center',
                   }}
                 >
+                  {comboCount >= 2 && (
+                    <span
+                      className="px-tag"
+                      style={{
+                        color: '#ffe27a',
+                        borderColor: '#f5c451',
+                        background: 'rgba(56, 22, 10, 0.92)',
+                        fontSize: isShortLandscape ? 9 : 11,
+                        fontWeight: 700,
+                      }}
+                    >
+                      COMBO x{comboCount}
+                    </span>
+                  )}
+
+                  <button
+                    className={`px-btn ${overdriveLeft > 0 ? 'px-btn-crimson' : overdriveCharge >= 100 ? 'px-btn-gold anim-gold-ready' : ''}`}
+                    onClick={() => {
+                      if (overdriveCharge >= 100 && overdriveLeft <= 0) {
+                        sfx.breakthrough();
+                        onActivateOverdrive?.();
+                      }
+                    }}
+                    disabled={overdriveCharge < 100 && overdriveLeft <= 0}
+                    title="Nộ Khí Thiên Nhân Hợp Nhất (Phím E): +35% Công, -20% Hồi Chiêu trong 10 giây"
+                    style={{
+                      padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 9px',
+                      fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11,
+                      gap: 4,
+                      borderColor: overdriveLeft > 0 ? '#ff4260' : overdriveCharge >= 100 ? '#f5c451' : '#5d6b8f',
+                    }}
+                  >
+                    <PixelIcon name="overdrive" size={isShortLandscape ? 11 : 13} />
+                    <span>
+                      {overdriveLeft > 0
+                        ? `NỘ ${overdriveLeft}s`
+                        : overdriveCharge >= 100
+                        ? 'BÙNG NỘ [E]'
+                        : `NỘ ${overdriveCharge}%`}
+                    </span>
+                  </button>
+
                   <button
                     className={`px-btn ${self.autoCultivate ? 'px-btn-jade' : ''}`}
                     onClick={() => {
@@ -1796,8 +1916,9 @@ export const HudOverlay: React.FC<Props> = ({
                       <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, color: '#9aa8c7' }}>{sk.hotkey}</span>
                     )}
                     {isJammed ? (
-                      <div className="skill-cd-overlay" style={{ color: '#ff48b0', fontSize: 12 }}>
-                        ⛔{jammedLeft}s
+                      <div className="skill-cd-overlay" style={{ color: '#ff48b0', fontSize: 11, gap: 2 }}>
+                        <PixelIcon name="ban" size={11} />
+                        <span>{jammedLeft}s</span>
                       </div>
                     ) : leftMs > 0 ? (
                       <>

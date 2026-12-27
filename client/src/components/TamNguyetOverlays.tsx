@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { PixelIcon } from './PixelIcons';
 import {
   SS2_INTRO_DIALOGUE,
   TAM_NGUYET_RESCUE_DIALOGUES,
@@ -80,7 +81,7 @@ export const Ss2IntroOverlay: React.FC<Ss2IntroOverlayProps> = ({ onEnter, onCan
           />
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 10, fontFamily: 'monospace', color: '#ff5286', letterSpacing: 1 }}>
-              ⚠ WARNING 17+ · SS2 PSYCHOLOGICAL HORROR SECTOR
+              <PixelIcon name="warn" size={13} /> WARNING 17+ · SS2 PSYCHOLOGICAL HORROR SECTOR
             </div>
             <div style={{ fontSize: 18, fontWeight: 700, color: '#fae8ff', textShadow: '2px 0 #ff245b, -2px 0 #22d3ee' }}>
               {zalgoify('DỊ HỢP THỂ · TAM NGUYỆT', 1)}
@@ -130,7 +131,7 @@ export const Ss2IntroOverlay: React.FC<Ss2IntroOverlayProps> = ({ onEnter, onCan
               }
             }}
           >
-            {isLast ? '🌑 BƯỚC VÀO HUYẾT NGUYỆT CHI GIỚI (SS2)' : 'Tiếp tục lắng nghe ▶'}
+            {isLast ? 'BƯỚC VÀO HUYẾT NGUYỆT CHI GIỚI (SS2)' : 'Tiếp tục lắng nghe ▶'}
           </button>
         </div>
       </div>
@@ -204,7 +205,7 @@ export const TamNguyetPhaseDialogueModal: React.FC<TamNguyetPhaseDialogueModalPr
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: '#ff5286', fontFamily: 'monospace' }}>
-            🩸 {def.phaseLabel}
+            <PixelIcon name="fire" size={13} /> {def.phaseLabel}
           </span>
           <span style={{ fontSize: 10, color: '#67ffcb', fontFamily: 'monospace' }}>
             {def.ambientLog}
@@ -341,7 +342,7 @@ export const TamNguyetKernelTerminalOverlay: React.FC<TamNguyetKernelTerminalOve
             letterSpacing: 1,
           }}
         >
-          ⚠ KERNEL_HIJACK: ĐẢO NGƯỢC ĐIỀU KHIỂN (INPUT INVERTED)!
+          KERNEL_HIJACK: ĐẢO NGƯỢC ĐIỀU KHIỂN (INPUT INVERTED)!
         </div>
       )}
       {logs.slice(-2).map((entry) => (
@@ -453,7 +454,7 @@ export function useSs2UiErasure(
         const cmd = `sudo rm -rf ${item.path} --mode=${item.mode.toUpperCase()}_CONFLICT`;
         logRef.current?.(cmd, [
           `root@tam_nguyet_kernel:~# ${cmd}`,
-          `[CONFLICT] DOM_PTR_COLLISION -> ${item.mode === 'stretch' ? 'AXIS_STRETCH_OVERFLOW' : 'VERTEX_WARP_SHATTER'}`,
+          `[CONFLICT] DOM_PTR_COLLISION → ${item.mode === 'stretch' ? 'AXIS_STRETCH_OVERFLOW' : 'VERTEX_WARP_SHATTER'}`,
           `[GONE] Node ${item.id} erased from viewport.`,
         ]);
         setErasingModes((m) => ({ ...m, [item.id]: item.mode }));
@@ -544,7 +545,7 @@ export const LastBreathOverlay: React.FC<LastBreathOverlayProps> = ({ architectN
         }}
       >
         <div style={{ fontFamily: 'monospace', fontSize: 11, color: '#ff5286', letterSpacing: 2, marginBottom: 6 }}>
-          ⚠ PHASE 3 · SANS LAST BREATH OVERRIDE · HP RESTORED (28%)
+          <PixelIcon name="warn" size={13} /> PHASE 3 · SANS LAST BREATH OVERRIDE · HP RESTORED (28%)
         </div>
         <div
           style={{

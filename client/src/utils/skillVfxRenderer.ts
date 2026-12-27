@@ -42,17 +42,20 @@ export function getVfxDuration(v: ActiveVfx): number {
     v.kind === 'ultraman_beam' ||
     v.kind === 'mio_amp_drop' ||
     v.kind === 'than_long' ||
+    v.kind === 'vl_huyet_long' ||
     sid === 'fuwa_fuwa_encore' ||
     sid === 'cuu_thien_thanh_long' ||
     sid === 'spacium_beam' ||
     sid === 'mio_bass_solo' ||
     sid === 'than_long_huyet_anh' ||
+    sid === 'vl_phong_rong_mau' ||
     sid === 'giang_son_nhu_hoa';
   if (
     sid === 'basic_guitar_chord3' ||
     sid === 'basic_spacium_beam' ||
     sid === 'basic_bass_amp3' ||
-    sid === 'basic_huyet_combo3'
+    sid === 'basic_huyet_combo3' ||
+    sid === 'basic_vl_combo3'
   )
     return 0.78;
   if (
@@ -61,6 +64,8 @@ export function getVfxDuration(v: ActiveVfx): number {
     v.casterSkinId === 'special_ultraman' ||
     v.casterSkinId === 'special_mio' ||
     v.casterSkinId === 'special_huyetnhan' ||
+    v.casterSkinId === 'special_vuonglam' ||
+    sid.startsWith('vl_') ||
     sid.includes('guitar') ||
     sid.includes('ngoclong') ||
     sid.includes('spacium') ||
@@ -293,6 +298,57 @@ export interface SpecialVfxSheets {
   ultraman?: HTMLImageElement;
   mio?: HTMLImageElement;
   huyetNhan?: HTMLImageElement;
+  vuongLam?: HTMLImageElement;
+  ultHuyetNhan?: HTMLImageElement;
+  ultThanhHuyen?: HTMLImageElement;
+  ultUltraman?: HTMLImageElement;
+  ultYui?: HTMLImageElement;
+  ultMio?: HTMLImageElement;
+}
+
+/** Silky high-FPS sub-frame interpolated sprite grid renderer for 12-frame Nano Banana & SSR VFX sheets */
+function drawGridInterpFrame(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | undefined,
+  cols: number,
+  cw: number,
+  ch: number,
+  floatFrame: number,
+  maxFrame: number,
+  cx: number,
+  cy: number,
+  dw: number,
+  dh: number,
+  rot = 0,
+  flipX = false,
+  alpha = 1,
+  additive = true,
+  gridY = 0
+) {
+  if (!img || !img.complete || img.naturalWidth === 0) return false;
+  const clamped = Math.max(0, Math.min(maxFrame, floatFrame));
+  const f0 = Math.floor(clamped);
+  const f1 = Math.min(maxFrame, f0 + 1);
+  const frac = clamped - f0;
+
+  ctx.save();
+  ctx.translate(Math.round(cx), Math.round(cy));
+  if (rot) ctx.rotate(rot);
+  if (flipX) ctx.scale(-1, 1);
+  if (additive) ctx.globalCompositeOperation = 'lighter';
+  ctx.imageSmoothingEnabled = true;
+
+  const drawOne = (fi: number, a: number) => {
+    if (a <= 0.02) return;
+    const col = fi % cols;
+    const row = Math.floor(fi / cols);
+    ctx.globalAlpha = a * alpha;
+    ctx.drawImage(img, col * cw, gridY + row * ch, cw, ch, -dw / 2, -dh / 2, dw, dh);
+  };
+  drawOne(f0, 1 - frac);
+  if (f1 !== f0) drawOne(f1, frac);
+  ctx.restore();
+  return true;
 }
 
 const ANIM_FRAMES = 8;
@@ -540,7 +596,7 @@ function drawLingeringEmbers(
   ctx.restore();
 }
 
-function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, thImg?: HTMLImageElement) {
+function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, thImg?: HTMLImageElement, ultThImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
   const JADE_HOT = '#61afb1';
@@ -760,6 +816,12 @@ function renderThanhHuyenVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
       const py = v.y - 28 + Math.sin(a) * rad * 0.28 - s2 * 24;
       drawThAnim(ctx, thImg, 5, animFrame(s2, 2.5, p), px, py, 102, a * 0.7, true);
     }
+    // Nano Banana 12-Frame SS Azure Jade Dragon Summon rising gracefully out of the Jade Lotus!
+    if (ultThImg && ultThImg.complete && ultThImg.naturalWidth > 0) {
+      const liftY = -58 - Math.sin(s2 * Math.PI) * 44;
+      const sc = 0.88 + Math.sin(s2 * Math.PI) * 0.26;
+      drawGridInterpFrame(ctx, ultThImg, 4, 288, 240, s2 * 11, 11, v.x, v.y + liftY, 490 * sc, 410 * sc, 0, false, 0.98, true);
+    }
   }
   drawLingeringEmbers(ctx, v.x, v.y, rad * 0.78, 14, [JADE_BRIGHT, SILVER, '#ffffff'], prog, 6.3);
   ctx.restore();
@@ -824,7 +886,7 @@ function drawConcertLaserSweeps(ctx: CanvasRenderingContext2D, x: number, y: num
   ctx.restore();
 }
 
-function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, yuiVfxImg?: HTMLImageElement) {
+function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, yuiVfxImg?: HTMLImageElement, ultYuiImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
   const PINK_HOT = '#ff5eb8';
@@ -992,6 +1054,12 @@ function renderYuiConcertVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: 
     // Sweeping Criss-Cross Concert Spotlights instead of single sky beam
     drawConcertLaserSweeps(ctx, v.x, v.y, rad * 0.85, 340, s2);
 
+    // Nano Banana 12-Frame S Fuwa Fuwa Encore Concert Stage Centerpiece!
+    if (ultYuiImg && ultYuiImg.complete && ultYuiImg.naturalWidth > 0) {
+      const beatScale = 0.9 + Math.sin(s2 * Math.PI * 5) * 0.08 + Math.sin(s2 * Math.PI) * 0.16;
+      drawGridInterpFrame(ctx, ultYuiImg, 4, 256, 256, s2 * 11, 11, v.x, v.y - 54, 430 * beatScale, 430 * beatScale, 0, false, 0.96, true);
+    }
+
     // 8 Staggered Live-Beating Spectrum Equalizer Columns forming a Stage Arch!
     for (let e = 0; e < 8; e++) {
       const ea = Math.PI + ((e + 0.5) / 8) * Math.PI;
@@ -1056,7 +1124,7 @@ function drawSingleRowVfxSprite(
   ctx.restore();
 }
 
-function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, ultraImg?: HTMLImageElement) {
+function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, ultraImg?: HTMLImageElement, ultUltraImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
   const BLUE = '#3b8cff';
@@ -1078,6 +1146,12 @@ function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
 
     // Charging cross-arm starburst at caster
     drawSingleRowVfxSprite(ctx, ultraImg, 5, v.x + Math.cos(ang) * 26, v.y - 24 + Math.sin(ang) * 26, (isUlt ? 118 : 76) * (0.6 + 0.5 * Math.sin(prog * Math.PI)), prog * 4.5, true);
+    // Nano Banana 12-Frame SS Tia Spacium M78 Directional Laser Beam!
+    if (isUlt && ultUltraImg && ultUltraImg.complete && ultUltraImg.naturalWidth > 0) {
+      const midX = v.x + Math.cos(ang) * (len * 0.44);
+      const midY = v.y - 24 + Math.sin(ang) * (len * 0.44);
+      drawGridInterpFrame(ctx, ultUltraImg, 4, 360, 180, prog * 11, 11, midX, midY, len * 0.96, 250, ang, false, 0.98, true);
+    }
 
     if (fire > 0) {
       const curX = v.x + (tx - v.x) * fire;
@@ -1201,7 +1275,7 @@ function renderUltramanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: nu
 }
 
 
-function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, mioImg?: HTMLImageElement) {
+function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, mioImg?: HTMLImageElement, ultMioImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.78 ? 1 : Math.max(0.06, (1 - prog) / 0.22);
   const VIOLET = '#8c62ff';
@@ -1218,6 +1292,12 @@ function renderMioVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number,
     const cy = isUlt ? v.y : v.ty ?? v.y;
     const r = v.radius || (isUlt ? 420 : 165);
     const dropBounce = Math.abs(Math.sin(Math.min(1, prog * 2.2) * Math.PI)) * -28 * (1 - prog);
+
+    // Nano Banana 12-Frame S Mio Giant Bass Amp Sky-Drop Overdrive!
+    if (isUlt && ultMioImg && ultMioImg.complete && ultMioImg.naturalWidth > 0) {
+      const skyDropY = prog < 0.22 ? -140 * (1 - prog / 0.22) : dropBounce;
+      drawGridInterpFrame(ctx, ultMioImg, 4, 256, 256, prog * 11, 11, cx, cy - 48 + skyDropY, 430, 430, 0, false, 0.98, true);
+    }
 
     // Expanding seismic bass shockwave rings
     ctx.save();
@@ -1373,7 +1453,7 @@ function drawMahjongTileToken(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.restore();
 }
 
-function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, hnImg?: HTMLImageElement) {
+function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, hnImg?: HTMLImageElement, ultHnImg?: HTMLImageElement) {
   const sid = v.skillId || '';
   const alpha = prog < 0.8 ? 1 : Math.max(0.05, (1 - prog) / 0.2);
   const CRIMSON = '#ff1c4b';
@@ -1406,12 +1486,34 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
       drawSkyBeam(ctx, v.x, v.y, 88, 410, CRIMSON, s2);
       drawCounterRotatingHalos(ctx, v.x, v.y, 128, 300, 3, CRIMSON, GOLD, s2);
 
-      // Colossal 8-frame Smoothly Interpolated Thần Long · Huyết Ảnh!
-      const dragFrame = s2 * 7.0;
-      const surgeScale = 0.72 + Math.sin(s2 * Math.PI) * 0.42;
-      drawThanLongInterpFrame(ctx, hnImg, dragFrame, v.x + 18, v.y - 98, 480 * surgeScale, 300 * surgeScale, false, 0.98);
-      // Mirror echo Blood Dragon silhouette swirling opposite side for epic full-arena coverage
-      drawThanLongInterpFrame(ctx, hnImg, Math.max(0, dragFrame - 1.2), v.x - 42, v.y - 68, 360 * surgeScale, 225 * surgeScale, true, 0.62);
+      // Colossal 12-frame Nano Banana SSS Thần Long · Huyết Ảnh Summon soaring & lunging across the battlefield!
+      const surgeScale = 0.86 + Math.sin(s2 * Math.PI) * 0.28;
+      const lungeDist = s2 > 0.42 ? Math.sin(clamp01((s2 - 0.42) / 0.42) * Math.PI) * 145 : 0;
+      const dxL = Math.cos(ang) * lungeDist;
+      const dyL = Math.sin(ang) * lungeDist * 0.55;
+      const flipLeft = Math.cos(ang) < -0.25;
+      if (ultHnImg && ultHnImg.complete && ultHnImg.naturalWidth > 0) {
+        drawGridInterpFrame(
+          ctx,
+          ultHnImg,
+          4,
+          320,
+          240,
+          s2 * 11,
+          11,
+          v.x + dxL,
+          v.y - 84 + dyL,
+          580 * surgeScale,
+          435 * surgeScale,
+          0,
+          flipLeft,
+          1.0,
+          true
+        );
+      } else {
+        const dragFrame = s2 * 7.0;
+        drawThanLongInterpFrame(ctx, hnImg, dragFrame, v.x + 18 + dxL, v.y - 98 + dyL, 500 * surgeScale, 315 * surgeScale, flipLeft, 0.98);
+      }
 
       // 4 Erupting Blood Spike Pillars (Huyết Liên) around the perimeter
       for (let i = 0; i < 4; i++) {
@@ -1571,6 +1673,106 @@ function renderHuyetNhanVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: n
   ctx.restore();
 }
 
+/** SSR Exclusive VFX: Vương Lâm · Cổ Thần [SSR] (Trảm Nguyệt, Ma Trận, Huyết Ấn, Vực Thẳm & Phóng Rồng Máu) */
+function renderVuongLamVfx(ctx: CanvasRenderingContext2D, v: ActiveVfx, prog: number, vlImg?: HTMLImageElement) {
+  const sid = v.skillId || '';
+  const alpha = prog < 0.8 ? 1 : Math.max(0.05, (1 - prog) / 0.2);
+  const CRIMSON = '#e0164a';
+  const SCARLET = '#ff3868';
+  const GOLD = '#ffd070';
+  const ang = v.angle ?? (v.tx !== undefined && v.ty !== undefined ? Math.atan2(v.ty - v.y, v.tx - v.x) : 0);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // 1) ULTIMATE SSR: Phóng Rồng Máu · Cổ Thần (Surging directional Ancient Blood Dragon tearing 420px across battlefield!)
+  if (v.kind === 'vl_huyet_long' || sid === 'vl_phong_rong_mau' || v.kind === 'vankiem') {
+    const rad = Math.min(480, v.radius || 460);
+    if (prog < 0.16) drawTelegraphRing(ctx, v.x, v.y, rad * 0.75, CRIMSON, prog / 0.16);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.78, prog * Math.PI * 3.4, CRIMSON, 10, alpha);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.48, -prog * Math.PI * 4.5, GOLD, 6, alpha * 0.9);
+    // Ancient God Golden-Crimson Halo behind caster
+    drawCounterRotatingHalos(ctx, v.x, v.y - 26, 118, 220, 3, GOLD, CRIMSON, prog);
+    // Blood Formation eruption under caster
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 12, 260, 260, 0, false, 0.9, true, 128);
+
+    // Colossal Surging Blood Dragon racing forward along cast angle!
+    const travel = Math.min(1, prog * 1.18);
+    const surgeDist = 70 + travel * 290;
+    const dx = v.x + Math.cos(ang) * surgeDist;
+    const dy = v.y - 42 + Math.sin(ang) * surgeDist * 0.65;
+    const flipX = Math.cos(ang) < 0;
+    const drawRot = flipX ? ang - Math.PI : ang;
+    const scale = 0.85 + Math.sin(travel * Math.PI) * 0.35;
+    drawGridInterpFrame(ctx, vlImg, 4, 256, 160, prog * 7, 7, dx, dy, 540 * scale, 320 * scale, drawRot * 0.65, flipX, 1.0, true, 512);
+    // Secondary trailing blood dragon echo
+    if (prog > 0.14) {
+      const dx2 = v.x + Math.cos(ang) * (surgeDist - 95);
+      const dy2 = v.y - 34 + Math.sin(ang) * (surgeDist - 95) * 0.65;
+      drawGridInterpFrame(ctx, vlImg, 4, 256, 160, Math.max(0, prog * 7 - 1.4), 7, dx2, dy2, 410 * scale, 240 * scale, drawRot * 0.65, flipX, 0.58, true, 512);
+    }
+    // Impact shockwave explosion near end of dragon lunge
+    if (prog > 0.55) {
+      const ep = clamp01((prog - 0.55) / 0.45);
+      drawImpactFlashBurst(ctx, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 175, SCARLET, ep);
+      drawGridInterpFrame(ctx, vlImg, 8, 128, 128, 4 + ep * 3, 7, dx + Math.cos(ang) * 70, dy + Math.sin(ang) * 40, 320, 320, 0, false, 0.95, true, 256);
+    }
+    drawLingeringEmbers(ctx, dx, dy, 220, 18, [CRIMSON, SCARLET, GOLD, '#ffffff'], prog, 8.2);
+    ctx.restore();
+    return;
+  }
+
+  // 2) SKILL 2: Huyết Ấn (Triple Blood Seals & Crimson Ancient Sword Pillars)
+  if (v.kind === 'vl_huyet_an' || sid === 'vl_huyet_an_kiem' || v.kind === 'loiphap') {
+    const cx = v.tx ?? v.x;
+    const cy = v.ty ?? v.y;
+    const rad = Math.min(230, v.radius || 210);
+    if (prog < 0.18) drawTelegraphRing(ctx, cx, cy, rad, CRIMSON, prog / 0.18);
+    drawGroundRuneArray(ctx, cx, cy, rad * 0.88, prog * Math.PI * 3.0, CRIMSON, 8, alpha);
+    drawSkyBeam(ctx, cx, cy, 68, 340, CRIMSON, prog);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy - 38, rad * 1.45, rad * 1.45, 0, false, 1.0, true, 256);
+    drawLingeringEmbers(ctx, cx, cy, rad * 0.75, 12, [CRIMSON, GOLD, '#ffffff'], prog, 5.4);
+    ctx.restore();
+    return;
+  }
+
+  // 3) SKILL 1: Triệu Hồi Ma Trận (Dash + Blood Formation Pillar Eruption)
+  if (v.kind === 'vl_ma_tran' || sid === 'vl_trieu_hoi_ma_tran' || v.kind === 'hothe') {
+    const rad = Math.min(195, v.radius || 175);
+    drawGroundRuneArray(ctx, v.x, v.y, rad * 0.85, prog * Math.PI * 3.2, CRIMSON, 8, alpha);
+    drawCounterRotatingHalos(ctx, v.x, v.y - 18, 72, 145, 2, GOLD, CRIMSON, prog);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y - 22, rad * 1.5, rad * 1.5, 0, false, 0.98, true, 128);
+    drawLingeringEmbers(ctx, v.x, v.y, rad * 0.7, 10, [SCARLET, GOLD], prog, 4.1);
+    ctx.restore();
+    return;
+  }
+
+  // 4) SKILL 3: Vực Thẳm Huyết (Blood Abyss Vortex Heal)
+  if (v.kind === 'vl_vuc_tham' || sid === 'vl_vuc_tham_huyet' || v.kind === 'danhoi') {
+    drawGroundRuneArray(ctx, v.x, v.y, 130, -prog * Math.PI * 3.8, GOLD, 6, alpha);
+    drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, v.x, v.y + 4, 290, 175, 0, false, 0.96, true, 384);
+    drawLingeringEmbers(ctx, v.x, v.y - 18, 105, 12, [GOLD, SCARLET, '#ffffff'], prog, 3.3);
+    ctx.restore();
+    return;
+  }
+
+  // 5) BASIC ATTACK: Trảm Nguyệt (Crimson Crescent Wave traveling to target + impact pillar)
+  const dist = v.tx !== undefined && v.ty !== undefined ? Math.hypot(v.tx - v.x, v.ty - v.y) : 230;
+  const tx = v.tx ?? v.x + Math.cos(ang) * dist;
+  const ty = v.ty ?? v.y + Math.sin(ang) * dist;
+  const travel = Math.min(1, prog * 1.45);
+  const cx = v.x + (tx - v.x) * travel;
+  const cy = v.y - 22 + (ty - v.y) * travel;
+  const flipX = Math.cos(ang) < 0;
+  const drawRot = flipX ? ang - Math.PI : ang;
+  drawGridInterpFrame(ctx, vlImg, 8, 128, 128, prog * 7, 7, cx, cy, 155, 155, drawRot, flipX, 0.98, true, 0);
+  if (sid === 'basic_vl_combo3' || prog > 0.5) {
+    drawImpactFlashBurst(ctx, tx, ty - 18, sid === 'basic_vl_combo3' ? 92 : 52, SCARLET, clamp01((prog - 0.4) / 0.6));
+  }
+  drawLingeringEmbers(ctx, cx, cy + 8, 46, 6, [CRIMSON, GOLD, '#ffffff'], prog, 2.2);
+  ctx.restore();
+}
+
 export function renderUniqueSkillVfx(
   ctx: CanvasRenderingContext2D,
   v: ActiveVfx,
@@ -1619,7 +1821,7 @@ export function renderUniqueSkillVfx(
     ctx.fillStyle = urgent ? '#ffe875' : '#ff6884';
     ctx.strokeStyle = '#090c14';
     ctx.lineWidth = 3;
-    const warnTxt = urgent ? '⚠ NÉ NGAY!' : '⚠ CẢNH BÁO';
+    const warnTxt = urgent ? '[!] NÉ NGAY!' : '[!] CẢNH BÁO';
     ctx.strokeText(warnTxt, Math.round(v.x), Math.round(v.y + 4));
     ctx.fillText(warnTxt, Math.round(v.x), Math.round(v.y + 4));
     ctx.restore();
@@ -1628,6 +1830,20 @@ export function renderUniqueSkillVfx(
 
   // Special Skins & Signature Weapons exclusive animations across every skill & basic attack!
   const sidCheck = v.skillId || '';
+  if (
+    v.kind !== 'thien_kiep' &&
+    v.kind !== 'dotpha' &&
+    (v.casterSkinId === 'special_vuonglam' ||
+      v.kind === 'vl_tram_nguyet' ||
+      v.kind === 'vl_ma_tran' ||
+      v.kind === 'vl_huyet_an' ||
+      v.kind === 'vl_vuc_tham' ||
+      v.kind === 'vl_huyet_long' ||
+      sidCheck.startsWith('vl_'))
+  ) {
+    renderVuongLamVfx(ctx, v, prog, sheets?.vuongLam);
+    return true;
+  }
   if (
     v.kind !== 'thien_kiep' &&
     v.kind !== 'dotpha' &&
@@ -1641,7 +1857,7 @@ export function renderUniqueSkillVfx(
       sidCheck === 'bai_huyet_vuc' ||
       sidCheck === 'than_long_huyet_anh')
   ) {
-    renderHuyetNhanVfx(ctx, v, prog, sheets?.huyetNhan);
+    renderHuyetNhanVfx(ctx, v, prog, sheets?.huyetNhan, sheets?.ultHuyetNhan);
     return true;
   }
   if (
@@ -1655,7 +1871,7 @@ export function renderUniqueSkillVfx(
       sidCheck.startsWith('ultra_') ||
       sidCheck === 'color_timer_surge')
   ) {
-    renderUltramanVfx(ctx, v, prog, sheets?.ultraman);
+    renderUltramanVfx(ctx, v, prog, sheets?.ultraman, sheets?.ultUltraman);
     return true;
   }
   if (
@@ -1667,7 +1883,7 @@ export function renderUniqueSkillVfx(
       sidCheck.includes('bass') ||
       sidCheck.startsWith('mio_'))
   ) {
-    renderMioVfx(ctx, v, prog, sheets?.mio);
+    renderMioVfx(ctx, v, prog, sheets?.mio, sheets?.ultMio);
     return true;
   }
   if (
@@ -1683,7 +1899,7 @@ export function renderUniqueSkillVfx(
       sidCheck === 'tra_chieu_anh_dao' ||
       sidCheck === 'fuwa_fuwa_encore')
   ) {
-    renderYuiConcertVfx(ctx, v, prog, sheets?.yui);
+    renderYuiConcertVfx(ctx, v, prog, sheets?.yui, sheets?.ultYui);
     return true;
   }
   if (
@@ -1698,7 +1914,7 @@ export function renderUniqueSkillVfx(
       sidCheck === 'ngoc_lo_lien_hoa' ||
       sidCheck === 'cuu_thien_thanh_long')
   ) {
-    renderThanhHuyenVfx(ctx, v, prog, sheets?.thanhHuyen);
+    renderThanhHuyenVfx(ctx, v, prog, sheets?.thanhHuyen, sheets?.ultThanhHuyen);
     return true;
   }
 

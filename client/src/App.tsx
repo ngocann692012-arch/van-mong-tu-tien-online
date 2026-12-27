@@ -23,6 +23,7 @@ import type {
 import { AuthGate } from './components/AuthGate';
 import { GameCanvas, type ChatBubbleEntry, type ForceSyncState, type RemoteMovePacket } from './components/GameCanvas';
 import { GameModals } from './components/GameModals';
+import type { StoneResultPayload } from './components/MinigamesModal';
 import { GlitchDialogueOverlay, NpcDialogueModal } from './components/GlitchAndNpcModal';
 import {
   LastBreathOverlay,
@@ -84,6 +85,7 @@ export function App() {
   const [kernelLogs, setKernelLogs] = useState<{ id: string; commandText: string; lines: string[]; kind: string; expiresAt: number }[]>([]);
   const [kickedCommandText, setKickedCommandText] = useState<string>('/kick @player');
   const [activeGuide, setActiveGuide] = useState<GuidePayload | null>(null);
+  const [lastStoneResult, setLastStoneResult] = useState<StoneResultPayload | null>(null);
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
   const [autoTarget, setAutoTarget] = useState<{ x: number; y: number } | null>(null);
 
@@ -192,7 +194,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261226-v4';
+    const APP_CLIENT_REV = '20261227-v5';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -291,11 +293,17 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
                   sfx.mioBass(v.skillId || v.kind);
                 } else if (
                   v.casterSkinId === 'special_huyetnhan' ||
+                  v.casterSkinId === 'special_vuonglam' ||
                   v.kind === 'huyet_trao' ||
                   v.kind === 'huyet_lien' ||
                   v.kind === 'huyet_an' ||
                   v.kind === 'vuc_huyet' ||
-                  v.kind === 'than_long'
+                  v.kind === 'than_long' ||
+                  v.kind === 'vl_tram_nguyet' ||
+                  v.kind === 'vl_ma_tran' ||
+                  v.kind === 'vl_huyet_an' ||
+                  v.kind === 'vl_vuc_tham' ||
+                  v.kind === 'vl_huyet_long'
                 ) {
                   sfx.huyetNhan(v.skillId || v.kind);
                 } else if (v.kind === 'unknown_slash' || v.kind === 'unknown_beam' || v.kind === 'unknown_pillar' || v.kind === 'unknown_vortex') {
@@ -344,7 +352,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             sfx.pickup();
             setActiveGuide(msg.guide);
             showToast(
-              `📖 Admin ${msg.guide.senderName || ''} vừa gửi bảng hướng dẫn cho bạn!`,
+              `Admin ${msg.guide.senderName || ''} vừa gửi bảng hướng dẫn cho bạn!`,
               'gold'
             );
             break;
@@ -371,7 +379,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
               setGlitchPhase('none');
               sfx.pickup();
               showToastRef.current(
-                `🔑 Đã thu hồi [${msg.itemName}] (+${msg.spiritStones.toLocaleString('en-US')} Đá & +${msg.immortalJade.toLocaleString('en-US')} Ngọc) về Sảnh!`,
+                `Đã thu hồi [${msg.itemName}] (+${msg.spiritStones.toLocaleString('en-US')} Đá & +${msg.immortalJade.toLocaleString('en-US')} Ngọc) về Sảnh!`,
                 'gold'
               );
             }, 1050);
@@ -413,9 +421,20 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
               window.setTimeout(() => setArchitectWarning(null), 9500);
             }
             showToastRef.current(
-              `🌕 HOÀN TẤT SS2! Giải cứu 3 NPC & nhận [${msg.titleName}] + ${msg.spiritStones.toLocaleString('en-US')} Đá + ${msg.immortalJade.toLocaleString('en-US')} Ngọc!`,
+              `HOÀN TẤT SS2! Giải cứu 3 NPC & nhận [${msg.titleName}] + ${msg.spiritStones.toLocaleString('en-US')} Đá + ${msg.immortalJade.toLocaleString('en-US')} Ngọc!`,
               'gold'
             );
+            break;
+          case 'minigame_stone_result':
+            setLastStoneResult({
+              tier: msg.tier,
+              outcome: msg.outcome,
+              label: msg.label,
+              spiritStones: msg.spiritStones,
+              immortalJade: msg.immortalJade,
+              itemId: msg.itemId,
+              itemQty: msg.itemQty,
+            });
             break;
           case 'toast':
             showToastRef.current(msg.text, msg.tone || 'info');
@@ -496,6 +515,11 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
       } else if (e.key.toLowerCase() === 'q') {
         sfx.healPotion();
         sendMsg({ type: 'quick_heal' });
+      } else if (e.key.toLowerCase() === 'e') {
+        if ((self.overdriveCharge || 0) >= 100 && (self.overdriveUntil || 0) <= Date.now()) {
+          sfx.breakthrough();
+          sendMsg({ type: 'activate_overdrive' });
+        }
       } else if (e.key === 'Escape') {
         setActiveModal(null);
         setActiveNpcDialogue(null);
@@ -732,7 +756,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             pointerEvents: 'none',
           }}
         >
-          🖌 Thần Bút Hoạ Đạo đang bật: Kéo chuột / ngón tay trên bản đồ để vẽ tự do!
+          Thần Bút Hoạ Đạo đang bật: Kéo chuột / ngón tay trên bản đồ để vẽ tự do!
         </div>
       )}
 
@@ -769,6 +793,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         unknownBoss={entities.find((e) => e.kind === 'unknown_boss' && e.respawnAt <= Date.now()) || null}
         onLeaveGlitch={() => sendMsg({ type: 'leave_glitch_world' })}
         onQuickHeal={handleQuickHeal}
+        onActivateOverdrive={() => sendMsg({ type: 'activate_overdrive' })}
         onOpenGuide={() => setActiveGuide({ mode: 'full', stepIndex: 0 })}
         nearbyNpc={
           nearbyNpc && (nearbyNpc.worldId || 'sect') === (self.worldId || 'sect')
@@ -847,6 +872,8 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         onTestFakeBrick={() =>
           setFakeBrickState({ commandText: 'sudo dd if=/dev/tam_nguyet of=/dev/bootloader --force-brick' })
         }
+        lastStoneResult={lastStoneResult}
+        onClearStoneResult={() => setLastStoneResult(null)}
       />
 
       {activeNpcDialogue && (
@@ -867,12 +894,12 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
               const next = [...prev, npc];
               if (next.length < 3) {
                 showToastRef.current(
-                  `🩸 ${npc === 'elder' ? 'Trưởng Lão' : npc === 'merchant' ? 'Chưởng Quỹ' : 'Thanh Huyền'} đột ngột biến mất để lại vũng dịch tím! (${next.length}/3 NPC)`,
+                  `${npc === 'elder' ? 'Trưởng Lão' : npc === 'merchant' ? 'Chưởng Quỹ' : 'Thanh Huyền'} đột ngột biến mất để lại vũng dịch tím! (${next.length}/3 NPC)`,
                   'error'
                 );
               } else {
                 showToastRef.current(
-                  '🌑 CẢ 3 NPC ĐÃ BIẾN MẤT!! Bầu trời Tông Môn nhuộm máu — [Vết Nứt Tam Nguyệt] đã mở giữa Đại Điện!',
+                  'CẢ 3 NPC ĐÃ BIẾN MẤT!! Bầu trời Tông Môn nhuộm máu — [Vết Nứt Tam Nguyệt] đã mở giữa Đại Điện!',
                   'gold'
                 );
               }

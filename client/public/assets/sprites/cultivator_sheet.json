@@ -61,6 +61,12 @@
       "label": "Thần Toán · Huyết Nhãn [SSS]",
       "gender": "male",
       "adminOnly": true
+    },
+    {
+      "id": "special_vuonglam",
+      "label": "Vương Lâm · Cổ Thần [SSR]",
+      "gender": "male",
+      "adminOnly": true
     }
   ],
   "animations": {

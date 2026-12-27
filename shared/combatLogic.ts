@@ -501,6 +501,66 @@ export function executeBasicAttack(
     return true;
   }
 
+  // 11. CỔ THẦN MA ẤN (Vương Lâm · Cổ Thần [SSR]): Trảm Nguyệt + 3rd-hit Huyết Ấn detonator!
+  if (weapon.id === 'co_than_an') {
+    const combo = p.comboCount || 0;
+    const isSealBurst = combo % 3 === 2;
+    p.comboCount = combo + 1;
+    const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 255;
+    const impactY = nearest ? nearest.target.y : p.y + Math.sin(ang) * 255;
+    const splashR = isSealBurst ? 175 : b.aoeRadius || 125;
+
+    cb.pushVfx({
+      id: crypto.randomUUID(),
+      kind: isSealBurst ? 'vl_huyet_an' : 'vl_tram_nguyet',
+      skillId: isSealBurst ? 'basic_vl_combo3' : basicSkillId,
+      casterSkinId: p.skinId,
+      x: p.x,
+      y: p.y,
+      tx: impactX,
+      ty: impactY,
+      angle: ang,
+      radius: splashR,
+      color: isSealBurst ? '#fbbf24' : weapon.color,
+    });
+
+    if (isSealBurst) {
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 48, text: 'CỔ THẦN HUYẾT ẤN!', color: '#fbbf24', kind: 'crit' });
+    }
+
+    for (const e of entities) {
+      if (e.worldId !== p.worldId) continue;
+      if (Math.hypot(e.x - impactX, e.y - impactY) <= splashR || pointToSegDist(e.x, e.y, p.x, p.y, impactX, impactY) <= 68) {
+        const isCrit = Math.random() < b.critChance + critBonus || isSealBurst;
+        const mult = b.damageMult * (isSealBurst ? 1.58 : 1) * dmgFactor;
+        const dmg = Math.round(p.atk * mult * (isCrit ? b.critMult : 1));
+        cb.damageEntity(e.id, dmg, isCrit);
+        totalDealt += dmg;
+      }
+    }
+    if (p.worldId === 'pvp') {
+      for (const op of enemies) {
+        if (op.id === p.id || op.worldId !== 'pvp' || op.godMode) continue;
+        if (Math.hypot(op.x - impactX, op.y - impactY) <= splashR || pointToSegDist(op.x, op.y, p.x, p.y, impactX, impactY) <= 68) {
+          const isCrit = Math.random() < b.critChance + critBonus || isSealBurst;
+          const mult = b.damageMult * (isSealBurst ? 1.58 : 1) * dmgFactor;
+          const dmg = Math.round(p.atk * mult * (isCrit ? b.critMult : 1));
+          cb.damagePlayer(op.id, dmg, isCrit);
+          totalDealt += dmg;
+          if (isCrit && p.critStunChance && Math.random() * 100 < p.critStunChance) {
+            cb.onStunTarget?.(op.id, 1600);
+          }
+        }
+      }
+    }
+    if (totalDealt > 0 && b.lifestealPct) {
+      const heal = Math.max(14, Math.round(totalDealt * b.lifestealPct * (isSealBurst ? 1.3 : 0.75)));
+      cb.healSelf(heal, isSealBurst ? 20 : 0);
+      cb.pushText({ id: crypto.randomUUID(), x: p.x, y: p.y - 34, text: `+${heal} KH`, color: '#ff6e8a', kind: 'heal' });
+    }
+    return true;
+  }
+
   // 4, 5 & 9. PHÁP / HOẠ / NGỌC LONG: Ranged Projectile with Splash AoE at impact!
   if (weapon.id === 'phap' || weapon.id === 'hoa' || weapon.id === 'ngoclong') {
     const impactX = nearest ? nearest.target.x : p.x + Math.cos(ang) * 235;

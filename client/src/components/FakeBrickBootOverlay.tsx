@@ -238,16 +238,16 @@ export const FakeBrickBootOverlay: React.FC<FakeBrickBootOverlayProps> = ({
 
     const timers: number[] = [];
     if (brand === 'windows') {
-      // Instant cut -> REAL Windows BSOD (1.5s) -> Black cut -> REAL Windows boot logo hang
+      // Instant cut → REAL Windows BSOD (1.5s) → Black cut → REAL Windows boot logo hang
       timers.push(window.setTimeout(() => setStage('bsod'), 320));
       timers.push(window.setTimeout(() => setStage('poweroff'), 1820));
       timers.push(window.setTimeout(() => setStage('boot_hang'), 2180));
     } else {
-      // Instant power-off black cut (0.45s) -> 5.0s frozen REAL full-screen OEM boot screenshot
+      // Instant power-off black cut (0.45s) → 5.0s frozen REAL full-screen OEM boot screenshot
       timers.push(window.setTimeout(() => setStage('boot_hang'), 450));
     }
 
-    // After ~5s realistic hang -> REAL Canvas ImageData memory-conflict glitch -> auto-closes back to boss!
+    // After ~5s realistic hang → REAL Canvas ImageData memory-conflict glitch → auto-closes back to boss!
     timers.push(
       window.setTimeout(() => {
         setStage('glitch_shatter');

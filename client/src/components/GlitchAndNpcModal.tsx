@@ -148,10 +148,10 @@ export const GlitchDialogueOverlay: React.FC<GlitchDialogueOverlayProps> = ({
             {zalgoify('ITEM_INTERCEPT :: SS2_KEY_0x7FFF', 1)}
           </div>
           <div style={{ fontSize: 18, fontWeight: 700, color: '#67ffcb' }}>
-            {zalgoify('🔑 CHÌA KHÓA SS2 — TELEPORT_ERR!', 2)}
+            {zalgoify('CHÌA KHÓA SS2 — TELEPORT_ERR!', 2)}
           </div>
           <div style={{ fontSize: 11, color: '#ff52a8', marginTop: 6 }}>
-            {zalgoify('FRAME_LOCK 1000ms -> SECT_HALL...', 1)}
+            {zalgoify('FRAME_LOCK 1000ms → SECT_HALL...', 1)}
           </div>
         </div>
       </div>
@@ -484,15 +484,15 @@ interface NpcDialogueModalProps {
 }
 
 const RITUAL_PROMPTS: Record<'npc_elder' | 'npc_alchemist' | 'npc_merchant', { id: 'elder' | 'alchemist' | 'merchant'; label: string }> = {
-  npc_elder: { id: 'elder', label: '🩸 [Nghi Thức Tam Nguyệt] "Vì sao giọng ngài giống hệt Chưởng Quỹ?"' },
-  npc_merchant: { id: 'merchant', label: '🩸 [Nghi Thức Tam Nguyệt] "Bên dưới nón rơm... có bao nhiêu con mắt?"' },
-  npc_alchemist: { id: 'alchemist', label: '🩸 [Nghi Thức Tam Nguyệt] "Thanh Huyền... trong lò đan đang nấu thứ gì?"' },
+  npc_elder: { id: 'elder', label: '[Nghi Thức Tam Nguyệt] "Vì sao giọng ngài giống hệt Chưởng Quỹ?"' },
+  npc_merchant: { id: 'merchant', label: '[Nghi Thức Tam Nguyệt] "Bên dưới nón rơm... có bao nhiêu con mắt?"' },
+  npc_alchemist: { id: 'alchemist', label: '[Nghi Thức Tam Nguyệt] "Thanh Huyền... trong lò đan đang nấu thứ gì?"' },
 };
 
 const ARCHITECT_TRAUMA_LINES: Record<'npc_elder' | 'npc_alchemist' | 'npc_merchant', string> = {
-  npc_elder: '⚠️ [Hậu Chấn SS2]: "Đa tạ ngươi đã chặt đứt dây rối... nhưng ta vẫn nghe tiếng gõ phím của [Kẻ Biên Dịch] vang vọng từ Tầng Mã Gốc (SS3)."',
-  npc_merchant: '⚠️ [Hậu Chấn SS2]: "Khách quý... từ hôm thoát khỏi khối thịt đó, ta không dám đội nón rơm vào ban đêm nữa. Quầy Đổi Thưởng SS1/SS2 luôn mở sẵn cho ngươi!"',
-  npc_alchemist: '⚠️ [Hậu Chấn SS2]: "Đạo hữu... bàn tay khổng lồ sau lưng Tam Nguyệt đã khắc tên ngươi rồi. Hãy giữ kỹ Vật Phẩm Ẩn (?) trước khi SS3 mở cửa."',
+  npc_elder: '[Hậu Chấn SS2]: "Đa tạ ngươi đã chặt đứt dây rối... nhưng ta vẫn nghe tiếng gõ phím của [Kẻ Biên Dịch] vang vọng từ Tầng Mã Gốc (SS3)."',
+  npc_merchant: '[Hậu Chấn SS2]: "Khách quý... từ hôm thoát khỏi khối thịt đó, ta không dám đội nón rơm vào ban đêm nữa. Quầy Đổi Thưởng SS1/SS2 luôn mở sẵn cho ngươi!"',
+  npc_alchemist: '[Hậu Chấn SS2]: "Đạo hữu... bàn tay khổng lồ sau lưng Tam Nguyệt đã khắc tên ngươi rồi. Hãy giữ kỹ Vật Phẩm Ẩn (?) trước khi SS3 mở cửa."',
 };
 
 /**
@@ -792,7 +792,7 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
                 whiteSpace: 'normal',
               }}
             >
-              🌑 [Admin Quick] Vào thẳng Huyết Nguyệt SS2
+              [Admin Quick] Vào thẳng Huyết Nguyệt SS2
             </button>
           )}
         </div>

@@ -3,7 +3,7 @@ import { type SeaWorldId, isSeaWorld, getSeaMapDef } from './seaMaps.js';
 export const WORLD_WIDTH = 3840;
 export const WORLD_HEIGHT = 2160;
 
-export type WeaponId = 'kiem' | 'dao' | 'thuong' | 'phap' | 'hoa' | 'cung' | 'quat' | 'guitar' | 'ngoclong' | 'spacium' | 'bass' | 'huyet_bai';
+export type WeaponId = 'kiem' | 'dao' | 'thuong' | 'phap' | 'hoa' | 'cung' | 'quat' | 'guitar' | 'ngoclong' | 'spacium' | 'bass' | 'huyet_bai' | 'co_than_an';
 export type SkillSlotId = 's1' | 's2' | 's3' | 's4';
 
 export type VfxKind =
@@ -39,6 +39,11 @@ export type VfxKind =
   | 'huyet_an'
   | 'vuc_huyet'
   | 'than_long'
+  | 'vl_tram_nguyet'
+  | 'vl_ma_tran'
+  | 'vl_huyet_an'
+  | 'vl_vuc_tham'
+  | 'vl_huyet_long'
   | 'unknown_slash'
   | 'unknown_beam'
   | 'unknown_pillar'
@@ -1146,6 +1151,96 @@ export const WEAPONS: WeaponDef[] = [
       },
     ],
   },
+  {
+    id: 'co_than_an',
+    name: 'Cổ Thần Ấn',
+    weaponLabel: 'Cổ Thần Ma Ấn · Vương Lâm [SSR]',
+    sectName: 'Vương Lâm · Cổ Thần [SSR]',
+    title: 'Huyết Ma · Cổ Thần · Ngạo Thiên',
+    color: '#e0245e',
+    accent: '#ffd070',
+    requiredSkinId: 'special_vuonglam',
+    mechanicTitle: 'Độc Quyền SSR · Trảm Nguyệt · Ma Trận & Phóng Rồng Máu Cổ Thần',
+    mechanicDesc: 'Thần ấn độc quyền của Vương Lâm · Cổ Thần [SSR]. Đánh thường chém Trảm Nguyệt huyết sắc; đòn thứ 3 kích nổ Huyết Ấn kiếm trụ + hút 12% máu!',
+    stats: { atk: 100, range: 95, control: 95, sustain: 93 },
+    basicAttack: {
+      name: 'TRẢM NGUYỆT',
+      desc: 'Phóng lưỡi trăng huyết sắc Trảm Nguyệt tầm 410px; đòn thứ 3 kích nổ Huyết Ấn cổ thần bạo kích & hút 12% KH.',
+      cooldownMs: 245,
+      range: 410,
+      damageMult: 1.18,
+      vfx: 'vl_tram_nguyet',
+      critChance: 0.33,
+      critMult: 1.88,
+      aoeRadius: 120,
+      lifestealPct: 0.12,
+      comboEvery: 3,
+    },
+    skills: [
+      {
+        slot: 's1',
+        id: 'vl_trieu_hoi_ma_tran',
+        name: 'Ma Trận',
+        hotkey: '1',
+        mpCost: 52,
+        cooldownMs: 6400,
+        damageMult: 1.7,
+        color: '#ff2858',
+        vfx: 'vl_ma_tran',
+        behavior: 'dash_shield',
+        range: 290,
+        dashPx: 195,
+        aoeRadius: 175,
+        description: 'Lướt 195px khai mở Triệu Hồi Ma Trận Cổ Thần bùng cột huyết quang & hộ thể giảm 50% sát thương 6s.',
+      },
+      {
+        slot: 's2',
+        id: 'vl_huyet_an_kiem',
+        name: 'Huyết Ấn',
+        hotkey: '2',
+        mpCost: 85,
+        cooldownMs: 3600,
+        damageMult: 3.1,
+        color: '#ff1c4b',
+        vfx: 'vl_huyet_an',
+        behavior: 'aoe_targeted',
+        range: 490,
+        aoeRadius: 210,
+        description: 'Giáng Tam Kiếm Huyết Ấn cổ thần chấn nổ mục tiêu phạm vi 210px.',
+      },
+      {
+        slot: 's3',
+        id: 'vl_vuc_tham_huyet',
+        name: 'Vực Thẳm',
+        hotkey: '3',
+        mpCost: 42,
+        cooldownMs: 5600,
+        damageMult: 0,
+        color: '#ffd070',
+        vfx: 'vl_vuc_tham',
+        behavior: 'heal',
+        range: 0,
+        description: 'Mở Vực Thẳm Huyết hấp thu thiên địa huyết khí hồi 44% Khí Huyết và 40% Linh Lực tức thì.',
+      },
+      {
+        slot: 's4',
+        id: 'vl_phong_rong_mau',
+        name: 'Huyết Long',
+        hotkey: '4',
+        mpCost: 140,
+        cooldownMs: 6800,
+        damageMult: 4.5,
+        color: '#e0164a',
+        vfx: 'vl_huyet_long',
+        behavior: 'aoe_self',
+        range: 500,
+        aoeRadius: 480,
+        lifestealPct: 0.16,
+        knockbackPx: 115,
+        description: 'TUYỆT KỸ SSR: Phóng Rồng Máu Cổ Thần gào thét lao xuyên chiến trường 480px + nổ sóng huyết chấn & hút 16% máu!',
+      },
+    ],
+  },
 ];
 
 export const WEAPON_MAP: Record<WeaponId, WeaponDef> = Object.fromEntries(
@@ -1182,7 +1277,8 @@ export type SkinId =
   | 'special_thanhhuyen'
   | 'special_ultraman'
   | 'special_mio'
-  | 'special_huyetnhan';
+  | 'special_huyetnhan'
+  | 'special_vuonglam';
 
 export interface SkinDef {
   id: SkinId;
@@ -1257,6 +1353,17 @@ export const SKINS: SkinDef[] = [
     signatureWeaponId: 'huyet_bai',
     portraitUrl: '/assets/sprites/huyetnhan_portrait.png?v=1',
     tagline: 'Vũ khí riêng: Huyết Bài Thiên Cơ · Nhãn Giới & Tuyệt Kỹ Thần Long Huyết Ảnh',
+  },
+  {
+    id: 'special_vuonglam',
+    label: 'Vương Lâm · Cổ Thần [SSR]',
+    gender: 'male',
+    row: 11,
+    accent: '#e0245e',
+    adminOnly: true,
+    signatureWeaponId: 'co_than_an',
+    portraitUrl: '/assets/sprites/vuonglam_portrait.png?v=1',
+    tagline: 'Vũ khí riêng: Cổ Thần Ma Ấn · Trảm Nguyệt, Ma Trận & Phóng Rồng Máu Cổ Thần',
   },
 ];
 

@@ -86,7 +86,7 @@ export function drawConflictGlitchTitle(
   // Compute badge box around centered text
   bctx.font = 'bold 12px "Pixelify Sans", monospace';
   bctx.textAlign = 'center';
-  const labelClean = isBlood ? `☾ ${displayText} ☽` : `▓ ${displayText} ▓`;
+  const labelClean = isBlood ? `${displayText} ` : `▓ ${displayText} ▓`;
   const boxW = Math.min(bw - 8, Math.ceil(bctx.measureText(labelClean).width + 18));
   const boxX = Math.round((bw - boxW) / 2);
   const boxY = 2;
@@ -216,7 +216,7 @@ export const GlitchTitleBadge: React.FC<GlitchTitleBadgeProps> = ({
   const { burst, heavy, displayText, rogueText, r1, r2 } = buildConflictGlitchState(text, seed);
   const sliceTop = Math.floor(r1 * 55);
   const sliceBot = Math.max(5, 72 - sliceTop);
-  const prefix = variant === 'blood_moon' ? '☾' : '▓';
+  const prefix = variant === 'blood_moon' ? '' : '▓';
 
   return (
     <span

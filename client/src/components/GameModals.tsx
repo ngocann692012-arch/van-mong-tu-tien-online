@@ -59,6 +59,7 @@ import type {
 import type { ModalId } from './HudOverlay';
 import { BreakthroughTrialModal } from './BreakthroughTrialModal';
 import { SeaWorldPanel } from './SeaWorldPanel';
+import { MinigamesModal, type StoneResultPayload } from './MinigamesModal';
 import { isSeaWorld } from '../../../shared/seaMaps';
 import { sfx } from '../utils/sfx';
 
@@ -94,6 +95,8 @@ interface Props {
   initialBagTab?: 'bag' | 'market';
   onOpenSs2Intro?: () => void;
   onTestFakeBrick?: () => void;
+  lastStoneResult?: StoneResultPayload | null;
+  onClearStoneResult?: () => void;
 }
 
 export const GameModals: React.FC<Props> = ({
@@ -128,6 +131,8 @@ export const GameModals: React.FC<Props> = ({
   initialBagTab,
   onOpenSs2Intro,
   onTestFakeBrick,
+  lastStoneResult = null,
+  onClearStoneResult,
 }) => {
   const [bagTab, setBagTab] = useState<'bag' | 'market'>(initialBagTab || 'bag');
   useEffect(() => {
@@ -165,7 +170,7 @@ export const GameModals: React.FC<Props> = ({
           style={{ fontSize: 10, padding: '1px 6px' }}
           onClick={() => copyPlayerId(displayId)}
         >
-          {copiedProfileId === displayId ? '✓ Đã Copy' : '📋 Copy'}
+          {copiedProfileId === displayId ? 'Đã Copy' : 'Copy'}
         </button>
       </div>
     );
@@ -277,7 +282,7 @@ export const GameModals: React.FC<Props> = ({
     profile: 'HỒ SƠ ĐẠO HỮU · CHỈ SỐ & TUỲ CHỈNH',
     inspect: `HỒ SƠ ĐẠO HỮU: ${inspectedPlayer?.name || 'Đạo Hữu'}`,
     daily: 'ĐIỂM DANH HÀNG NGÀY · PHÚC LỢI 7 NGÀY',
-    breakthrough: '⚡ THỬ THÁCH ĐỘT PHÁ · VẤN ĐẠO TÂM & THIÊN KIẾP',
+    breakthrough: 'THỬ THÁCH ĐỘT PHÁ · VẤN ĐẠO TÂM & THIÊN KIẾP',
     tuluyen: 'TU LUYỆN & CẢNH GIỚI',
     congphap: 'TÀNG KINH CÁC · CÔNG PHÁP',
     luyendan: 'LUYỆN ĐAN CÁC · ĐAN LÔ',
@@ -286,9 +291,10 @@ export const GameModals: React.FC<Props> = ({
     nhiemvu: 'NHIỆM VỤ TÔNG MÔN',
     hanhtrang: 'HÀNH TRANG & CHỢ ĐEN',
     leaderboard: 'BẢNG PHONG THẦN (BXH)',
-    admin: '👑 THẦN QUYỀN ADMIN · ĐẠO TỔ',
+    admin: 'THẦN QUYỀN ADMIN · ĐẠO TỔ',
     map: self.worldId === 'pvp' ? 'BẢN ĐỒ ĐẤU TRƯỜNG PVP' : 'BẢN ĐỒ VÂN MỘNG SƠN',
-    sea: '🌊 THIÊN QUYẾT HẢI ĐỒ · 13 LINH VỰC',
+    sea: 'THIÊN QUYẾT HẢI ĐỒ · 13 LINH VỰC',
+    minigames: 'DU HÍ TU TIÊN · MINIGAME & THIÊN TƯỢNG',
     settings: 'CÀI ĐẶT HỆ THỐNG',
   };
 
@@ -310,7 +316,7 @@ export const GameModals: React.FC<Props> = ({
           top: '50%',
           left: '50%',
           transform: 'translate(-50%, -50%)',
-          width: modal === 'map' || modal === 'sea' ? 'min(820px, 95vw)' : 'min(580px, 94vw)',
+          width: modal === 'map' || modal === 'sea' ? 'min(820px, 95vw)' : modal === 'minigames' ? 'min(700px, 95vw)' : 'min(580px, 94vw)',
           maxHeight: '82vh',
           display: 'flex',
           flexDirection: 'column',
@@ -339,6 +345,16 @@ export const GameModals: React.FC<Props> = ({
             <BreakthroughTrialModal self={self} entities={entities} onSend={onSend} onClose={onClose} />
           )}
 
+          {modal === 'minigames' && (
+            <MinigamesModal
+              self={self}
+              onSend={onSend}
+              onClose={onClose}
+              lastStoneResult={lastStoneResult}
+              onClearStoneResult={() => onClearStoneResult?.()}
+            />
+          )}
+
           {modal === 'profile' && (() => {
             const wDef = WEAPON_MAP[self.weaponId || 'kiem'] || WEAPONS[0];
             const tDef = TITLE_MAP[self.titleId || 'tan_tu'] || TITLES[0];
@@ -364,11 +380,11 @@ export const GameModals: React.FC<Props> = ({
                 <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                   {(
                     [
-                      ['overview', '👤 Hồ Sơ & Đạo Lữ'],
-                      ['stats', `🎯 Tiềm Năng${(self.statPointsFree || 0) > 0 ? ` (+${self.statPointsFree})` : ''}`],
-                      ['forge', '⚒ Pháp Bảo (4 Ô)'],
-                      ['tower', `🗼 Tháp Trấn Ma (T.${self.towerFloor || 0})`],
-                      ['achievements', `🏅 Thành Tựu${claimableAchCount > 0 ? ` (${claimableAchCount}!)` : ''}`],
+                      ['overview', 'Hồ Sơ & Đạo Lữ'],
+                      ['stats', `Tiềm Năng${(self.statPointsFree || 0) > 0 ? ` (+${self.statPointsFree})` : ''}`],
+                      ['forge', 'Pháp Bảo (4 Ô)'],
+                      ['tower', `Tháp Trấn Ma (T.${self.towerFloor || 0})`],
+                      ['achievements', `Thành Tựu${claimableAchCount > 0 ? ` (${claimableAchCount}!)` : ''}`],
                     ] as const
                   ).map(([tid, label]) => (
                     <button
@@ -394,7 +410,7 @@ export const GameModals: React.FC<Props> = ({
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                         <div>
                           <div style={{ fontSize: 14, fontWeight: 700, color: '#f5c451' }}>
-                            🎯 Điểm Tiềm Năng · Lv.{self.level || 1} / {MAX_LEVEL}
+                            <PixelIcon name="minigame" size={13} /> Điểm Tiềm Năng · Lv.{self.level || 1} / {MAX_LEVEL}
                           </div>
                           <div style={{ fontSize: 11, color: '#9aa8c7' }}>
                             Mỗi lần lên Level nhận +3 điểm tự cộng vào 4 nhánh để xây lối chơi riêng!
@@ -412,7 +428,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'reset_stats' });
                             }}
                           >
-                            ♻ Tẩy Điểm ({(self.level || 1) < 30 || self.role === 'admin' ? 'Miễn phí' : '500 Đá'})
+                            Tẩy Điểm ({(self.level || 1) < 30 || self.role === 'admin' ? 'Miễn phí' : '500 Đá'})
                           </button>
                         </div>
                       </div>
@@ -465,7 +481,7 @@ export const GameModals: React.FC<Props> = ({
                   <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                       <div>
-                        <div style={{ fontSize: 14, fontWeight: 700, color: '#f5c451' }}>⚒ Lò Rèn Pháp Bảo &amp; Trang Bị (4 Ô)</div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: '#f5c451' }}><PixelIcon name="sword" size={13} /> Lò Rèn Pháp Bảo &amp; Trang Bị (4 Ô)</div>
                         <div style={{ fontSize: 11, color: '#9aa8c7' }}>
                           Dùng Linh Thạch &amp; Yêu Đan (đang có {self.inventory['yeu_dan'] || 0} Yêu Đan) để rèn nâng bậc trang bị từ Phàm → Tiên Phẩm!
                         </div>
@@ -509,8 +525,8 @@ export const GameModals: React.FC<Props> = ({
                               }}
                             >
                               {(eq?.tier || 0) >= 20
-                                ? '✦ Đã Đạt Bậc Tối Đa (+20)'
-                                : `⚒ Rèn Bậc +${(eq?.tier || 0) + 1} (${cost.spiritStones.toLocaleString('en-US')} Đá · ${cost.yeuDan} Yêu Đan)`}
+                                ? 'Đã Đạt Bậc Tối Đa (+20)'
+                                : `Rèn Bậc +${(eq?.tier || 0) + 1} (${cost.spiritStones.toLocaleString('en-US')} Đá · ${cost.yeuDan} Yêu Đan)`}
                             </button>
                           </div>
                         );
@@ -526,7 +542,7 @@ export const GameModals: React.FC<Props> = ({
                     <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <div>
-                          <div style={{ fontSize: 15, fontWeight: 700, color: '#52e8b8' }}>🗼 Tháp Trấn Ma Vô Tận (1 → 200 Tầng)</div>
+                          <div style={{ fontSize: 15, fontWeight: 700, color: '#52e8b8' }}><PixelIcon name="tower" size={13} /> Tháp Trấn Ma Vô Tận (1 → 200 Tầng)</div>
                           <div style={{ fontSize: 12, color: '#c4d4f5', marginTop: 2 }}>
                             Kỷ lục của bạn: <strong style={{ color: '#ffe27a' }}>Tầng {self.towerFloor || 0}</strong> · Nguồn cày <strong>EXP lên Lv.100</strong> &amp; Tiên Ngọc nhanh nhất!
                           </div>
@@ -544,7 +560,7 @@ export const GameModals: React.FC<Props> = ({
                         </div>
                         <div style={{ flex: 1, minWidth: 180 }}>
                           <div style={{ fontSize: 14, fontWeight: 700, color: '#ffe27a' }}>
-                            {fDef.isMilestone ? '⭐ TẦNG MỐC · ' : ''}{fDef.bossName}
+                            {fDef.isMilestone ? '* TẦNG MỐC · ' : ''}{fDef.bossName}
                           </div>
                           <div style={{ fontSize: 11, color: '#ff8ea2', marginTop: 3 }}>
                             HP: {fDef.hp.toLocaleString('en-US')} · Công: {fDef.atk.toLocaleString('en-US')}
@@ -562,7 +578,7 @@ export const GameModals: React.FC<Props> = ({
                             onClose();
                           }}
                         >
-                          🗼 VÀO TẦNG {nextFl}
+                          VÀO TẦNG {nextFl}
                         </button>
                       </div>
                     </div>
@@ -572,7 +588,7 @@ export const GameModals: React.FC<Props> = ({
                 {profileTab === 'achievements' && (
                   <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ fontSize: 14, fontWeight: 700, color: '#f5c451' }}>
-                      🏅 Thành Tựu &amp; Mốc Thưởng Level (Lv.10 → Lv.100)
+                      <PixelIcon name="trophy" size={13} /> Thành Tựu &amp; Mốc Thưởng Level (Lv.10 → Lv.100)
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(235px, 1fr))', gap: 8 }}>
                       {ACHIEVEMENTS.map((ach) => {
@@ -617,7 +633,7 @@ export const GameModals: React.FC<Props> = ({
                                 onSend({ type: 'claim_achievement', achievementId: ach.id });
                               }}
                             >
-                              {claimed ? '✓ Đã Nhận' : ready ? '🎁 Nhận Thưởng Ngay' : 'Chưa Đạt'}
+                              {claimed ? 'Đã Nhận' : ready ? 'Nhận Thưởng Ngay' : 'Chưa Đạt'}
                             </button>
                           </div>
                         );
@@ -632,14 +648,14 @@ export const GameModals: React.FC<Props> = ({
                 {self.partnerRequestFrom && (
                   <div className="px-box" style={{ padding: 10, borderColor: '#ff78c8', background: 'rgba(58, 16, 44, 0.9)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <div style={{ fontSize: 12, color: '#ffd2ee' }}>
-                      💍 <strong>{self.partnerRequestFrom.name}</strong> (@{self.partnerRequestFrom.username || self.partnerRequestFrom.id}) muốn kết làm <strong>Đạo Lữ</strong> cùng bạn (+20% EXP &amp; Tụ Khí khi ở gần)!
+                      <PixelIcon name="star" size={13} /> <strong>{self.partnerRequestFrom.name}</strong> (@{self.partnerRequestFrom.username || self.partnerRequestFrom.id}) muốn kết làm <strong>Đạo Lữ</strong> cùng bạn (+20% EXP &amp; Tụ Khí khi ở gần)!
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button className="px-btn px-btn-gold" style={{ fontSize: 11, padding: '4px 10px' }} onClick={() => { sfx.pickup(); onSend({ type: 'partner_respond', accept: true }); }}>
-                        ✓ Đồng Ý
+                        <PixelIcon name="check" size={13} /> Đồng Ý
                       </button>
                       <button className="px-btn" style={{ fontSize: 11, padding: '4px 10px' }} onClick={() => { sfx.click(); onSend({ type: 'partner_respond', accept: false }); }}>
-                        ✕ Từ Chối
+                        <PixelIcon name="cross" size={13} /> Từ Chối
                       </button>
                     </div>
                   </div>
@@ -654,7 +670,7 @@ export const GameModals: React.FC<Props> = ({
                       <div
                         style={{
                           width: 56, height: 56, transform: 'scale(1.4)', transformOrigin: 'top center', marginLeft: 8,
-                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=6)', backgroundRepeat: 'no-repeat',
+                          backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=7)', backgroundRepeat: 'no-repeat',
                           backgroundPosition: `0px -${skinRow * 56}px`, imageRendering: 'pixelated',
                         }}
                       />
@@ -680,9 +696,9 @@ export const GameModals: React.FC<Props> = ({
                     </div>
                     {self.partnerName && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 5 }}>
-                        <span style={{ fontSize: 12, color: '#ff96d2' }}>💍 Đạo Lữ: <strong>{self.partnerName}</strong> (+20% EXP &amp; Tụ Khí khi gần)</span>
+                        <span style={{ fontSize: 12, color: '#ff96d2' }}><PixelIcon name="star" size={13} /> Đạo Lữ: <strong>{self.partnerName}</strong> (+20% EXP &amp; Tụ Khí khi gần)</span>
                         <button className="px-btn px-btn-jade" style={{ fontSize: 10, padding: '2px 7px' }} onClick={() => { sfx.ngukiem(); onSend({ type: 'partner_teleport' }); onClose(); }}>
-                          ⚡ Bay Tới Đạo Lữ
+                          <PixelIcon name="bolt" size={13} /> Bay Tới Đạo Lữ
                         </button>
                         <button className="px-btn" style={{ fontSize: 10, padding: '2px 7px' }} onClick={() => { sfx.click(); onSend({ type: 'partner_break' }); }}>
                           Giải Ước
@@ -695,7 +711,7 @@ export const GameModals: React.FC<Props> = ({
 
                 {/* Detailed Combat & Cultivation Stats */}
                 <div className="px-box px-box-indigo" style={{ padding: 12 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}>⚔ Bảng Chỉ Số Chi Tiết</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}><PixelIcon name="sword" size={13} /> Bảng Chỉ Số Chi Tiết</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 8, fontSize: 12 }}>
                     <div style={{ background: '#0b1020', border: '1px solid #283558', padding: '6px 8px' }}>
                       <div style={{ color: '#9aa8c7' }}>Lực Chiến</div>
@@ -723,16 +739,16 @@ export const GameModals: React.FC<Props> = ({
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 8, fontSize: 12, color: '#c7d3f0' }}>
-                    <span>⚔ PvP Hạ gục: <strong style={{ color: '#ff6b8b' }}>{self.pvpKills}</strong></span>
-                    <span>🐺 Yêu Thú diệt: <strong style={{ color: '#ff9640' }}>{self.beastsKilled}</strong></span>
-                    <span>⚗ Đan đã luyện: <strong style={{ color: '#58e396' }}>{self.pillsCrafted}</strong></span>
-                    <span>🎁 Bảo Rương mở: <strong style={{ color: '#f5c451' }}>{self.treasuresOpened}</strong></span>
+                    <span><PixelIcon name="sword" size={13} /> PvP Hạ gục: <strong style={{ color: '#ff6b8b' }}>{self.pvpKills}</strong></span>
+                    <span><PixelIcon name="linhthu" size={13} /> Yêu Thú diệt: <strong style={{ color: '#ff9640' }}>{self.beastsKilled}</strong></span>
+                    <span><PixelIcon name="luyendan" size={13} /> Đan đã luyện: <strong style={{ color: '#58e396' }}>{self.pillsCrafted}</strong></span>
+                    <span><PixelIcon name="gift" size={13} /> Bảo Rương mở: <strong style={{ color: '#f5c451' }}>{self.treasuresOpened}</strong></span>
                   </div>
                 </div>
 
                 {/* Customize Name & Bio */}
                 <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451' }}>✏ Tuỳ Chỉnh Đạo Hiệu & Châm Ngôn</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451' }}><PixelIcon name="brush" size={13} /> Tuỳ Chỉnh Đạo Hiệu & Châm Ngôn</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
                     <label style={{ fontSize: 11, color: '#9aa8c7' }}>
                       Đạo Hiệu (Tên nhân vật, 2–18 ký tự):
@@ -770,7 +786,7 @@ export const GameModals: React.FC<Props> = ({
 
                 {/* Titles Selection */}
                 <div className="px-box px-box-indigo" style={{ padding: 12 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}>🏷 Danh Hiệu Tu Chân (Hiện Trên Đầu Nhân Vật)</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}><PixelIcon name="codex" size={13} /> Danh Hiệu Tu Chân (Hiện Trên Đầu Nhân Vật)</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 6 }}>
                     {TITLES.map((t) => {
                       const unlocked = isTitleUnlocked(t.id, {
@@ -812,7 +828,7 @@ export const GameModals: React.FC<Props> = ({
                             <span style={{ fontSize: 12, fontWeight: 700, color: equipped ? '#1a1204' : t.color }}>{t.name}</span>
                           )}
                           <span style={{ fontSize: 10, color: equipped ? '#3a2705' : '#9aa8c7' }}>
-                            {equipped ? '✓ Đang đeo' : unlocked ? 'Bấm để đeo' : t.unlockDesc}
+                            {equipped ? 'Đang đeo' : unlocked ? 'Bấm để đeo' : t.unlockDesc}
                           </span>
                         </button>
                       );
@@ -843,7 +859,7 @@ export const GameModals: React.FC<Props> = ({
                         <div
                           style={{
                             width: 56, height: 56, transform: 'scale(1.35)', transformOrigin: 'top center', marginLeft: 6,
-                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=6)', backgroundRepeat: 'no-repeat',
+                            backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=7)', backgroundRepeat: 'no-repeat',
                             backgroundPosition: `0px -${pSkinRow * 56}px`, imageRendering: 'pixelated',
                           }}
                         />
@@ -852,7 +868,7 @@ export const GameModals: React.FC<Props> = ({
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 17, fontWeight: 700, color: '#fff' }}>
-                          {inspectedPlayer.role === 'admin' ? '👑 ' : ''}{inspectedPlayer.name}
+                          {inspectedPlayer.role === 'admin' ? '' : ''}{inspectedPlayer.name}
                         </span>
                         <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451' }}>Lv.{inspectedPlayer.level || 1}</span>
                         {pTitle.glitch ? (
@@ -864,7 +880,7 @@ export const GameModals: React.FC<Props> = ({
                       </div>
                       <div style={{ fontSize: 12, color: '#9aa8c7', marginTop: 3 }}>
                         Môn Phái: <strong style={{ color: pWeapon.accent }}>{pWeapon.sectName}</strong> · Tông Môn: <strong style={{ color: '#58e396' }}>{inspectedPlayer.sectName || 'Tán Tu'}</strong> · Tháp: <strong style={{ color: '#52e8b8' }}>Tầng {inspectedPlayer.towerFloor || 0}</strong>
-                        {inspectedPlayer.partnerName ? <> · 💍 Đạo Lữ: <strong style={{ color: '#ff96d2' }}>{inspectedPlayer.partnerName}</strong></> : null}
+                        {inspectedPlayer.partnerName ? <> · Đạo Lữ: <strong style={{ color: '#ff96d2' }}>{inspectedPlayer.partnerName}</strong></> : null}
                       </div>
                       {renderIdBadge(inspectedPlayer.id, inspectedPlayer.username)}
                       <div style={{ fontSize: 12, color: '#ffe28a', fontStyle: 'italic', marginTop: 4 }}>"{inspectedPlayer.bio || 'Nhất niệm thành tiên'}"</div>
@@ -881,7 +897,7 @@ export const GameModals: React.FC<Props> = ({
                   </div>
 
                   <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#58e396' }}>🤝 Giao Lưu Đạo Hữu</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#58e396' }}><PixelIcon name="star" size={13} /> Giao Lưu Đạo Hữu</div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                       <input
                         type="number"
@@ -919,7 +935,7 @@ export const GameModals: React.FC<Props> = ({
                             onSend({ type: 'partner_invite', targetAccountId: inspectedPlayer.id });
                           }}
                         >
-                          💍 Mời Kết Đạo Lữ
+                          Mời Kết Đạo Lữ
                         </button>
                       )}
                       {self.worldId !== 'pvp' && (
@@ -931,7 +947,7 @@ export const GameModals: React.FC<Props> = ({
                             onClose();
                           }}
                         >
-                          ⚔ Mời Tới Đấu Trường PvP
+                          Mời Tới Đấu Trường PvP
                         </button>
                       )}
                     </div>
@@ -939,7 +955,7 @@ export const GameModals: React.FC<Props> = ({
 
                   {self.role === 'admin' && inspectedPlayer.id !== self.id && (
                     <div className="px-box" style={{ padding: 10, borderColor: '#ff5c7a', background: 'rgba(42, 10, 24, 0.72)' }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: '#ffd56b', marginBottom: 6 }}>👑 Thần Quyền Admin Nhanh</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#ffd56b', marginBottom: 6 }}><PixelIcon name="crown" size={13} /> Thần Quyền Admin Nhanh</div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button className="px-btn" onClick={() => { sfx.ngukiem(); onSend({ type: 'admin_teleport', targetPlayerId: inspectedPlayer.id }); onClose(); }}>
                           Bay Tới
@@ -951,11 +967,11 @@ export const GameModals: React.FC<Props> = ({
                           +2000 Đá & +50 Ngọc
                         </button>
                         <button className="px-btn px-btn-crimson" onClick={() => { onSend({ type: 'admin_ban', targetAccountId: inspectedPlayer.id, banned: true, reason: 'Vi phạm Sơn Môn' }); onClose(); }}>
-                          🚫 Ban
+                          <PixelIcon name="ban" size={13} /> Ban
                         </button>
                       </div>
                       <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(255,92,122,0.35)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#96ffe0' }}>📖 Chèn Hướng Dẫn Vào UI Đạo Hữu Này:</div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#96ffe0' }}><PixelIcon name="codex" size={13} /> Chèn Hướng Dẫn Vào UI Đạo Hữu Này:</div>
                         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                           <button
                             className="px-btn px-btn-jade"
@@ -965,7 +981,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'admin_send_guide', targetAccountId: inspectedPlayer.id, mode: 'full' });
                             }}
                           >
-                            📖 Bật Full HD Tân Thủ
+                            Bật Full HD Tân Thủ
                           </button>
                           <button
                             className="px-btn"
@@ -975,7 +991,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'admin_send_guide', targetAccountId: inspectedPlayer.id, mode: 'step', stepIndex: 2 });
                             }}
                           >
-                            ⚔ HD Chiến Đấu & Né Đòn
+                            HD Chiến Đấu & Né Đòn
                           </button>
                           <button
                             className="px-btn"
@@ -985,7 +1001,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'admin_send_guide', targetAccountId: inspectedPlayer.id, mode: 'step', stepIndex: 3 });
                             }}
                           >
-                            👹 HD Đột Phá Boss
+                            HD Đột Phá Boss
                           </button>
                         </div>
                         <div style={{ display: 'flex', gap: 5 }}>
@@ -1013,7 +1029,7 @@ export const GameModals: React.FC<Props> = ({
                               setInspectGuideText('');
                             }}
                           >
-                            📨 Chèn UI
+                            Chèn UI
                           </button>
                         </div>
                       </div>
@@ -1049,7 +1065,7 @@ export const GameModals: React.FC<Props> = ({
                       onSend({ type: 'claim_daily' });
                     }}
                   >
-                    {claimedToday ? '✓ Đã Nhận Hôm Nay' : `Điểm Danh Ngày ${nextDay}`}
+                    {claimedToday ? 'Đã Nhận Hôm Nay' : `Điểm Danh Ngày ${nextDay}`}
                   </button>
                 </div>
 
@@ -1064,14 +1080,14 @@ export const GameModals: React.FC<Props> = ({
                         style={{ padding: 10, opacity: isDone ? 0.68 : 1 }}
                       >
                         <div style={{ fontSize: 13, fontWeight: 700, color: isNext ? '#ffe28a' : '#7ee6ff', marginBottom: 4 }}>
-                          {r.label} {isDone ? '✓' : isNext ? '★ Hôm Nay' : ''}
+                          {r.label} {isDone ? '' : isNext ? '* Hôm Nay' : ''}
                         </div>
-                        <div style={{ fontSize: 11, color: '#eef3ff' }}>💎 +{r.spiritStones.toLocaleString('en-US')} Linh Thạch</div>
-                        <div style={{ fontSize: 11, color: '#96ffe0' }}>❇ +{r.immortalJade} Tiên Ngọc</div>
-                        <div style={{ fontSize: 11, color: '#f5c451' }}>✦ +{r.tuVi} Tu Vi</div>
+                        <div style={{ fontSize: 11, color: '#eef3ff' }}><PixelIcon name="linhthach" size={13} /> +{r.spiritStones.toLocaleString('en-US')} Linh Thạch</div>
+                        <div style={{ fontSize: 11, color: '#96ffe0' }}><PixelIcon name="star" size={13} /> +{r.immortalJade} Tiên Ngọc</div>
+                        <div style={{ fontSize: 11, color: '#f5c451' }}><PixelIcon name="star" size={13} /> +{r.tuVi} Tu Vi</div>
                         {r.itemId && (
                           <div style={{ fontSize: 11, color: '#ff9ec4', marginTop: 2 }}>
-                            🎁 +{r.qty}x {ITEMS[r.itemId]?.name}
+                            <PixelIcon name="gift" size={13} /> +{r.qty}x {ITEMS[r.itemId]?.name}
                           </div>
                         )}
                       </div>
@@ -1127,7 +1143,7 @@ export const GameModals: React.FC<Props> = ({
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
                         <strong style={{ color: realm.isMajorBreakthrough ? '#dfb0ff' : '#ffe28a' }}>
-                          {realm.isMajorBreakthrough ? '⚡ Đại Cảnh Giới · Thiên Kiếp Độ Phá' : '✦ Tiểu Cảnh Giới · Lôi Kiếp'}
+                          {realm.isMajorBreakthrough ? 'Đại Cảnh Giới · Thiên Kiếp Độ Phá' : 'Tiểu Cảnh Giới · Lôi Kiếp'}
                         </strong>
                         <span style={{ color: '#58e396', fontWeight: 700 }}>
                           Tỉ lệ thành công: {effectiveRate}% {hasHoKiepBuff ? '(Hộ Kiếp +20%)' : ''}
@@ -1176,7 +1192,7 @@ export const GameModals: React.FC<Props> = ({
                   >
                     {self.realmId >= REALMS.length - 1
                       ? 'Đạt Đỉnh Hóa Thần'
-                      : `⚡ Mở Thử Thách Độ Kiếp → ${nextRealm.name}`}
+                      : `Mở Thử Thách Độ Kiếp → ${nextRealm.name}`}
                   </button>
                   <button
                     className="px-btn"
@@ -1219,7 +1235,7 @@ export const GameModals: React.FC<Props> = ({
                   <div className="px-box px-box-indigo" style={{ padding: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: '#c48bff' }}>
-                        ✨ Thiên Phú Mệnh Cách (3 Ô · Bảo Hiểm &amp; Combo)
+                        <PixelIcon name="star" size={13} /> Thiên Phú Mệnh Cách (3 Ô · Bảo Hiểm &amp; Combo)
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 10 }}>
                         <span className="px-tag" style={{ borderColor: '#b876ff', color: '#dfb0ff' }}>
@@ -1268,7 +1284,7 @@ export const GameModals: React.FC<Props> = ({
                               style={{ fontSize: 10, padding: '3px 6px', alignSelf: 'flex-end' }}
                               onClick={() => toggleSlotLock(idx)}
                             >
-                              {locked ? '🔒 Đã Khóa Ô' : '🔓 Khóa Ô Này'}
+                              {locked ? 'Đã Khóa Ô' : 'Khóa Ô Này'}
                             </button>
                           </div>
                         );
@@ -1288,7 +1304,7 @@ export const GameModals: React.FC<Props> = ({
                               color: '#ffe27a',
                             }}
                           >
-                            ⚡ <strong>Combo Ẩn [{c.name}]:</strong> {c.desc}
+                            <strong>Combo Ẩn [{c.name}]:</strong> {c.desc}
                           </div>
                         ))}
                       </div>
@@ -1309,7 +1325,7 @@ export const GameModals: React.FC<Props> = ({
                           onSend({ type: 'reroll_talents', lockedIndices: lockedTalentSlots });
                         }}
                       >
-                        🎲 Tẩy Luyện ({self.role === 'admin' ? 'Admin Free' : `${cost.toLocaleString('en-US')} Đá`})
+                        Tẩy Luyện ({self.role === 'admin' ? 'Admin Free' : `${cost.toLocaleString('en-US')} Đá`})
                       </button>
                     </div>
                   </div>
@@ -1329,14 +1345,14 @@ export const GameModals: React.FC<Props> = ({
                   <div className="px-box px-box-indigo" style={{ padding: 12 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: '#ffbe55' }}>
-                        ⚒ Lò Rèn Binh Khí · {curWeapon.name} {wLv > 0 ? `+${wLv}` : '+0'}
+                        <PixelIcon name="sword" size={13} /> Lò Rèn Binh Khí · {curWeapon.name} {wLv > 0 ? `+${wLv}` : '+0'}
                       </div>
                       <span className="px-tag" style={{ color: '#58e396' }}>
                         Hiện tại: +{wLv * 8}% ATK · +{wLv}% Crit
                       </span>
                     </div>
                     {wLv >= 15 ? (
-                      <div style={{ fontSize: 12, color: '#f5c451' }}>✨ Binh khí đã đạt đỉnh phong Thần Binh +15 (+120% ATK)!</div>
+                      <div style={{ fontSize: 12, color: '#f5c451' }}><PixelIcon name="star" size={13} /> Binh khí đã đạt đỉnh phong Thần Binh +15 (+120% ATK)!</div>
                     ) : (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <div style={{ fontSize: 11, color: '#c7d3f0' }}>
@@ -1390,7 +1406,7 @@ export const GameModals: React.FC<Props> = ({
                         title={
                           unlocked
                             ? `${w.weaponLabel}: ${w.mechanicDesc}`
-                            : `🔒 Vũ khí độc quyền — Cần sở hữu Skin [${reqSkinLabel || w.requiredSkinId}] mới có thể dùng!`
+                            : `Vũ khí độc quyền — Cần sở hữu Skin [${reqSkinLabel || w.requiredSkinId}] mới có thể dùng!`
                         }
                         onClick={() => {
                           if (!unlocked) {
@@ -1421,7 +1437,7 @@ export const GameModals: React.FC<Props> = ({
                       >
                         <PixelIcon name={`weapon_${w.id}`} size={22} />
                         <span style={{ fontSize: 12, fontWeight: 700, color: active ? '#1a1204' : unlocked ? w.accent : '#8a97b8' }}>
-                          {!unlocked ? '🔒 ' : w.requiredSkinId ? '★ ' : ''}
+                          {!unlocked ? '' : w.requiredSkinId ? '* ' : ''}
                           {w.name}
                         </span>
                         <span style={{ fontSize: 9, opacity: 0.88 }}>
@@ -1436,7 +1452,7 @@ export const GameModals: React.FC<Props> = ({
               <div className="px-box px-box-indigo" style={{ padding: 12 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451', marginBottom: 8 }}>
                   Đổi Ngoại Hình / Skin (Nam &amp; Nữ
-                  {self.role === 'admin' || (self.unlockedSkins || []).length > 0 ? ' · ✨ Có Skin Đặc Biệt' : ''})
+                  {self.role === 'admin' || (self.unlockedSkins || []).length > 0 ? ' · Có Skin Đặc Biệt' : ''})
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                   {SKINS.filter((sk) => !sk.adminOnly || self.role === 'admin' || (self.unlockedSkins || []).includes(sk.id)).map((sk) => {
@@ -1484,7 +1500,7 @@ export const GameModals: React.FC<Props> = ({
                                 width: 56,
                                 height: 56,
                                 transform: 'scale(0.95)',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=6)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=7)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',
@@ -1493,14 +1509,14 @@ export const GameModals: React.FC<Props> = ({
                             <div style={{ textAlign: 'left' }}>
                               <div style={{ fontSize: 12, fontWeight: 700, color: active ? '#1a1204' : sk.accent }}>
                                 {sk.id === 'special_thanhhuyen'
-                                  ? '🐉 '
+                                  ? ''
                                   : sk.id === 'special_ultraman'
-                                    ? '⚡ '
+                                    ? ''
                                     : sk.id === 'special_mio'
-                                      ? '🎵 '
+                                      ? ''
                                       : sk.id === 'special_huyetnhan'
-                                        ? '🩸 '
-                                        : '🎸 '}
+                                        ? ''
+                                        : ''}
                                 {sk.label}
                               </div>
                               <div style={{ fontSize: 10, opacity: 0.9 }}>
@@ -1516,7 +1532,7 @@ export const GameModals: React.FC<Props> = ({
                                 height: 56,
                                 transform: 'scale(0.85)',
                                 margin: '-4px 0',
-                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=6)',
+                                backgroundImage: 'url(/assets/sprites/cultivator_sheet.png?v=7)',
                                 backgroundRepeat: 'no-repeat',
                                 backgroundPosition: `0px -${sk.row * 56}px`,
                                 imageRendering: 'pixelated',
@@ -1803,7 +1819,7 @@ export const GameModals: React.FC<Props> = ({
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14 }}>
                           <span style={{ color: isSs2Relic ? '#ff6ea8' : isSs2Key ? '#f5d0fe' : item.rarity === 'tiên' ? '#f5c451' : item.rarity === 'linh' ? '#8ce2ff' : '#58e396' }}>
-                            {isSs2Key ? '🔑 ' : itemId === 'manh_ky_uc_tam_vi' ? '📖 ' : itemId === 'vat_pham_an_ss2' ? '🎲 ' : ''}{item.name}
+                            {isSs2Key ? '' : itemId === 'manh_ky_uc_tam_vi' ? '' : itemId === 'vat_pham_an_ss2' ? '' : ''}{item.name}
                           </span>
                           <span style={{ color: '#f5c451' }}>x{qty}</span>
                         </div>
@@ -1820,12 +1836,12 @@ export const GameModals: React.FC<Props> = ({
                                   onOpenSs2Intro();
                                 }}
                               >
-                                🌑 [ADMIN] Mở Cổng SS2: Dị Hợp Thể · Tam Nguyệt
+                                [ADMIN] Mở Cổng SS2: Dị Hợp Thể · Tam Nguyệt
                               </button>
                             )}
                             {self.role !== 'admin' && (
                               <div style={{ fontSize: 10, color: '#ff85b3', textAlign: 'center' }}>
-                                🔒 Cổng SS2 [Tam Nguyệt] đang khóa thử nghiệm (Chỉ Admin)!
+                                <PixelIcon name="lock" size={13} /> Cổng SS2 [Tam Nguyệt] đang khóa thử nghiệm (Chỉ Admin)!
                               </div>
                             )}
                             <button
@@ -1842,7 +1858,7 @@ export const GameModals: React.FC<Props> = ({
                                 }
                               }}
                             >
-                              💎 Đổi 25M Đá + 2.5M Ngọc
+                              Đổi 25M Đá + 2.5M Ngọc
                             </button>
                           </div>
                         )}
@@ -1855,7 +1871,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'use_item', itemId });
                             }}
                           >
-                            {itemId === 'manh_ky_uc_tam_vi' ? '📖 Hấp Thụ Ký Ức Vĩnh Viễn' : '🎲 Giải Phong Vật Phẩm Ẩn (?)'}
+                            {itemId === 'manh_ky_uc_tam_vi' ? 'Hấp Thụ Ký Ức Vĩnh Viễn' : 'Giải Phong Vật Phẩm Ẩn (?)'}
                           </button>
                         )}
                         {item.effect && (
@@ -1872,7 +1888,7 @@ export const GameModals: React.FC<Props> = ({
                               }
                             }}
                           >
-                            {item.isHealPotion ? '🧪 Uống Hồi Máu' : 'Sử Dụng'}
+                            {item.isHealPotion ? 'Uống Hồi Máu' : 'Sử Dụng'}
                           </button>
                         )}
                       </div>
@@ -1884,12 +1900,12 @@ export const GameModals: React.FC<Props> = ({
                   {/* QUẦY ĐỔI & NHẬN THƯỞNG KHO BÁU SS1 / SS2 */}
                   <div className="px-box" style={{ padding: 10, borderColor: '#f5c451', background: 'rgba(28, 10, 38, 0.88)' }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#ffe27a', marginBottom: 6 }}>
-                      🎁 Quầy Đổi &amp; Nhận Thưởng Kho Báu SS1 / SS2 · Chưởng Quỹ Chợ Đen
+                      <PixelIcon name="gift" size={13} /> Quầy Đổi &amp; Nhận Thưởng Kho Báu SS1 / SS2 · Chưởng Quỹ Chợ Đen
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))', gap: 8 }}>
                       <div className="px-box px-box-indigo" style={{ padding: 8, borderColor: '#e879f9', display: 'flex', flexDirection: 'column', gap: 5 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 13 }}>
-                          <span style={{ color: '#f0abfc' }}>🔑 Chìa Khóa SS2</span>
+                          <span style={{ color: '#f0abfc' }}><PixelIcon name="key" size={13} /> Chìa Khóa SS2</span>
                           <span style={{ fontSize: 11, color: '#ffe27a' }}>Có: {self.inventory['chia_khoa_ss2'] || 0}</span>
                         </div>
                         <div style={{ fontSize: 11, color: '#cbd5e1', flex: 1 }}>
@@ -1904,13 +1920,13 @@ export const GameModals: React.FC<Props> = ({
                             onSend({ type: 'redeem_ss2_key' });
                           }}
                         >
-                          💰 Đổi Thưởng (+5M Đá · +50K Ngọc)
+                          Đổi Thưởng (+5M Đá · +50K Ngọc)
                         </button>
                       </div>
 
                       <div className="px-box px-box-indigo" style={{ padding: 8, borderColor: '#ff4d8d', display: 'flex', flexDirection: 'column', gap: 5 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 13 }}>
-                          <span style={{ color: '#ff85b3' }}>📖 Mảnh Ký Ức (Tam Vị)</span>
+                          <span style={{ color: '#ff85b3' }}><PixelIcon name="codex" size={13} /> Mảnh Ký Ức (Tam Vị)</span>
                           <span style={{ fontSize: 11, color: '#ffe27a' }}>Có: {self.inventory['manh_ky_uc_tam_vi'] || 0}</span>
                         </div>
                         <div style={{ fontSize: 11, color: '#cbd5e1', flex: 1 }}>
@@ -1925,20 +1941,20 @@ export const GameModals: React.FC<Props> = ({
                             onSend({ type: 'use_item', itemId: 'manh_ky_uc_tam_vi' });
                           }}
                         >
-                          ✨ Hấp Thụ Mảnh Ký Ức
+                          Hấp Thụ Mảnh Ký Ức
                         </button>
                       </div>
 
                       <div className="px-box px-box-indigo" style={{ padding: 8, borderColor: '#a855f7', display: 'flex', flexDirection: 'column', gap: 5 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 13 }}>
-                          <span style={{ color: '#c48bff' }}>🟪 Vật Phẩm Ẩn (?)</span>
+                          <span style={{ color: '#c48bff' }}><PixelIcon name="warn" size={13} /> Vật Phẩm Ẩn (?)</span>
                           <span style={{ fontSize: 11, color: '#ffe27a' }}>Có: {self.inventory['vat_pham_an_ss2'] || 0}</span>
                         </div>
                         <div style={{ fontSize: 11, color: '#cbd5e1', flex: 1 }}>
                           Dấu ấn của [THE ARCHITECT] rơi ra sau khi cắt đứt 6 dây rối Phase Last Breath. Chìa khóa mở Tầng Mã Gốc (SS3)!
                         </div>
                         <div style={{ fontSize: 11, fontFamily: 'monospace', color: '#67ffcb', textAlign: 'center', padding: '4px 6px', background: '#0b0414', border: '1px solid #6b21a8' }}>
-                          {(self.inventory['vat_pham_an_ss2'] || 0) > 0 ? '✓ ĐÃ SỞ HỮU · CHỜ SS3' : '🔒 Hạ Boss SS2 để nhận'}
+                          {(self.inventory['vat_pham_an_ss2'] || 0) > 0 ? 'ĐÃ SỞ HỮU · CHỜ SS3' : 'Hạ Boss SS2 để nhận'}
                         </div>
                       </div>
                     </div>
@@ -1947,7 +1963,7 @@ export const GameModals: React.FC<Props> = ({
                   {/* NPC Chưởng Quỹ Chợ Đen — Quầy Thuốc Hồi Máu (Essential for Easter Egg Boss!) */}
                   <div className="px-box" style={{ padding: 10, borderColor: '#52e8b8', background: 'rgba(10, 28, 30, 0.85)' }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#58e396', marginBottom: 6 }}>
-                      🧪 Quầy Thuốc · Chưởng Quỹ Chợ Đen
+                      <PixelIcon name="luyendan" size={13} /> Quầy Thuốc · Chưởng Quỹ Chợ Đen
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
                       {MARKET_POTION_IDS.map((pid) => {
@@ -2087,13 +2103,13 @@ export const GameModals: React.FC<Props> = ({
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                   {(
                     [
-                      ['power', '🏆 Lực Chiến'],
-                      ['level', '⭐ Cấp Độ'],
-                      ['pvp', '⚔ PvP'],
-                      ['beasts', '🐺 Yêu Thú'],
-                      ['tower', '🗼 Trấn Ma Tháp'],
-                      ['wealth', '💎 Phú Hào'],
-                      ['sect', '🏮 Tông Môn'],
+                      ['power', 'Lực Chiến'],
+                      ['level', '* Cấp Độ'],
+                      ['pvp', 'PvP'],
+                      ['beasts', 'Yêu Thú'],
+                      ['tower', 'Trấn Ma Tháp'],
+                      ['wealth', 'Phú Hào'],
+                      ['sect', 'Tông Môn'],
                     ] as const
                   ).map(([tabId, label]) => (
                     <button
@@ -2118,7 +2134,7 @@ export const GameModals: React.FC<Props> = ({
                       <div key={sr.id} className={`px-box ${idx === 0 ? 'px-box-gold' : 'px-box-indigo'}`} style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span style={{ fontSize: 16, fontWeight: 700, color: idx === 0 ? '#f5c451' : '#8da2cc', width: 28 }}>#{idx + 1}</span>
                         <div style={{ flex: 1 }}>
-                          <div style={{ fontWeight: 700, fontSize: 14, color: '#fff' }}>🏮 {sr.name}</div>
+                          <div style={{ fontWeight: 700, fontSize: 14, color: '#fff' }}><PixelIcon name="tongmon" size={13} /> {sr.name}</div>
                           <div style={{ fontSize: 11, color: '#9aa8c7' }}>
                             Chưởng Môn: {sr.leaderName} · {sr.memberCount} đệ tử · Lv TB: {sr.avgLevel}
                           </div>
@@ -2195,7 +2211,7 @@ export const GameModals: React.FC<Props> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div className="px-box" style={{ padding: 10, borderColor: '#ff5c7a', background: 'rgba(42, 10, 24, 0.72)' }}>
                   <div style={{ fontSize: 12, color: '#ffd56b', marginBottom: 8 }}>
-                    👑 Đặc Quyền Đạo Tổ: Bất tử, mưa quà, điều phối người chơi, ban/unban, mở sự kiện Boss & Bảo Rương.
+                    <PixelIcon name="crown" size={13} /> Đặc Quyền Đạo Tổ: Bất tử, mưa quà, điều phối người chơi, ban/unban, mở sự kiện Boss & Bảo Rương.
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button
@@ -2232,7 +2248,7 @@ export const GameModals: React.FC<Props> = ({
                         onSend({ type: 'admin_spawn_event', eventType: 'treasure' });
                       }}
                     >
-                      🎁 Rải 3 Bảo Rương
+                      Rải 3 Bảo Rương
                     </button>
                     {onOpenSs2Intro && (
                       <button
@@ -2243,7 +2259,7 @@ export const GameModals: React.FC<Props> = ({
                           onOpenSs2Intro();
                         }}
                       >
-                        🌑 Thử Nghiệm SS2: Tam Nguyệt (Admin)
+                        Thử Nghiệm SS2: Tam Nguyệt (Admin)
                       </button>
                     )}
                     <button
@@ -2253,7 +2269,7 @@ export const GameModals: React.FC<Props> = ({
                         onSend({ type: 'admin_toggle_ss2_unlock' });
                       }}
                     >
-                      {self.ss2GlobalUnlocked ? '🔓 SS2 Toàn Server: ĐANG MỞ' : '🔒 SS2 Toàn Server: CHỈ ADMIN'}
+                      {self.ss2GlobalUnlocked ? 'SS2 Toàn Server: ĐANG MỞ' : 'SS2 Toàn Server: CHỈ ADMIN'}
                     </button>
                     {onTestFakeBrick && (
                       <button
@@ -2264,7 +2280,7 @@ export const GameModals: React.FC<Props> = ({
                           onTestFakeBrick();
                         }}
                       >
-                        📱 Xem Thử Màn Hình Giả Brick
+                        Xem Thử Màn Hình Giả Brick
                       </button>
                     )}
                     <button
@@ -2274,7 +2290,7 @@ export const GameModals: React.FC<Props> = ({
                         onSend({ type: 'admin_spawn_event', eventType: 'boss' });
                       }}
                     >
-                      👹 Triệu Hồi Yêu Vương
+                      Triệu Hồi Yêu Vương
                     </button>
                     <button
                       className="px-btn px-btn-crimson"
@@ -2284,7 +2300,7 @@ export const GameModals: React.FC<Props> = ({
                         onSend({ type: 'admin_rebalance_all' });
                       }}
                     >
-                      ⚖ Nerf Toàn Server
+                      Nerf Toàn Server
                     </button>
                     <button
                       className="px-btn"
@@ -2303,7 +2319,7 @@ export const GameModals: React.FC<Props> = ({
                 <div className="px-box" style={{ padding: 10, borderColor: '#ff245b', background: 'rgba(32, 8, 22, 0.88)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                     <div style={{ fontSize: 13, fontWeight: 800, color: '#ff5278' }}>
-                      🛡 THIÊN ĐẠO ANTI-CHEAT · GIÁM SÁT CONSOLE & NGHI VẤN ({antiCheatSuspects.length} nghi vấn · {antiCheatLogs.length} log)
+                      <PixelIcon name="shield" size={13} /> THIÊN ĐẠO ANTI-CHEAT · GIÁM SÁT CONSOLE & NGHI VẤN ({antiCheatSuspects.length} nghi vấn · {antiCheatLogs.length} log)
                     </div>
                     <button
                       className="px-btn"
@@ -2313,13 +2329,13 @@ export const GameModals: React.FC<Props> = ({
                         onSend({ type: 'admin_get_anticheat' });
                       }}
                     >
-                      🔍 Quét Lại
+                      Quét Lại
                     </button>
                   </div>
 
                   {antiCheatSuspects.length > 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#ffe27a' }}>⚠ Tài khoản có chỉ số / tiến độ bất thường:</div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: '#ffe27a' }}><PixelIcon name="warn" size={13} /> Tài khoản có chỉ số / tiến độ bất thường:</div>
                       {antiCheatSuspects.map((s) => (
                         <div
                           key={s.id}
@@ -2347,7 +2363,7 @@ export const GameModals: React.FC<Props> = ({
                                 onSend({ type: 'admin_nerf_player', targetAccountId: s.id, mode: 'rebalance' });
                               }}
                             >
-                              ⚖ Nerf
+                              Nerf
                             </button>
                             <button
                               className="px-btn"
@@ -2358,7 +2374,7 @@ export const GameModals: React.FC<Props> = ({
                                 onSend({ type: 'admin_nerf_player', targetAccountId: s.id, mode: 'hard_reset' });
                               }}
                             >
-                              🔄 Reset Lv1
+                              Reset Lv1
                             </button>
                             <button
                               className="px-btn px-btn-crimson"
@@ -2369,7 +2385,7 @@ export const GameModals: React.FC<Props> = ({
                                 onSend({ type: 'admin_ban', targetAccountId: s.id, banned: true, perma: true, reason: 'Anti-Cheat: Chỉ số gian lận bất thường' });
                               }}
                             >
-                              ☠ Ban IP
+                              Ban IP
                             </button>
                           </div>
                         </div>
@@ -2384,12 +2400,12 @@ export const GameModals: React.FC<Props> = ({
                       <>
                         {pendingLogs.length === 0 ? (
                           <div style={{ fontSize: 11, color: '#9aa8c7' }}>
-                            ✅ Không có yêu cầu Anti-Cheat nào đang chờ duyệt. Khi phát hiện Console / Script / Hack, hệ thống sẽ gửi yêu cầu lên đây để Admin xem xét trước khi Ban (không tự ban nhầm!).
+                            <PixelIcon name="check" size={13} /> Không có yêu cầu Anti-Cheat nào đang chờ duyệt. Khi phát hiện Console / Script / Hack, hệ thống sẽ gửi yêu cầu lên đây để Admin xem xét trước khi Ban (không tự ban nhầm!).
                           </div>
                         ) : (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
                             <div style={{ fontSize: 11, fontWeight: 700, color: '#ff8da1' }}>
-                              🚨 Yêu Cầu Chờ Admin Xem Xét ({pendingLogs.length}) — Không tự ban bừa:
+                              <PixelIcon name="warn" size={13} /> Yêu Cầu Chờ Admin Xem Xét ({pendingLogs.length}) — Không tự ban bừa:
                             </div>
                             {pendingLogs.map((lg) => (
                               <div
@@ -2426,7 +2442,7 @@ export const GameModals: React.FC<Props> = ({
                                       onSend({ type: 'admin_resolve_anticheat', logId: lg.id, action: 'dismiss' });
                                     }}
                                   >
-                                    ✅ Bỏ Qua (An Toàn)
+                                    [OK] Bỏ Qua (An Toàn)
                                   </button>
                                   <button
                                     className="px-btn"
@@ -2436,7 +2452,7 @@ export const GameModals: React.FC<Props> = ({
                                       onSend({ type: 'admin_resolve_anticheat', logId: lg.id, action: 'kick', reason: lg.reason });
                                     }}
                                   >
-                                    👢 Kick Cảnh Cáo
+                                    Kick Cảnh Cáo
                                   </button>
                                   <button
                                     className="px-btn px-btn-gold"
@@ -2446,7 +2462,7 @@ export const GameModals: React.FC<Props> = ({
                                       onSend({ type: 'admin_resolve_anticheat', logId: lg.id, action: 'nerf' });
                                     }}
                                   >
-                                    ⚖ Nerf
+                                    Nerf
                                   </button>
                                   <button
                                     className="px-btn px-btn-crimson"
@@ -2456,7 +2472,7 @@ export const GameModals: React.FC<Props> = ({
                                       setAcBanConfirm({ logId: lg.id, step: 1 });
                                     }}
                                   >
-                                    ☠ Duyệt Ban IP (2 Bước)
+                                    Duyệt Ban IP (2 Bước)
                                   </button>
                                 </div>
                                 {acBanConfirm?.logId === lg.id && (
@@ -2475,8 +2491,8 @@ export const GameModals: React.FC<Props> = ({
                                   >
                                     <div style={{ fontSize: 10.5, color: acBanConfirm.step === 2 ? '#ffb3c1' : '#ffe29e', flex: 1, minWidth: 200 }}>
                                       {acBanConfirm.step === 1
-                                        ? `⚠ Xác nhận Bước 1/2: Bạn đã kiểm tra bằng chứng của ${lg.name} (@${lg.username} · IP: ${lg.ip || '?'}) và muốn tiến hành Ban Vĩnh Viễn?`
-                                        : `🚨 Xác nhận Bước 2/2 (CUỐI CÙNG): Bấm chấp nhận để PHONG ẤN VĨNH VIỄN + KHÓA IP @${lg.username} ngay bây giờ!`}
+                                        ? `Xác nhận Bước 1/2: Bạn đã kiểm tra bằng chứng của ${lg.name} (@${lg.username} · IP: ${lg.ip || '?'}) và muốn tiến hành Ban Vĩnh Viễn?`
+                                        : `Xác nhận Bước 2/2 (CUỐI CÙNG): Bấm chấp nhận để PHONG ẤN VĨNH VIỄN + KHÓA IP @${lg.username} ngay bây giờ!`}
                                     </div>
                                     <div style={{ display: 'flex', gap: 5 }}>
                                       <button
@@ -2495,7 +2511,7 @@ export const GameModals: React.FC<Props> = ({
                                             setAcBanConfirm({ logId: lg.id, step: 2 });
                                           }}
                                         >
-                                          Tiếp Tục Bước 1/2 ➔
+                                          Tiếp Tục Bước 1/2 →
                                         </button>
                                       ) : (
                                         <button
@@ -2513,7 +2529,7 @@ export const GameModals: React.FC<Props> = ({
                                             setAcBanConfirm(null);
                                           }}
                                         >
-                                          ☠ CHẤP NHẬN BAN VĨNH VIỄN (2/2)
+                                          CHẤP NHẬN BAN VĨNH VIỄN (2/2)
                                         </button>
                                       )}
                                     </div>
@@ -2568,7 +2584,7 @@ export const GameModals: React.FC<Props> = ({
 
                 {/* Gift Items / Currencies / Realm / Teleport / Ban Player */}
                 <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451' }}>⚡ Quản Lý Đạo Hữu, Tặng Quà, Dịch Chuyển & Ban</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451' }}><PixelIcon name="bolt" size={13} /> Quản Lý Đạo Hữu, Tặng Quà, Dịch Chuyển & Ban</div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <span style={{ fontSize: 12, color: '#9aa8c7' }}>Mục tiêu:</span>
                     <select
@@ -2581,7 +2597,7 @@ export const GameModals: React.FC<Props> = ({
                     >
                       {activeAdminTargets.map((a) => (
                         <option key={a.id} value={a.id}>
-                          {a.name} (@{a.username}) · {REALMS[a.realmId]?.name} {a.online ? '● Online' : '(Off)'} {a.muted ? '[🔇 MUTED]' : ''} {a.role === 'admin' ? '[ADMIN]' : ''}
+                          {a.name} (@{a.username}) · {REALMS[a.realmId]?.name} {a.online ? '● Online' : '(Off)'} {a.muted ? '[MUTED]' : ''} {a.role === 'admin' ? '[ADMIN]' : ''}
                         </option>
                       ))}
                     </select>
@@ -2590,7 +2606,7 @@ export const GameModals: React.FC<Props> = ({
                       style={{ fontSize: 11, padding: '5px 8px' }}
                       onClick={() => setShowBannedList((v) => !v)}
                     >
-                      🚫 Đã Ban ({bannedAdminTargets.length})
+                      Đã Ban ({bannedAdminTargets.length})
                     </button>
                   </div>
                   {showBannedList && (
@@ -2609,7 +2625,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'admin_unban_all_ac' });
                             }}
                           >
-                            🔓 Gỡ Hết Ban Anti-Cheat
+                            Gỡ Hết Ban Anti-Cheat
                           </button>
                         )}
                       </div>
@@ -2633,7 +2649,7 @@ export const GameModals: React.FC<Props> = ({
                             <div style={{ fontSize: 11, color: '#d7e0f5' }}>
                               <span style={{ color: '#ffd978', fontWeight: 700 }}>{a.name}</span> (@{a.username}) ·{' '}
                               <span style={{ color: a.permaBanned ? '#ff5268' : '#ff9d52', fontWeight: 700 }}>
-                                {a.permaBanned ? '☠ BAN VĨNH VIỄN (IP)' : '🚫 TẠM BAN'}
+                                {a.permaBanned ? 'BAN VĨNH VIỄN (IP)' : 'TẠM BAN'}
                               </span>
                               {a.lastIp ? <span style={{ color: '#8da2cc' }}> · IP: {a.lastIp}</span> : null}
                               {a.banReason ? <div style={{ color: '#9ca8c9', fontSize: 10 }}>Lý do: {a.banReason}</div> : null}
@@ -2646,7 +2662,7 @@ export const GameModals: React.FC<Props> = ({
                                 onSend({ type: 'admin_ban', targetAccountId: a.id, banned: false });
                               }}
                             >
-                              🔓 Mở Ban & Gỡ IP
+                              Mở Ban & Gỡ IP
                             </button>
                           </div>
                         ))
@@ -2703,7 +2719,7 @@ export const GameModals: React.FC<Props> = ({
                         });
                       }}
                     >
-                      🎁 Tặng Quà
+                      Tặng Quà
                     </button>
                     <button
                       className="px-btn"
@@ -2751,7 +2767,7 @@ export const GameModals: React.FC<Props> = ({
                     <div style={{ borderTop: '1px solid #283354', paddingTop: 8, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                         <div style={{ fontSize: 12, fontWeight: 700, color: '#72ffe0' }}>
-                          📊 Tuỳ Chỉnh Chỉ Số &amp; Thiên Phú · {targetAcc.name}
+                          <PixelIcon name="codex" size={13} /> Tuỳ Chỉnh Chỉ Số &amp; Thiên Phú · {targetAcc.name}
                         </div>
                         <span style={{ fontSize: 10, color: '#9aa8c7' }}>
                           ATK {targetAcc.atk?.toLocaleString('en-US') || '?'} · HP {targetAcc.maxHp?.toLocaleString('en-US') || '?'} · Vũ khí +{targetAcc.weaponLevel || 0} · Lực chiến {targetAcc.combatPower.toLocaleString('en-US')}
@@ -2868,7 +2884,7 @@ export const GameModals: React.FC<Props> = ({
                             });
                           }}
                         >
-                          💾 Lưu &amp; Áp Dụng Chỉ Số
+                          Lưu &amp; Áp Dụng Chỉ Số
                         </button>
                         {targetAcc.role !== 'admin' && (
                           <>
@@ -2880,7 +2896,7 @@ export const GameModals: React.FC<Props> = ({
                                 onSend({ type: 'admin_nerf_player', targetAccountId: targetAcc.id, mode: 'rebalance' });
                               }}
                             >
-                              ⚖ Nerf Chuẩn Hóa
+                              Nerf Chuẩn Hóa
                             </button>
                             <button
                               className="px-btn px-btn-crimson"
@@ -2891,7 +2907,7 @@ export const GameModals: React.FC<Props> = ({
                                 onSend({ type: 'admin_nerf_player', targetAccountId: targetAcc.id, mode: 'hard_reset' });
                               }}
                             >
-                              🔄 Hard Reset Lv.1
+                              Hard Reset Lv.1
                             </button>
                           </>
                         )}
@@ -2920,7 +2936,7 @@ export const GameModals: React.FC<Props> = ({
                   {targetAcc && (
                     <div style={{ borderTop: '1px solid #283354', paddingTop: 8, marginTop: 4 }}>
                       <div style={{ fontSize: 12, fontWeight: 700, color: '#ff9ec4', marginBottom: 6 }}>
-                        🎭 Ban / Thu Hồi Skin Đặc Biệt cho {targetAcc.name}:
+                        <PixelIcon name="star" size={13} /> Ban / Thu Hồi Skin Đặc Biệt cho {targetAcc.name}:
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {SKINS.filter((s) => s.adminOnly).map((sk) => {
@@ -2942,8 +2958,8 @@ export const GameModals: React.FC<Props> = ({
                               }}
                             >
                               {hasSkin
-                                ? `✕ Thu Hồi ${sk.label}`
-                                : `✨ Ban ${sk.label}`}
+                                ? `X Thu Hồi ${sk.label}`
+                                : `Ban ${sk.label}`}
                             </button>
                           );
                         })}
@@ -3012,14 +3028,14 @@ export const GameModals: React.FC<Props> = ({
                               className={`px-btn ${targetAcc.muted ? 'px-btn-jade' : ''}`}
                               onClick={() => onSend({ type: 'admin_mute', targetAccountId: targetAcc.id, muted: !targetAcc.muted })}
                             >
-                              {targetAcc.muted ? '🔊 Mở Chat' : '🔇 Cấm Chat'}
+                              {targetAcc.muted ? 'Mở Chat' : 'Cấm Chat'}
                             </button>
                             {targetAcc.online && (
                               <button
                                 className="px-btn"
                                 onClick={() => onSend({ type: 'admin_kick', targetAccountId: targetAcc.id, reason: banReason })}
                               >
-                                👢 Kick
+                                Kick
                               </button>
                             )}
                             <button
@@ -3030,7 +3046,7 @@ export const GameModals: React.FC<Props> = ({
                                 if (!targetAcc.banned) setGiftTargetId('');
                               }}
                             >
-                              {targetAcc.banned ? '🔓 Giải Phong Ấn (Unban)' : '🚫 Ban Tài Khoản'}
+                              {targetAcc.banned ? 'Giải Phong Ấn (Unban)' : 'Ban Tài Khoản'}
                             </button>
                             {targetAcc.role !== 'admin' && !targetAcc.banned && (
                               <button
@@ -3038,7 +3054,7 @@ export const GameModals: React.FC<Props> = ({
                                 style={{ borderColor: '#ff2f55', background: '#4a0d1c', color: '#ffd4dc' }}
                                 onClick={() => setPermaConfirm({ id: targetAcc.id, step: 1 })}
                               >
-                                ☠ Ban Vĩnh Viễn (IP)
+                                Ban Vĩnh Viễn (IP)
                               </button>
                             )}
                           </div>
@@ -3057,8 +3073,8 @@ export const GameModals: React.FC<Props> = ({
                             >
                               <div style={{ fontSize: 11, color: permaConfirm.step === 2 ? '#ffb3c1' : '#ffd59e', flex: 1, minWidth: 220 }}>
                                 {permaConfirm.step === 1
-                                  ? `⚠ Xác nhận lần 1/2: Bạn muốn Ban VĨNH VIỄN ${targetAcc.name} (@${targetAcc.username}) & khóa IP (${targetAcc.lastIp || 'sẽ khóa IP gần nhất'}) — chặn tạo acc mới?`
-                                  : `🚨 Xác nhận lần 2/2 (CUỐI CÙNG): Phong ấn vĩnh viễn tài khoản & IP này ngay bây giờ? Tài khoản không bị xóa khỏi DB và sẽ chuyển sang mục "Đã Ban".`}
+                                  ? `Xác nhận lần 1/2: Bạn muốn Ban VĨNH VIỄN ${targetAcc.name} (@${targetAcc.username}) & khóa IP (${targetAcc.lastIp || 'sẽ khóa IP gần nhất'}) — chặn tạo acc mới?`
+                                  : `Xác nhận lần 2/2 (CUỐI CÙNG): Phong ấn vĩnh viễn tài khoản & IP này ngay bây giờ? Tài khoản không bị xóa khỏi DB và sẽ chuyển sang mục "Đã Ban".`}
                               </div>
                               <div style={{ display: 'flex', gap: 6 }}>
                                 <button
@@ -3074,7 +3090,7 @@ export const GameModals: React.FC<Props> = ({
                                     style={{ fontSize: 11, padding: '4px 10px' }}
                                     onClick={() => setPermaConfirm({ id: targetAcc.id, step: 2 })}
                                   >
-                                    Tiếp tục (1/2) ➔
+                                    Tiếp tục (1/2) →
                                   </button>
                                 ) : (
                                   <button
@@ -3092,7 +3108,7 @@ export const GameModals: React.FC<Props> = ({
                                       setGiftTargetId('');
                                     }}
                                   >
-                                    ☠ XÁC NHẬN BAN VĨNH VIỄN (2/2)
+                                    XÁC NHẬN BAN VĨNH VIỄN (2/2)
                                   </button>
                                 )}
                               </div>
@@ -3115,7 +3131,7 @@ export const GameModals: React.FC<Props> = ({
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                           <div style={{ fontSize: 12, fontWeight: 700, color: '#72ffe0' }}>
-                            📖 Chèn Hướng Dẫn Trực Tiếp Vào UI Của {targetAcc.name}
+                            <PixelIcon name="codex" size={13} /> Chèn Hướng Dẫn Trực Tiếp Vào UI Của {targetAcc.name}
                           </div>
                           <span style={{ fontSize: 10, color: targetAcc.online ? '#58e396' : '#ff8c9e' }}>
                             {targetAcc.online ? '● Đang Online (nhận ngay)' : '○ Đang Offline'}
@@ -3131,7 +3147,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'full' });
                             }}
                           >
-                            📚 Bật Full HD Tân Thủ (5 bước)
+                            Bật Full HD Tân Thủ (5 bước)
                           </button>
                           <button
                             className="px-btn"
@@ -3142,7 +3158,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'step', stepIndex: 1 });
                             }}
                           >
-                            🧘 B2: Tu Luyện
+                            B2: Tu Luyện
                           </button>
                           <button
                             className="px-btn"
@@ -3153,7 +3169,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'step', stepIndex: 2 });
                             }}
                           >
-                            ⚔ B3: Chiến Đấu & Né Đòn
+                            B3: Chiến Đấu & Né Đòn
                           </button>
                           <button
                             className="px-btn"
@@ -3164,7 +3180,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'step', stepIndex: 3 });
                             }}
                           >
-                            👹 B4: Đột Phá Boss
+                            B4: Đột Phá Boss
                           </button>
                           <button
                             className="px-btn"
@@ -3175,7 +3191,7 @@ export const GameModals: React.FC<Props> = ({
                               onSend({ type: 'admin_send_guide', targetAccountId: targetAcc.id, mode: 'step', stepIndex: 4 });
                             }}
                           >
-                            🌟 B5: Thiên Phú
+                            * B5: Thiên Phú
                           </button>
                         </div>
 
@@ -3198,17 +3214,17 @@ export const GameModals: React.FC<Props> = ({
                               style={{ width: '100%', marginTop: 2, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '5px 8px', fontSize: 11 }}
                             >
                               <option value="">Không kèm nút tắt</option>
-                              <option value="tuluyen">⚔ Mở Tu Luyện & Vũ Khí</option>
-                              <option value="congphap">📜 Mở Công Pháp</option>
-                              <option value="luyendan">⚗ Mở Luyện Đan</option>
-                              <option value="linhthu">🦊 Mở Linh Thú</option>
-                              <option value="breakthrough">⚡ Mở Đột Phá Boss</option>
-                              <option value="profile">🌟 Mở Hồ Sơ & Thiên Phú</option>
-                              <option value="map">🗺 Mở Bản Đồ</option>
-                              <option value="nhiemvu">📜 Mở Nhiệm Vụ</option>
-                              <option value="daily">🎁 Mở Điểm Danh Phúc Lợi</option>
-                              <option value="hanhtrang">🎒 Mở Hành Trang</option>
-                              <option value="tongmon">🏮 Mở Tông Môn</option>
+                              <option value="tuluyen">Mở Tu Luyện & Vũ Khí</option>
+                              <option value="congphap">Mở Công Pháp</option>
+                              <option value="luyendan">Mở Luyện Đan</option>
+                              <option value="linhthu">Mở Linh Thú</option>
+                              <option value="breakthrough">Mở Đột Phá Boss</option>
+                              <option value="profile">* Mở Hồ Sơ & Thiên Phú</option>
+                              <option value="map">Mở Bản Đồ</option>
+                              <option value="nhiemvu">Mở Nhiệm Vụ</option>
+                              <option value="daily">Mở Điểm Danh Phúc Lợi</option>
+                              <option value="hanhtrang">Mở Hành Trang</option>
+                              <option value="tongmon">Mở Tông Môn</option>
                             </select>
                           </label>
                         </div>
@@ -3254,7 +3270,7 @@ export const GameModals: React.FC<Props> = ({
                               setGuideMessage('');
                             }}
                           >
-                            📨 Chèn Hướng Dẫn Tùy Chỉnh Vào UI {targetAcc.name}
+                            Chèn Hướng Dẫn Tùy Chỉnh Vào UI {targetAcc.name}
                           </button>
                         </div>
                       </div>
@@ -3265,7 +3281,7 @@ export const GameModals: React.FC<Props> = ({
                 {/* Forgot Password / Username Requests from Players */}
                 <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#72ffe0' }}>
-                    🔑 Yêu Cầu Quên Tài Khoản / Mật Khẩu ({recoveryRequests.filter((r) => r.status === 'pending').length} chờ duyệt)
+                    <PixelIcon name="key" size={13} /> Yêu Cầu Quên Tài Khoản / Mật Khẩu ({recoveryRequests.filter((r) => r.status === 'pending').length} chờ duyệt)
                   </div>
                   {recoveryRequests.length === 0 ? (
                     <div style={{ fontSize: 11, color: '#7f8db0' }}>Chưa có yêu cầu khôi phục nào.</div>
@@ -3305,10 +3321,10 @@ export const GameModals: React.FC<Props> = ({
                                 }}
                               >
                                 {req.status === 'approved'
-                                  ? `✓ Đã cấp @${req.resolvedUsername} / MK: ${req.tempPassword}`
+                                  ? `Đã cấp @${req.resolvedUsername} / MK: ${req.tempPassword}`
                                   : req.status === 'rejected'
-                                  ? '✕ Từ chối'
-                                  : '⏳ Chờ Admin duyệt'}
+                                  ? 'X Từ chối'
+                                  : 'Chờ Admin duyệt'}
                               </span>
                             </div>
                             {req.note && <div style={{ color: '#c0cdeb' }}>Lời nhắn: {req.note}</div>}
@@ -3345,7 +3361,7 @@ export const GameModals: React.FC<Props> = ({
                                     })
                                   }
                                 >
-                                  ✅ Cấp Lại
+                                  [OK] Cấp Lại
                                 </button>
                                 <button
                                   className="px-btn px-btn-crimson"
@@ -3358,7 +3374,7 @@ export const GameModals: React.FC<Props> = ({
                                     })
                                   }
                                 >
-                                  ❌ Từ Chối
+                                  [X] Từ Chối
                                 </button>
                               </div>
                             )}
@@ -3399,7 +3415,7 @@ export const GameModals: React.FC<Props> = ({
                     }}
                     title="Truyền tống nhanh tới Thái Dương Tiên Đô hoặc mở Hải Đồ trên thanh công cụ"
                   >
-                    🌊 Tới Thái Dương Đô
+                    Tới Thái Dương Đô
                   </button>
                   <button
                     className={`px-btn ${self.worldId === 'pvp' ? 'px-btn-jade' : 'px-btn-crimson'}`}
@@ -3410,7 +3426,7 @@ export const GameModals: React.FC<Props> = ({
                       onClose();
                     }}
                   >
-                    {self.worldId === 'pvp' ? '⛩ Về Cổng Sơn Môn' : '⚔ Tới Đấu Trường PvP'}
+                    {self.worldId === 'pvp' ? 'Về Cổng Sơn Môn' : 'Tới Đấu Trường PvP'}
                   </button>
                 </div>
               </div>

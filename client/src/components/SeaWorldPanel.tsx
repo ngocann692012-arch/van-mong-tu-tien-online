@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PixelIcon } from './PixelIcons';
 import { SEA_MAPS, type SeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
 import { REALMS } from '../../../shared/gameData';
 import type { ClientMessage, PlayerPrivateState, PlayerPublicState } from '../../../shared/protocol';
@@ -63,7 +64,7 @@ export const SeaWorldPanel: React.FC<Props> = ({ self, players, onSend, onClose 
         }}
       >
         <div style={{ fontSize: 12, color: '#d7e2ff' }}>
-          <strong style={{ color: '#f5c451' }}>🌊 THIÊN QUYẾT ĐẠI LỤC · 13 LINH VỰC</strong>
+          <strong style={{ color: '#f5c451' }}><PixelIcon name="sea" size={13} /> THIÊN QUYẾT ĐẠI LỤC · 13 LINH VỰC</strong>
           <div style={{ fontSize: 11, color: '#9aa8c7', marginTop: 2 }}>
             Hiện tại: <span style={{ color: '#72ffe0' }}>Lv.{self.level || 1}</span> ·{' '}
             <span style={{ color: '#ffe27a' }}>{curRealmName}</span> · Đã mở{' '}
@@ -83,7 +84,7 @@ export const SeaWorldPanel: React.FC<Props> = ({ self, players, onSend, onClose 
               onClose();
             }}
           >
-            ⛩ Về Cổng Sơn Môn
+            Về Cổng Sơn Môn
           </button>
         )}
       </div>
@@ -165,7 +166,7 @@ export const SeaWorldPanel: React.FC<Props> = ({ self, players, onSend, onClose 
                   zIndex: isSel ? 5 : 2,
                 }}
               >
-                {unlocked ? m.order : '🔒'}
+                {unlocked ? m.order : ''}
                 {countHere > 0 && (
                   <span
                     style={{
@@ -235,7 +236,7 @@ export const SeaWorldPanel: React.FC<Props> = ({ self, players, onSend, onClose 
                   color: '#d1fae5',
                 }}
               >
-                📍 ĐANG Ở ĐÂY
+                ĐANG Ở ĐÂY
               </div>
             )}
           </div>
@@ -278,11 +279,11 @@ export const SeaWorldPanel: React.FC<Props> = ({ self, players, onSend, onClose 
               <strong style={{ color: '#72ffe0' }}>+{fmtCompact(selected.mobExp)}</strong>
             </div>
             <div style={{ gridColumn: 'span 2' }}>
-              <span style={{ color: '#9aa8c7' }}>👑 Boss Linh Vực:</span>{' '}
+              <span style={{ color: '#9aa8c7' }}><PixelIcon name="crown" size={13} /> Boss Linh Vực:</span>{' '}
               <strong style={{ color: '#ffe27a' }}>{selected.bossName}</strong> (HP {fmtCompact(selected.bossHp)} · +{fmtCompact(selected.bossExp)} EXP · +{fmtCompact(selected.bossJade)} Ngọc)
             </div>
             <div style={{ gridColumn: 'span 2' }}>
-              <span style={{ color: '#9aa8c7' }}>💎 Rơi Thánh Vật Đột Phá:</span>{' '}
+              <span style={{ color: '#9aa8c7' }}><PixelIcon name="linhthach" size={13} /> Rơi Thánh Vật Đột Phá:</span>{' '}
               <strong style={{ color: '#f472b6' }}>{selected.dropItemName}</strong> ({Math.round(selected.mobDropChance * 100)}% quái · Boss chắc chắn rơi ×{selected.bossDropQty})
             </div>
           </div>
@@ -299,10 +300,10 @@ export const SeaWorldPanel: React.FC<Props> = ({ self, players, onSend, onClose 
             onClick={() => enterMap(selected)}
           >
             {self.worldId === selected.id
-              ? '📍 Đang ở Linh Vực này'
+              ? 'Đang ở Linh Vực này'
               : canEnter(selected)
-                ? `⚡ Truyền Tống tới ${selected.name}`
-                : `🔒 Cần Lv.${selected.minLevel} & ${selected.minRealmName}`}
+                ? `Truyền Tống tới ${selected.name}`
+                : `Cần Lv.${selected.minLevel} & ${selected.minRealmName}`}
           </button>
         </div>
       </div>
@@ -338,7 +339,7 @@ export const SeaWorldPanel: React.FC<Props> = ({ self, players, onSend, onClose 
               }}
             >
               <div style={{ fontSize: 11, fontWeight: 700, color: isSel ? '#1a1204' : m.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%' }}>
-                {unlocked ? `${m.order}.` : '🔒'} {m.name}
+                {unlocked ? `${m.order}.` : ''} {m.name}
               </div>
               <div style={{ fontSize: 9.5, color: isSel ? '#2d1f06' : '#9aa8c7' }}>
                 Lv.{m.minLevel} · {m.minRealmName} · ×{m.qiMultiplier}

@@ -667,6 +667,25 @@ export const GameCanvas: React.FC<Props> = ({
           ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 245 : 115, color: '#9c78ff', life: 0, maxLife: isUlt ? 0.82 : 0.44 });
           spawnBursts(bx, by - 22, isUlt ? 46 : 18, ['#ffffff', '#dcd2ff', '#9c78ff', '#5878e6'], isUlt ? 290 : 195, 75);
         } else if (
+          (v.casterSkinId === 'special_vuonglam' ||
+            v.kind === 'vl_tram_nguyet' ||
+            v.kind === 'vl_ma_tran' ||
+            v.kind === 'vl_huyet_an' ||
+            v.kind === 'vl_vuc_tham' ||
+            v.kind === 'vl_huyet_long') &&
+          v.kind !== 'thien_kiep' &&
+          v.kind !== 'dotpha'
+        ) {
+          const isUlt = v.kind === 'vl_huyet_long' || v.skillId === 'vl_phong_rong_mau';
+          applyShake(isUlt ? 13 : 5.5, isUlt ? 0.22 : 0.04, '#e0164a');
+          const bx = isUlt ? v.x : v.tx ?? v.x;
+          const by = isUlt ? v.y : v.ty ?? v.y;
+          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 330 : 140, color: '#e0164a', life: 0, maxLife: isUlt ? 0.95 : 0.48 });
+          if (isUlt) {
+            ringsRef.current.push({ x: bx, y: by, maxRadius: 210, color: '#ffd070', life: -0.14, maxLife: 0.72 });
+          }
+          spawnBursts(bx, by - 24, isUlt ? 58 : 22, ['#e0164a', '#ff3868', '#ffd070', '#ffffff'], isUlt ? 330 : 215, 60);
+        } else if (
           (v.casterSkinId === 'special_huyetnhan' ||
             v.kind === 'huyet_trao' ||
             v.kind === 'huyet_lien' ||
@@ -677,11 +696,14 @@ export const GameCanvas: React.FC<Props> = ({
           v.kind !== 'dotpha'
         ) {
           const isUlt = v.kind === 'than_long' || v.skillId === 'than_long_huyet_anh';
-          applyShake(isUlt ? 12 : 5, isUlt ? 0.18 : 0.04, '#ff245b');
+          applyShake(isUlt ? 14 : 5, isUlt ? 0.24 : 0.04, '#ff1c4b');
           const bx = isUlt ? v.x : v.tx ?? v.x;
           const by = isUlt ? v.y : v.ty ?? v.y;
-          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 310 : 135, color: '#ff1c4b', life: 0, maxLife: isUlt ? 0.9 : 0.48 });
-          spawnBursts(bx, by - 24, isUlt ? 54 : 20, ['#ff1c4b', '#ff6e8a', '#ffd466', '#ffffff'], isUlt ? 320 : 210, 65);
+          ringsRef.current.push({ x: bx, y: by, maxRadius: isUlt ? 340 : 135, color: '#ff1c4b', life: 0, maxLife: isUlt ? 0.95 : 0.48 });
+          if (isUlt) {
+            ringsRef.current.push({ x: bx, y: by, maxRadius: 220, color: '#ffd466', life: -0.15, maxLife: 0.72 });
+          }
+          spawnBursts(bx, by - 24, isUlt ? 64 : 20, ['#ff1c4b', '#ff6e8a', '#ffd466', '#ffffff'], isUlt ? 340 : 210, 65);
         } else if (v.kind === 'loiphap') {
           applyShake(8, 0.18, '#bfe6ff');
           ringsRef.current.push({ x: v.x, y: v.y, maxRadius: 115, color: '#8ce2ff', life: 0, maxLife: 0.42 });
@@ -816,7 +838,7 @@ export const GameCanvas: React.FC<Props> = ({
         // STAGE 1: Load core manifests + active world first so map renders instantaneously!
         const [mSect, cRes, eRes, vRes] = await Promise.all([
           fetch('/assets/map/manifest.json').then((r) => r.json()),
-          fetch('/assets/sprites/cultivator_sheet.json?v=6').then((r) => r.json()),
+          fetch('/assets/sprites/cultivator_sheet.json?v=7').then((r) => r.json()),
           fetch('/assets/sprites/entities_sheet.json').then((r) => r.json()),
           fetch('/assets/sprites/vfx_sheet.json').then((r) => r.json()),
         ]);
@@ -827,7 +849,7 @@ export const GameCanvas: React.FC<Props> = ({
         vfxMeta = vRes;
 
         const coreSprites = [
-          '/assets/sprites/cultivator_sheet.png?v=6',
+          '/assets/sprites/cultivator_sheet.png?v=7',
           '/assets/sprites/entities_sheet.png',
           '/assets/sprites/npc_remake_sheet.png?v=3',
           '/assets/sprites/vfx_sheet.png',
@@ -869,6 +891,12 @@ export const GameCanvas: React.FC<Props> = ({
           '/assets/sprites/ultraman_vfx_sheet.png?v=4',
           '/assets/sprites/mio_vfx_sheet.png?v=4',
           '/assets/sprites/huyetnhan_vfx_sheet.png?v=1',
+          '/assets/sprites/vuonglam_vfx_sheet.webp?v=1',
+          '/assets/sprites/ult_huyetnhan_dragon.webp?v=1',
+          '/assets/sprites/ult_thanhhuyen_dragon.webp?v=1',
+          '/assets/sprites/ult_ultraman_spacium.webp?v=1',
+          '/assets/sprites/ult_yui_encore.webp?v=1',
+          '/assets/sprites/ult_mio_bass.webp?v=1',
           '/assets/sprites/unknown_boss_sheet.png?v=3',
           '/assets/sprites/unknown_vfx_sheet.png?v=2',
           '/assets/sprites/tam_nguyet_sheet.png?v=2',
@@ -1055,7 +1083,7 @@ export const GameCanvas: React.FC<Props> = ({
         lp.y = ny;
       }
 
-      // Easter Egg Long Wooden Torch Corridor State Machine (Strictly OUTSIDE top-right map edge: bridge starts at x=3842 -> 7662!)
+      // Easter Egg Long Wooden Torch Corridor State Machine (Strictly OUTSIDE top-right map edge: bridge starts at x=3842 → 7662!)
       const corr = corridorRef.current;
       if (curSelf.worldId === 'sect') {
         const onWoodenCorridor = lp.x >= 3770 && lp.y >= 475 && lp.y <= 640;
@@ -1357,12 +1385,12 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.font = 'bold 13px "Pixelify Sans", monospace';
         ctx.textAlign = 'center';
         const pLabel = seaDef
-          ? '⛩ VỀ CỔNG SƠN MÔN'
+          ? 'VỀ CỔNG SƠN MÔN'
           : curSelf.worldId === 'trial'
-          ? '↩ RÚT LUI VỀ ĐẠI ĐIỆN'
+          ? 'RÚT LUI VỀ ĐẠI ĐIỆN'
           : curSelf.worldId === 'pvp'
-          ? '⛩ VỀ CỔNG SƠN MÔN'
-          : '⚔ ĐẤU TRƯỜNG PVP';
+          ? 'VỀ CỔNG SƠN MÔN'
+          : 'ĐẤU TRƯỜNG PVP';
         const lw = ctx.measureText(pLabel).width + 14;
         ctx.fillStyle = 'rgba(10, 14, 24, 0.86)';
         ctx.fillRect(Math.round(portal.x - lw / 2), Math.round(portal.y - 46), Math.round(lw), 19);
@@ -1432,7 +1460,7 @@ export const GameCanvas: React.FC<Props> = ({
 
           ctx.font = 'bold 14px "Pixelify Sans", monospace';
           ctx.textAlign = 'center';
-          const rLabel = '🌑 VẾT NỨT TAM NGUYỆT · BƯỚC VÀO SS2';
+          const rLabel = 'VẾT NỨT TAM NGUYỆT · BƯỚC VÀO SS2';
           const rw = ctx.measureText(rLabel).width + 20;
           ctx.fillStyle = 'rgba(14, 2, 22, 0.94)';
           ctx.fillRect(rx - rw / 2, ry - 106, rw, 24);
@@ -1533,7 +1561,7 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       if (curSelf.worldId === 'sect') {
-        // Hidden Long Wooden Torch Corridor STRICTLY OUTSIDE the eastern edge of the map (x=3842 -> 7662)!
+        // Hidden Long Wooden Torch Corridor STRICTLY OUTSIDE the eastern edge of the map (x=3842 → 7662)!
         // NEVER overlaps Linh Thú Viên — only fades in AFTER stepping out past the map edge (x > 3760)!
         const pathReveal = lp.x <= 3755 ? 0 : Math.min(1, (lp.x - 3755) / 105);
 
@@ -1931,7 +1959,7 @@ export const GameCanvas: React.FC<Props> = ({
         renderUniqueSkillVfx(ctx, v, (teleNow - v.startedAt) / 1000);
       }
 
-      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=6');
+      const cultImg = imgCache.get('/assets/sprites/cultivator_sheet.png?v=7');
       const entImg = imgCache.get('/assets/sprites/entities_sheet.png');
       const npcRemakeImg = imgCache.get('/assets/sprites/npc_remake_sheet.png?v=3');
       const bossImg = imgCache.get('/assets/sprites/boss_sheet.png?v=4');
@@ -1945,6 +1973,12 @@ export const GameCanvas: React.FC<Props> = ({
       const ultraVfxImg = imgCache.get('/assets/sprites/ultraman_vfx_sheet.png?v=4');
       const mioVfxImg = imgCache.get('/assets/sprites/mio_vfx_sheet.png?v=4');
       const huyetNhanVfxImg = imgCache.get('/assets/sprites/huyetnhan_vfx_sheet.png?v=1');
+      const vuongLamVfxImg = getCachedMapImage('/assets/sprites/vuonglam_vfx_sheet.webp?v=1') || imgCache.get('/assets/sprites/vuonglam_vfx_sheet.webp?v=1') || undefined;
+      const ultHuyetNhanImg = getCachedMapImage('/assets/sprites/ult_huyetnhan_dragon.webp?v=1') || imgCache.get('/assets/sprites/ult_huyetnhan_dragon.webp?v=1') || undefined;
+      const ultThanhHuyenImg = getCachedMapImage('/assets/sprites/ult_thanhhuyen_dragon.webp?v=1') || imgCache.get('/assets/sprites/ult_thanhhuyen_dragon.webp?v=1') || undefined;
+      const ultUltramanImg = getCachedMapImage('/assets/sprites/ult_ultraman_spacium.webp?v=1') || imgCache.get('/assets/sprites/ult_ultraman_spacium.webp?v=1') || undefined;
+      const ultYuiImg = getCachedMapImage('/assets/sprites/ult_yui_encore.webp?v=1') || imgCache.get('/assets/sprites/ult_yui_encore.webp?v=1') || undefined;
+      const ultMioImg = getCachedMapImage('/assets/sprites/ult_mio_bass.webp?v=1') || imgCache.get('/assets/sprites/ult_mio_bass.webp?v=1') || undefined;
 
       for (const item of renderables) {
         if (item.kind === 'occluder') {
@@ -1965,7 +1999,7 @@ export const GameCanvas: React.FC<Props> = ({
             // Draw interactive floating badge over Bảng Phong Thần on pvpmap
             ctx.font = 'bold 14px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
-            const txt = '🏆 BẢNG PHONG THẦN';
+            const txt = 'BẢNG PHONG THẦN';
             const bw = ctx.measureText(txt).width + 14;
             ctx.fillStyle = 'rgba(10, 14, 24, 0.85)';
             ctx.fillRect(Math.round(ent.x - bw / 2), Math.round(ent.y - 34), Math.round(bw), 20);
@@ -2052,7 +2086,7 @@ export const GameCanvas: React.FC<Props> = ({
 
             ctx.font = 'bold 14px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
-            const kTxt = '🔑 NHẶT: CHÌA KHÓA SS2';
+            const kTxt = 'NHẶT: CHÌA KHÓA SS2';
             const kw = ctx.measureText(kTxt).width + 18;
             ctx.fillStyle = 'rgba(22, 6, 32, 0.94)';
             ctx.fillRect(Math.round(cx - kw / 2), Math.round(cy - 38), Math.round(kw), 22);
@@ -2131,13 +2165,13 @@ export const GameCanvas: React.FC<Props> = ({
             const titleTxt =
               ent.kind === 'world_boss'
                 ? isSeaWorld(curSelf.worldId)
-                  ? `👑 BOSS LINH VỰC · ${ent.name}`
-                  : `🐉 BOSS THẾ GIỚI · ${ent.name}`
+                  ? `[BOSS LINH VỰC] ${ent.name}`
+                  : `[BOSS THẾ GIỚI] ${ent.name}`
                 : ent.kind === 'tower_boss'
-                  ? `🗼 THÁP TRẤN MA · ${ent.name}`
+                  ? `[THÁP TRẤN MA] ${ent.name}`
                   : ent.enraged
-                    ? `🔥 CUỒNG NỘ · ${ent.name}`
-                    : `👹 BOSS ĐỘ KIẾP · ${ent.name}`;
+                    ? `[CUỒNG NỘ] ${ent.name}`
+                    : `[BOSS ĐỘ KIẾP] ${ent.name}`;
             const tw = ctx.measureText(titleTxt).width + 16;
             ctx.fillStyle = 'rgba(26, 8, 20, 0.92)';
             ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 18), Math.round(tw), 22);
@@ -2392,7 +2426,7 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.font = 'bold 14px "Pixelify Sans", monospace';
               ctx.textAlign = 'center';
               ctx.fillStyle = '#ffe27a';
-              ctx.fillText('✦ VÙNG AN TOÀN · NGỤC LÒ TAM VỊ ✦', Math.round(sz.x), Math.round(sz.y - sz.radius - 10));
+              ctx.fillText('VÙNG AN TOÀN · NGỤC LÒ TAM VỊ ', Math.round(sz.x), Math.round(sz.y - sz.radius - 10));
             }
 
             // 2) Lọ Dược Giả Chợ Đen (Cursed Fake Healing Potions)
@@ -2418,7 +2452,7 @@ export const GameCanvas: React.FC<Props> = ({
                 ctx.font = 'bold 11px monospace';
                 ctx.textAlign = 'center';
                 ctx.fillStyle = Math.floor(tSec * 8) % 2 === 0 ? '#9effd8' : '#ff5286';
-                ctx.fillText('🧪 HP +9999?', Math.round(fp.x), Math.round(fp.y - 26 + bob));
+                ctx.fillText('HP +9999?', Math.round(fp.x), Math.round(fp.y - 26 + bob));
                 ctx.restore();
               }
             }
@@ -2565,12 +2599,12 @@ export const GameCanvas: React.FC<Props> = ({
             const gSeed = Math.floor(tSec * 6);
             const tName =
               isLastBreath
-                ? (gSeed % 3 === 0 ? '👁 DỊ HỢP THỂ · T4M NGUY3T [L4ST BR3ATH] 👁' : '👁 DỊ HỢP THỂ · TAM NGUYỆT [LAST BREATH · ARCHITECT] 👁')
+                ? (gSeed % 3 === 0 ? 'DỊ HỢP THỂ · T4M NGUY3T [L4ST BR3ATH] ' : 'DỊ HỢP THỂ · TAM NGUYỆT [LAST BREATH · ARCHITECT] ')
                 : phase === 3
-                  ? (gSeed % 4 === 0 ? '☾ DỊ HỢP THỂ · 0x3 [CON MẮT LÕI] ☽' : '☾ DỊ HỢP THỂ · TAM NGUYỆT [CON MẮT LÕI] ☽')
+                  ? (gSeed % 4 === 0 ? 'DỊ HỢP THỂ · 0x3 [CON MẮT LÕI] ' : 'DỊ HỢP THỂ · TAM NGUYỆT [CON MẮT LÕI] ')
                   : phase === 2
-                    ? (gSeed % 4 === 0 ? '☾ DỊ HỢP THỂ · T4M_NGUY3T [BIẾN DỊ] ☽' : '☾ DỊ HỢP THỂ · TAM NGUYỆT [BIẾN DỊ] ☽')
-                    : '☾ DỊ HỢP THỂ · TAM NGUYỆT [3 NPC HỢP NHẤT] ☽';
+                    ? (gSeed % 4 === 0 ? 'DỊ HỢP THỂ · T4M_NGUY3T [BIẾN DỊ] ' : 'DỊ HỢP THỂ · TAM NGUYỆT [BIẾN DỊ] ')
+                    : 'DỊ HỢP THỂ · TAM NGUYỆT [3 NPC HỢP NHẤT] ';
             ctx.font = 'bold 16px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
             const tw = isLastBreath ? 460 : 390;
@@ -2608,7 +2642,7 @@ export const GameCanvas: React.FC<Props> = ({
             ];
             ctx.font = 'bold 11px "Pixelify Sans", monospace';
             const badgeStr = npcBadges
-              .map((nb) => (freed.includes(nb.id) ? `✓ ${nb.label}` : `🩸 ${nb.label}`))
+              .map((nb) => (freed.includes(nb.id) ? `${nb.label}` : `${nb.label}`))
               .join('  ·  ');
             ctx.fillStyle = '#f5d0fe';
             ctx.fillText(badgeStr, Math.round(ent.x), Math.round(labelY + 40));
@@ -2661,7 +2695,7 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.font = 'bold 11px monospace';
               ctx.textAlign = 'center';
               ctx.fillStyle = '#f0abfc';
-              ctx.fillText(`🩸 ${ent.name} đã biến mất...`, Math.round(ent.x), Math.round(ent.y - 16));
+              ctx.fillText(`${ent.name} đã biến mất...`, Math.round(ent.x), Math.round(ent.y - 16));
               ctx.restore();
               continue;
             }
@@ -2677,7 +2711,7 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.drawImage(npcRemakeImg, nFrame * 64, npcRow * 64, 64, 64, Math.round(ent.x - dw / 2), Math.round(ent.y - dh + 12), dw, dh);
             ctx.font = 'bold 13px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
-            const tag = `💬 ${ent.name}`;
+            const tag = `${ent.name}`;
             const tw = ctx.measureText(tag).width + 14;
             ctx.fillStyle = 'rgba(12, 16, 30, 0.9)';
             ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(ent.y - dh - 8), Math.round(tw), 20);
@@ -2732,7 +2766,7 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.fillRect(Math.round(ent.x - tw / 2), Math.round(labelY - 14), Math.round(tw), 17);
           ctx.fillStyle =
             ent.kind === 'herb' ? '#58e396' : ent.kind === 'demon_beast' ? (ent.aggro ? '#ff425e' : '#ff7d88') : ent.kind === 'dummy' ? '#ffbe55' : '#8ce2ff';
-          ctx.fillText(ent.aggro && ent.kind === 'demon_beast' ? `⚔ ${ent.name}` : ent.name, Math.round(ent.x), Math.round(labelY - 1));
+          ctx.fillText(ent.aggro && ent.kind === 'demon_beast' ? `${ent.name}` : ent.name, Math.round(ent.x), Math.round(labelY - 1));
 
           if ((ent.kind === 'dummy' || ent.kind === 'demon_beast') && ent.hp < ent.maxHp) {
             const bw = 54;
@@ -2891,7 +2925,7 @@ export const GameCanvas: React.FC<Props> = ({
             const tDef = TITLE_MAP[p.titleId || 'tan_tu'];
             const isGlitchTitle = Boolean(tDef?.glitch);
             const tPrefix = tDef && tDef.id !== 'tan_tu' && !isGlitchTitle && p.role !== 'admin' ? `[${tDef.name}] ` : '';
-            const plate = p.role === 'admin' ? `👑 [ADMIN] ${p.name}` : `${tPrefix}${p.name} [${wBadge} · ${realm.shortTag} ${realm.roman}]`;
+            const plate = p.role === 'admin' ? `[ADMIN] ${p.name}` : `${tPrefix}${p.name} [${wBadge} · ${realm.shortTag} ${realm.roman}]`;
             ctx.font = 'bold 14px "Pixelify Sans", monospace';
             ctx.textAlign = 'center';
             const pw = ctx.measureText(plate).width + 14;
@@ -2996,7 +3030,7 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.font = 'bold 11px "Pixelify Sans", monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#ffe28a';
-          ctx.fillText(`🖌 ${label}`, Math.round(last.x), Math.round(last.y - 10));
+          ctx.fillText(`${label}`, Math.round(last.x), Math.round(last.y - 10));
         }
         ctx.restore();
       };
@@ -3132,6 +3166,12 @@ export const GameCanvas: React.FC<Props> = ({
           ultraman: ultraVfxImg,
           mio: mioVfxImg,
           huyetNhan: huyetNhanVfxImg,
+          vuongLam: vuongLamVfxImg,
+          ultHuyetNhan: ultHuyetNhanImg,
+          ultThanhHuyen: ultThanhHuyenImg,
+          ultUltraman: ultUltramanImg,
+          ultYui: ultYuiImg,
+          ultMio: ultMioImg,
         });
         if (!alive) return false;
         // Layer crisp 128x128 sheet accents for shared classic bursts when applicable
@@ -3142,7 +3182,8 @@ export const GameCanvas: React.FC<Props> = ({
           v.casterSkinId !== 'special_thanhhuyen' &&
           v.casterSkinId !== 'special_ultraman' &&
           v.casterSkinId !== 'special_mio' &&
-          v.casterSkinId !== 'special_huyetnhan'
+          v.casterSkinId !== 'special_huyetnhan' &&
+          v.casterSkinId !== 'special_vuonglam'
         ) {
           const info = vfxMeta.effects?.[v.kind];
           if (info && (v.kind === 'vankiem' || v.kind === 'dotpha')) {
