@@ -444,7 +444,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261227-v16';
+    const APP_CLIENT_REV = '20261227-v17';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;

@@ -1,7 +1,7 @@
 // Independent Predator AI Engine for The Backrooms Level 0 — "Hắc Nịch Thể (The Hollow)"
 // Zero DO/SQLite storage, deterministic infinite-chunk A* corridor pathfinding,
-// human-voice mimicry lure, 4-stage body-horror transformation, low-ceiling high-speed crawl chase,
-// and gruesome shred-death state machine.
+// distant human-voice mimicry lure, 4-stage body-horror transformation, fair & terrifying
+// low-ceiling humanoid crawler chase with REAL Escape (break LOS + distance) & Kill counterplay!
 
 import {
   BR_CHUNK_PX,
@@ -73,20 +73,28 @@ export interface HollowEntityState {
   // A* pathfinding cache
   path: { x: number; y: number }[];
   lastRepathAt: number;
-  // Combat AI abilities
+  // Combat AI abilities & counterplay windows
   lungeWindupUntil: number;
   lungeUntil: number;
   lungeDirX: number;
   lungeDirY: number;
   lungeHitDone: boolean;
   nextLungeAt: number;
+  vulnerableUntil: number; // Post-lunge exhaustion window (takes 1.5x CRIT damage!)
+  meleeWindupUntil: number; // Clear 0.35s claw windup before melee bite so player can dodge!
+  meleeStrikePending: boolean;
   nextTendrilAt: number;
   nextBlackoutAt: number;
   blackoutUntil: number;
-  nextAmbushAt: number;
   lastMeleeAt: number;
   hitFlashUntil: number;
   staggerUntil: number;
+  flinchUntil: number;
+  // Escape / Break-LOS stealth tracker
+  losDurationMs: number;
+  lostSightMs: number; // Reaches 6500ms while out of LOS & >720px -> player ESCAPES!
+  escapeProgress: number; // 0..1 UI progress while shaking pursuit
+  dormantUntil: number;
   // Visual persistence arrays
   trails: HollowSlimeTrail[];
   gore: HollowGoreParticle[];
@@ -95,7 +103,7 @@ export interface HollowEntityState {
   // Corpse shell location left behind after ripping out of NPC
   corpseX: number;
   corpseY: number;
-  // Player combat state inside Backrooms (local HP synced with server maxHp)
+  // Player combat state inside Backrooms
   playerSlowUntil: number;
   // Shred-death animation state
   playerDeathActive: boolean;
@@ -114,28 +122,29 @@ export interface HollowStepOutput {
   playerKilled?: boolean;
   openDeathModal?: boolean;
   hollowDefeated?: boolean;
+  escapedPursuit?: boolean;
   floatingText?: { x: number; y: number; text: string; color: string };
 }
 
 const LURE_CHAT_LINES = [
-  'Cứu... cứu tôi với... có ai ở dưới này không...?',
-  'Làm ơn... tôi bị lạc ở mấy hành lang vàng này lâu lắm rồi...',
-  'Đạo hữu ơi! Tôi nghe thấy tiếng bước chân... lại đây giúp tôi với!',
-  'Đừng bỏ tôi lại một mình ở đây... có ai không...?',
-  'Hướng này nè... tôi không tự đứng dậy được... cứu tôi...',
+  'Cứu... cứu tôi với... có ai ở xa phía kia không...?',
+  'Làm ơn... tôi bị lạc sâu trong mê cung vàng này rồi... xa lắm...',
+  'Đạo hữu ơi! Tôi nghe tiếng bước chân vọng lại... theo hướng này cứu tôi với!',
+  'Đừng bỏ tôi lại một mình trong này... tôi không tự đi nổi nữa...',
+  'Ở sâu trong hành lang phía trước... làm ơn lại đây giúp tôi...',
 ];
 
 const CHASE_MIMIC_LINES = [
   'CỨU... TÔI... VỚI... CHẠY ĐÂU VẬY ĐẠO HỮU?',
   'Ở ĐÂY NÈ... ĐỪNG QUAY ĐẦU LẠI...',
   'CƠ THỂ NGƯƠI... ĐỨNG LẠI ĐỂ TA MẶC THỬ...',
-  'CÓ AI Ở ĐÓ KHÔNG? ... TA ĐANG NGAY SAU LƯNG NGƯƠI.',
+  'CÓ AI Ở ĐÓ KHÔNG? ... TA NGHE THẤY TIẾNG THỞ CỦA NGƯƠI...',
   'GIÚP TÔI VỚI... GIÚP TÔI VỚI... GIÚP TÔI VỚI...',
 ];
 
 export function createInitialHollowState(now: number, playerPower: number): HollowEntityState {
-  // Scales fairly so low & high combatPower players both face a terrifying ~40-60s boss fight
-  const scaledHp = Math.max(85_000, Math.round(Math.max(10_000, playerPower) * 28));
+  // Balanced & killable boss HP (~15-25s of skilled kiting + skill combos)
+  const scaledHp = Math.max(42_000, Math.round(Math.max(8_000, playerPower) * 11));
   return {
     phase: 'dormant',
     enteredAt: now,
@@ -150,7 +159,7 @@ export function createInitialHollowState(now: number, playerPower: number): Holl
     npcName: 'Lâm Thanh · Đệ Tử Lạc Đường',
     transformStartedAt: 0,
     deadAt: 0,
-    nextLureChatAt: now + 9000,
+    nextLureChatAt: now + 14000,
     lureChatIdx: 0,
     path: [],
     lastRepathAt: 0,
@@ -160,13 +169,20 @@ export function createInitialHollowState(now: number, playerPower: number): Holl
     lungeDirY: 0,
     lungeHitDone: false,
     nextLungeAt: 0,
+    vulnerableUntil: 0,
+    meleeWindupUntil: 0,
+    meleeStrikePending: false,
     nextTendrilAt: 0,
     nextBlackoutAt: 0,
     blackoutUntil: 0,
-    nextAmbushAt: 0,
     lastMeleeAt: 0,
     hitFlashUntil: 0,
     staggerUntil: 0,
+    flinchUntil: 0,
+    losDurationMs: 0,
+    lostSightMs: 0,
+    escapeProgress: 0,
+    dormantUntil: 0,
     trails: [],
     gore: [],
     tendril: null,
@@ -183,12 +199,12 @@ export function createInitialHollowState(now: number, playerPower: number): Holl
   };
 }
 
-/** Find an open walkable floor spot inside Level 0 at distance [minDist..maxDist] from player */
-function findLureSpawnNearPlayer(px: number, py: number, facing: string, minDist = 660, maxDist = 940): { x: number; y: number } {
+/** Find an open walkable floor spot DEEP inside Level 0 at distance [minDist..maxDist] from player */
+function findLureSpawnNearPlayer(px: number, py: number, facing: string, minDist = 1750, maxDist = 2400): { x: number; y: number } {
   const baseAng =
     facing === 'left' ? Math.PI : facing === 'up' ? -Math.PI / 2 : facing === 'down' ? Math.PI / 2 : 0;
-  for (let attempt = 0; attempt < 28; attempt++) {
-    const spread = attempt < 10 ? 0.9 : Math.PI * 2;
+  for (let attempt = 0; attempt < 36; attempt++) {
+    const spread = attempt < 14 ? 1.15 : Math.PI * 2;
     const ang = baseAng + (Math.random() - 0.5) * spread;
     const dist = minDist + Math.random() * (maxDist - minDist);
     const tx = Math.floor((px + Math.cos(ang) * dist) / BR_TILE);
@@ -196,7 +212,7 @@ function findLureSpawnNearPlayer(px: number, py: number, facing: string, minDist
     const wx = tx * BR_TILE + BR_TILE * 0.5;
     const wy = ty * BR_TILE + BR_TILE * 0.5;
     if (isBackroomsWalkable(wx, wy, 24)) {
-      // Prefer a spot with at least 3 open neighbor tiles so the transformation is clearly visible!
+      // Prefer a wide room spot with at least 3 open neighbor tiles so the transformation is clearly visible!
       let openNeighbors = 0;
       if (!isBackroomsTileWall(tx + 1, ty)) openNeighbors++;
       if (!isBackroomsTileWall(tx - 1, ty)) openNeighbors++;
@@ -205,7 +221,7 @@ function findLureSpawnNearPlayer(px: number, py: number, facing: string, minDist
       if (openNeighbors >= 3) return { x: wx, y: wy };
     }
   }
-  return clampToNearestBackroomsFloor(px + Math.cos(baseAng) * 720, py + Math.sin(baseAng) * 720);
+  return clampToNearestBackroomsFloor(px + Math.cos(baseAng) * 1920, py + Math.sin(baseAng) * 1920);
 }
 
 /** Fast bounded A* pathfinder across infinite Backrooms tiles (max 240 nodes — <0.25ms!) */
@@ -248,7 +264,6 @@ function computeBackroomsAStar(
   let expanded = 0;
 
   while (open.length > 0 && expanded < 240) {
-    // Pick lowest f
     let bestIdx = 0;
     for (let i = 1; i < open.length; i++) {
       if (open[i].f < open[bestIdx].f) bestIdx = i;
@@ -322,10 +337,38 @@ export function startHollowTransformation(st: HollowEntityState, now: number) {
   st.corpseX = st.x;
   st.corpseY = st.y;
   st.gore = [];
-  st.trails = [{ x: st.x, y: st.y + 8, r: 24, bornAt: now, maxAgeMs: 45000 }];
+  st.trails = [{ x: st.x, y: st.y + 10, r: 30, bornAt: now, maxAgeMs: 50000 }];
 }
 
-/** Spawn 140+ gruesome shredding fragments when The Hollow kills the player! */
+/** Emergency Spirit Repel when player drinks Heal Potion / Almond Water! Pushes monster back & staggers it! */
+export function repelHollowFromPlayer(
+  st: HollowEntityState,
+  px: number,
+  py: number,
+  now: number
+): boolean {
+  st.playerSlowUntil = 0; // Cleanse tar slow immediately
+  if (st.phase !== 'hunting' || st.playerDeathActive) return false;
+  const dx = st.x - px;
+  const dy = st.y - py;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 280) return false;
+  const nx = dist > 1 ? dx / dist : 1;
+  const ny = dist > 1 ? dy / dist : 0;
+  const pushed = resolveBackroomsMove(st.x, st.y, st.x + nx * 105, st.y + ny * 105, 18);
+  st.x = pushed.x;
+  st.y = pushed.y;
+  st.staggerUntil = Math.max(st.staggerUntil, now + 1550);
+  st.vulnerableUntil = Math.max(st.vulnerableUntil, now + 1700);
+  st.lungeWindupUntil = 0;
+  st.lungeUntil = 0;
+  st.meleeWindupUntil = 0;
+  st.meleeStrikePending = false;
+  st.hitFlashUntil = now + 220;
+  return true;
+}
+
+/** Spawn 148 gruesome shredding fragments when The Hollow kills the player! */
 export function triggerPlayerShredDeath(st: HollowEntityState, px: number, py: number, now: number) {
   if (st.playerDeathActive) return;
   st.playerDeathActive = true;
@@ -355,17 +398,17 @@ export function triggerPlayerShredDeath(st: HollowEntityState, px: number, py: n
 /** Spawn NPC rupture gore burst right at the 750ms torso-split frame */
 function spawnNpcRuptureGore(st: HollowEntityState) {
   const colors = ['#7f0a17', '#b91c1c', '#0b0b0e', '#17171c', '#334e7c', '#d6c7b2'];
-  for (let i = 0; i < 72; i++) {
+  for (let i = 0; i < 88; i++) {
     const ang = Math.random() * Math.PI * 2;
-    const spd = 45 + Math.random() * 210;
+    const spd = 55 + Math.random() * 240;
     st.gore.push({
-      x: st.corpseX + (Math.random() - 0.5) * 12,
-      y: st.corpseY + (Math.random() - 0.5) * 10,
-      z: 14 + Math.random() * 18,
+      x: st.corpseX + (Math.random() - 0.5) * 16,
+      y: st.corpseY + (Math.random() - 0.5) * 14,
+      z: 14 + Math.random() * 22,
       vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd * 0.78,
-      vz: 65 + Math.random() * 165,
-      size: i % 4 === 0 ? 5 : 3.5,
+      vy: Math.sin(ang) * spd * 0.8,
+      vz: 75 + Math.random() * 185,
+      size: i % 4 === 0 ? 6 : 4,
       color: colors[i % colors.length],
       stuck: false,
     });
@@ -393,7 +436,7 @@ function stepGoreParticles(list: HollowGoreParticle[], dt: number) {
   }
 }
 
-/** Apply player skill/basic attack damage against The Hollow in Level 0 */
+/** Apply player skill/basic attack damage against The Hollow in Level 0 (with knockback, interrupt & vulnerable 1.5x CRIT!) */
 export function applyPlayerAttackToHollow(
   st: HollowEntityState,
   px: number,
@@ -402,37 +445,58 @@ export function applyPlayerAttackToHollow(
   range: number,
   now: number,
   isUlt: boolean
-): { hit: boolean; dmg: number; killed: boolean } {
+): { hit: boolean; dmg: number; killed: boolean; crit: boolean } {
   if (st.phase !== 'hunting' || st.hp <= 0 || st.playerDeathActive) {
-    return { hit: false, dmg: 0, killed: false };
+    return { hit: false, dmg: 0, killed: false, crit: false };
   }
-  const dist = Math.hypot(st.x - px, st.y - py);
-  if (dist > range + 84) return { hit: false, dmg: 0, killed: false };
+  const dx = st.x - px;
+  const dy = st.y - py;
+  const dist = Math.hypot(dx, dy);
+  if (dist > range + 92) return { hit: false, dmg: 0, killed: false, crit: false };
 
-  const dmg = Math.max(120, Math.round(damage));
+  const isVulnerable = now < st.vulnerableUntil || now < st.staggerUntil;
+  const critMult = isVulnerable ? 1.5 : 1;
+  const dmg = Math.max(180, Math.round(damage * critMult));
   st.hp = Math.max(0, st.hp - dmg);
-  st.hitFlashUntil = now + 130;
+  st.hitFlashUntil = now + 145;
+
+  // Knockback & counterplay flinch/interrupt!
+  const nx = dist > 1 ? dx / dist : 1;
+  const ny = dist > 1 ? dy / dist : 0;
   if (isUlt) {
-    st.staggerUntil = Math.max(st.staggerUntil, now + 380);
+    st.staggerUntil = Math.max(st.staggerUntil, now + 850);
+    st.vulnerableUntil = Math.max(st.vulnerableUntil, now + 1100);
+    st.lungeWindupUntil = 0;
+    st.lungeUntil = 0;
+    st.meleeWindupUntil = 0;
+    st.meleeStrikePending = false;
+    const kb = resolveBackroomsMove(st.x, st.y, st.x + nx * 62, st.y + ny * 62, 18);
+    st.x = kb.x;
+    st.y = kb.y;
+  } else {
+    st.flinchUntil = Math.max(st.flinchUntil, now + 220);
+    const kb = resolveBackroomsMove(st.x, st.y, st.x + nx * 16, st.y + ny * 16, 18);
+    st.x = kb.x;
+    st.y = kb.y;
   }
 
-  // Slight black slime hit-splatter
-  for (let i = 0; i < (isUlt ? 12 : 5); i++) {
+  // Black tar + dark crimson hit-splatter
+  for (let i = 0; i < (isUlt ? 16 : 6); i++) {
     const a = Math.random() * Math.PI * 2;
-    const s = 40 + Math.random() * 120;
+    const s = 48 + Math.random() * 140;
     st.gore.push({
       x: st.x,
       y: st.y,
-      z: 14,
+      z: 18,
       vx: Math.cos(a) * s,
       vy: Math.sin(a) * s * 0.8,
-      vz: 60 + Math.random() * 110,
+      vz: 65 + Math.random() * 125,
       size: 4,
-      color: i % 3 === 0 ? '#27272e' : '#08080b',
+      color: i % 4 === 0 ? '#7f0a17' : i % 3 === 0 ? '#272b38' : '#060609',
       stuck: false,
     });
   }
-  if (st.gore.length > 140) st.gore.splice(0, st.gore.length - 140);
+  if (st.gore.length > 150) st.gore.splice(0, st.gore.length - 150);
 
   if (st.hp <= 0) {
     st.phase = 'dead';
@@ -440,9 +504,10 @@ export function applyPlayerAttackToHollow(
     st.vx = 0;
     st.vy = 0;
     st.tendril = null;
-    return { hit: true, dmg, killed: true };
+    st.escapeProgress = 0;
+    return { hit: true, dmg, killed: true, crit: isVulnerable };
   }
-  return { hit: true, dmg, killed: false };
+  return { hit: true, dmg, killed: false, crit: isVulnerable };
 }
 
 /** Main 60fps AI Tick for Hắc Nịch Thể (The Hollow) */
@@ -479,15 +544,16 @@ export function stepHollowEngine(
     return out;
   }
 
-  // 1) DORMANT -> Activate lure after exploring >= 1.2 chunks or 11s inside Level 0
+  // 1) DORMANT -> Activate distant lure after exploring deep (>= 2.2 chunks or 20s inside Level 0, respecting escape cooldown)
   if (st.phase === 'dormant') {
+    if (now < st.dormantUntil) return out;
     const distFromSpawn = Math.hypot(px - BR_SPAWN.x, py - BR_SPAWN.y);
-    if (distFromSpawn >= BR_CHUNK_PX * 1.15 || now - st.enteredAt >= 11000) {
-      const spawn = findLureSpawnNearPlayer(px, py, playerFacing, 680, 960);
+    if (distFromSpawn >= BR_CHUNK_PX * 2.2 || now - st.enteredAt >= 20000) {
+      const spawn = findLureSpawnNearPlayer(px, py, playerFacing, 1750, 2400);
       st.x = spawn.x;
       st.y = spawn.y;
       st.phase = 'luring';
-      st.nextLureChatAt = now + 11500;
+      st.nextLureChatAt = now + 12500;
       st.lureChatIdx = 1;
       out.chatBroadcast = {
         sender: '???',
@@ -499,23 +565,23 @@ export function stepHollowEngine(
     return out;
   }
 
-  // 2) LURING (Disguised as trapped cultivator NPC, calling for help)
+  // 2) LURING (Disguised as trapped cultivator NPC FAR AWAY deep in the corridors!)
   if (st.phase === 'luring') {
     const d = Math.hypot(px - st.x, py - st.y);
-    // Keep NPC reachable if player ran way off in opposite direction
-    if (d > 2200) {
-      const resp = findLureSpawnNearPlayer(px, py, playerFacing, 720, 980);
+    // Only relocate if player wandered way off in the total opposite direction (> 4400px)
+    if (d > 4400) {
+      const resp = findLureSpawnNearPlayer(px, py, playerFacing, 1750, 2350);
       st.x = resp.x;
       st.y = resp.y;
     }
-    if (now >= st.nextLureChatAt && d > 110) {
-      st.nextLureChatAt = now + 9500 + Math.random() * 4500;
+    if (now >= st.nextLureChatAt && d > 140) {
+      st.nextLureChatAt = now + 11500 + Math.random() * 5000;
       const line = LURE_CHAT_LINES[st.lureChatIdx % LURE_CHAT_LINES.length];
       st.lureChatIdx++;
       out.chatBroadcast = {
-        sender: d < 420 ? 'Lâm Thanh' : '???',
+        sender: d < 540 ? 'Lâm Thanh' : '???',
         text: line,
-        distorted: d < 280,
+        distorted: d < 320,
       };
       out.sfxCue = 'lure_cry';
     }
@@ -537,7 +603,7 @@ export function stepHollowEngine(
     }
     if (el >= 2250 && el - dt * 1000 < 2250) {
       out.sfxCue = 'screech';
-      out.cameraShake = 12;
+      out.cameraShake = 13;
       out.chatBroadcast = {
         sender: 'HẮC NỊCH THỂ',
         text: 'CỨU... TÔI... VỚI!! ... CẢM ƠN ĐÃ TỚI!!',
@@ -546,32 +612,50 @@ export function stepHollowEngine(
     }
     if (el >= 2900) {
       st.phase = 'hunting';
-      st.nextLungeAt = now + 3400;
-      st.nextTendrilAt = now + 5200;
-      st.nextBlackoutAt = now + 7600;
-      st.nextAmbushAt = now + 11000;
+      st.nextLungeAt = now + 4200;
+      st.nextTendrilAt = now + 6200;
+      st.nextBlackoutAt = now + 9500;
       st.lastRepathAt = 0;
+      st.losDurationMs = 0;
+      st.lostSightMs = 0;
+      st.escapeProgress = 0;
     }
     return out;
   }
 
-  // 5) HUNTING — High-Speed Low-Ceiling Crawl Predator AI!
+  // 5) HUNTING — Intense, Fair Predator AI with REAL Escape (break LOS!) & Counterplay!
   const distToPlayer = Math.hypot(px - st.x, py - st.y);
-  const los = distToPlayer < 460 && hasBackroomsLineOfSight(st.x, st.y, px, py);
+  const los = distToPlayer < 480 && hasBackroomsLineOfSight(st.x, st.y, px, py);
 
-  // Ambush teleport ahead through drop ceiling if player somehow outruns > 1350px!
-  if (distToPlayer > 1350 && now >= st.nextAmbushAt) {
-    const ambushSpot = findLureSpawnNearPlayer(px, py, playerFacing, 430, 620);
-    st.x = ambushSpot.x;
-    st.y = ambushSpot.y;
+  if (los) {
+    st.losDurationMs = Math.min(4000, st.losDurationMs + dt * 1000);
+    st.lostSightMs = Math.max(0, st.lostSightMs - dt * 1800);
+  } else {
+    st.losDurationMs = Math.max(0, st.losDurationMs - dt * 1400);
+    if (distToPlayer >= 320) {
+      // Faster escape gauge when player puts distance + walls between them!
+      const rate = distToPlayer >= 740 ? 1.45 : distToPlayer >= 520 ? 1.05 : 0.65;
+      st.lostSightMs += dt * 1000 * rate;
+    }
+  }
+  st.escapeProgress = Math.max(0, Math.min(1, st.lostSightMs / 6500));
+
+  // SUCCESSFUL ESCAPE! Player broke line-of-sight and outmaneuvered it through the maze!
+  if (st.lostSightMs >= 6500 && !los && distToPlayer >= 560) {
+    st.phase = 'dormant';
+    st.dormantUntil = now + 38000; // Safe breathing room for 38s to hunt Exit Door or Almond Water!
+    st.lostSightMs = 0;
+    st.escapeProgress = 0;
     st.path = [];
-    st.nextAmbushAt = now + 10000;
-    out.sfxCue = 'lure_cry';
-    out.chatBroadcast = {
-      sender: '???',
-      text: CHASE_MIMIC_LINES[Math.floor(Math.random() * CHASE_MIMIC_LINES.length)],
-      distorted: true,
-    };
+    st.tendril = null;
+    st.blackoutUntil = 0;
+    st.lungeWindupUntil = 0;
+    st.lungeUntil = 0;
+    st.meleeWindupUntil = 0;
+    st.meleeStrikePending = false;
+    out.escapedPursuit = true;
+    out.floatingText = { x: px, y: py - 42, text: 'ĐÃ CẮT ĐUÔI HẮC NỊCH THỂ!', color: '#72ffe0' };
+    return out;
   }
 
   // Update active Tendril Snare projectile
@@ -579,8 +663,7 @@ export function stepHollowEngine(
     const tEl = now - st.tendril.bornAt;
     if (tEl >= st.tendril.durationMs) {
       st.tendril = null;
-    } else if (!st.tendril.hitApplied && tEl >= 160 && tEl <= 420) {
-      // Distance from player to tendril line segment
+    } else if (!st.tendril.hitApplied && tEl >= 180 && tEl <= 420) {
       const ax = st.tendril.x;
       const ay = st.tendril.y;
       const bx = st.tendril.tx;
@@ -590,22 +673,22 @@ export function stepHollowEngine(
       const lenSq = Math.max(1, abx * abx + aby * aby);
       const proj = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
       const dSeg = Math.hypot(px - (ax + abx * proj), py - (ay + aby * proj));
-      if (dSeg <= 34 && !playerDashing) {
+      if (dSeg <= 32 && !playerDashing) {
         st.tendril.hitApplied = true;
-        st.playerSlowUntil = now + 1700;
+        st.playerSlowUntil = now + 1200; // Shorter fair slow (35% in GameCanvas)
         if (!playerGodMode) {
-          out.playerDamagePct = 0.16;
-          out.cameraShake = 9;
-          out.floatingText = { x: px, y: py - 38, text: 'TRÓI HẮC DỊCH! -16%', color: '#ff3b5c' };
+          out.playerDamagePct = 0.12;
+          out.cameraShake = 8;
+          out.floatingText = { x: px, y: py - 38, text: 'TRÓI HẮC DỊCH! -12%', color: '#ff4d6d' };
         }
       }
     }
   }
 
   // Trigger Ability: Fluorescent Blackout (plunge corridor into dark!)
-  if (now >= st.nextBlackoutAt && distToPlayer < 520) {
-    st.blackoutUntil = now + 2600;
-    st.nextBlackoutAt = now + 13500;
+  if (now >= st.nextBlackoutAt && distToPlayer < 500 && now > st.staggerUntil) {
+    st.blackoutUntil = now + 2400;
+    st.nextBlackoutAt = now + 15000;
     out.sfxCue = 'blackout';
     out.chatBroadcast = {
       sender: 'HẮC NỊCH THỂ',
@@ -615,60 +698,105 @@ export function stepHollowEngine(
   }
 
   // Trigger Ability: Viscous Tendril Snare down straight corridor
-  if (now >= st.nextTendrilAt && now > st.lungeUntil && now > st.lungeWindupUntil && los && distToPlayer >= 135 && distToPlayer <= 350) {
-    st.nextTendrilAt = now + 6800;
+  if (
+    now >= st.nextTendrilAt &&
+    now > st.lungeUntil &&
+    now > st.lungeWindupUntil &&
+    now > st.staggerUntil &&
+    now > st.vulnerableUntil &&
+    los &&
+    distToPlayer >= 165 &&
+    distToPlayer <= 350
+  ) {
+    st.nextTendrilAt = now + 8200;
     const ang = Math.atan2(py - st.y, px - st.x);
     st.tendril = {
       id: Math.floor(now),
       x: st.x,
       y: st.y,
-      tx: st.x + Math.cos(ang) * Math.min(360, distToPlayer + 55),
-      ty: st.y + Math.sin(ang) * Math.min(360, distToPlayer + 55),
+      tx: st.x + Math.cos(ang) * Math.min(350, distToPlayer + 45),
+      ty: st.y + Math.sin(ang) * Math.min(350, distToPlayer + 45),
       bornAt: now,
-      durationMs: 580,
+      durationMs: 600,
       hitApplied: false,
     };
     out.sfxCue = 'tendril';
   }
 
-  // Trigger Ability: Viscous Lunge Pounce!
-  if (now >= st.nextLungeAt && now > st.staggerUntil && los && distToPlayer >= 100 && distToPlayer <= 340) {
+  // Trigger Ability: Telegraphed Viscous Lunge Pounce (0.55s windup -> 0.42s lunge -> 0.95s EXHAUSTED vulnerable window!)
+  if (
+    now >= st.nextLungeAt &&
+    now > st.staggerUntil &&
+    now > st.vulnerableUntil &&
+    !st.meleeStrikePending &&
+    los &&
+    distToPlayer >= 130 &&
+    distToPlayer <= 330
+  ) {
     const ang = Math.atan2(py - st.y, px - st.x);
     st.lungeDirX = Math.cos(ang);
     st.lungeDirY = Math.sin(ang);
     st.angle = ang;
-    st.lungeWindupUntil = now + 350;
-    st.lungeUntil = now + 760;
+    st.lungeWindupUntil = now + 550;
+    st.lungeUntil = now + 970;
+    st.vulnerableUntil = now + 1920; // 0.95s panting recovery after pounce — 1.5x CRIT counter window!
     st.lungeHitDone = false;
-    st.nextLungeAt = now + 5200;
+    st.nextLungeAt = now + 7200;
     out.sfxCue = 'lunge';
   }
 
-  // Movement physics
+  // Trigger Telegraphed Melee Claw Strike (0.35s visible claw-raise so player can sidestep or dash!)
+  if (
+    !st.meleeStrikePending &&
+    distToPlayer <= 72 &&
+    now >= st.lastMeleeAt + 1450 &&
+    now > st.staggerUntil &&
+    now > st.lungeUntil &&
+    now > st.lungeWindupUntil
+  ) {
+    st.meleeStrikePending = true;
+    st.meleeWindupUntil = now + 350;
+    st.angle = Math.atan2(py - st.y, px - st.x);
+  }
+
+  if (st.meleeStrikePending && now >= st.meleeWindupUntil) {
+    st.meleeStrikePending = false;
+    st.lastMeleeAt = now;
+    if (distToPlayer <= 78 && !playerDashing) {
+      out.sfxCue = 'maul';
+      out.cameraShake = 11;
+      if (!playerGodMode) {
+        out.playerDamagePct = 0.21;
+      }
+    }
+  }
+
+  // Movement physics — Fair! Base 214 (player walks at 230!) so smart corridor turns & dashes let you kite or escape!
   let moveX = 0;
   let moveY = 0;
-  let speed = 286; // Faster than base walk (230) — terrifying relentless crawl!
+  let speed = st.losDurationMs > 1400 ? 256 : 214;
 
   if (now < st.staggerUntil) {
-    speed = 70;
-  } else if (now < st.lungeWindupUntil) {
-    // Low crouched coiled anticipation before pouncing!
     speed = 0;
+  } else if (now < st.lungeWindupUntil || st.meleeStrikePending) {
+    speed = 35;
     st.angle = Math.atan2(py - st.y, px - st.x);
   } else if (now < st.lungeUntil) {
-    // High-speed slime pounce!
-    speed = 485;
+    speed = 420;
     moveX = st.lungeDirX;
     moveY = st.lungeDirY;
+  } else if (now < st.vulnerableUntil) {
+    // Exhausted dragging recovery right after a pounce!
+    speed = 55;
   } else {
-    // A* Pathfinding when not in direct short LOS
+    if (now < st.flinchUntil) speed *= 0.58;
     if (los && distToPlayer < 260) {
       const ang = Math.atan2(py - st.y, px - st.x);
       moveX = Math.cos(ang);
       moveY = Math.sin(ang);
       st.angle = ang;
     } else {
-      if (now - st.lastRepathAt >= 260 || st.path.length === 0) {
+      if (now - st.lastRepathAt >= 280 || st.path.length === 0) {
         st.lastRepathAt = now;
         st.path = computeBackroomsAStar(st.x, st.y, px, py);
       }
@@ -692,12 +820,12 @@ export function stepHollowEngine(
     st.stridePhase += dt * (speed / 38);
 
     // Leave wide glistening black wet slime puddles & droplets along carpet
-    if (now - st.lastTrailAt >= (now < st.lungeUntil ? 55 : 130)) {
+    if (now - st.lastTrailAt >= (now < st.lungeUntil ? 60 : 145)) {
       st.lastTrailAt = now;
       st.trails.push({
-        x: st.x + (Math.random() - 0.5) * 32,
-        y: st.y + 18 + (Math.random() - 0.5) * 14,
-        r: now < st.lungeUntil ? 20 + Math.random() * 10 : 14 + Math.random() * 8,
+        x: st.x + (Math.random() - 0.5) * 34,
+        y: st.y + 20 + (Math.random() - 0.5) * 14,
+        r: now < st.lungeUntil ? 20 + Math.random() * 10 : 13 + Math.random() * 8,
         bornAt: now,
         maxAgeMs: 7000,
       });
@@ -708,18 +836,14 @@ export function stepHollowEngine(
     st.vy = 0;
   }
 
-  // Contact / Maul Damage Check (~31% MaxHP per claw strike, 36% on lunge!)
-  const hitRadius = now < st.lungeUntil ? 72 : 58;
-  if (distToPlayer <= hitRadius && !playerDashing) {
-    const isLungeHit = now < st.lungeUntil && !st.lungeHitDone;
-    if (isLungeHit || now - st.lastMeleeAt >= 920) {
-      st.lastMeleeAt = now;
-      if (isLungeHit) st.lungeHitDone = true;
-      out.sfxCue = 'maul';
-      out.cameraShake = isLungeHit ? 16 : 11;
-      if (!playerGodMode) {
-        out.playerDamagePct = isLungeHit ? 0.36 : 0.31;
-      }
+  // Lunge Pounce Contact Check (25% MaxHP, dodgeable with Dash K or stepping sideways!)
+  if (now < st.lungeUntil && !st.lungeHitDone && distToPlayer <= 68 && !playerDashing) {
+    st.lungeHitDone = true;
+    st.lastMeleeAt = now;
+    out.sfxCue = 'maul';
+    out.cameraShake = 15;
+    if (!playerGodMode) {
+      out.playerDamagePct = 0.25;
     }
   }
 

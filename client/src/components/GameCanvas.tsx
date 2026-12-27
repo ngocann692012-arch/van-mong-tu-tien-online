@@ -45,6 +45,7 @@ import {
 import {
   applyPlayerAttackToHollow,
   createInitialHollowState,
+  repelHollowFromPlayer,
   startHollowTransformation,
   stepHollowEngine,
   triggerPlayerShredDeath,
@@ -625,8 +626,25 @@ export const GameCanvas: React.FC<Props> = ({
   useEffect(() => {
     if (backroomsHealEventSeq > 0 && stateRef.current.self.worldId === 'backrooms_l0') {
       const mx = stateRef.current.self.maxHp || 1000;
-      brLocalHpRef.current = Math.min(mx, brLocalHpRef.current + Math.round(mx * 0.42));
+      brLocalHpRef.current = Math.min(mx, brLocalHpRef.current + Math.round(mx * 0.5));
       callbacksRef.current.onBackroomsLocalHpChange?.(brLocalHpRef.current);
+      if (hollowRef.current) {
+        const pNow = performance.now();
+        const pushed = repelHollowFromPlayer(hollowRef.current, localPosRef.current.x, localPosRef.current.y, pNow);
+        if (pushed) {
+          ringsRef.current.push({ x: localPosRef.current.x, y: localPosRef.current.y, maxRadius: 240, color: '#72ffe0', life: 0, maxLife: 0.45 });
+          shakeRef.current.amp = Math.max(shakeRef.current.amp, 8);
+          textListRef.current.push({
+            id: `br_repel_${pNow}`,
+            x: hollowRef.current.x,
+            y: hollowRef.current.y - 72,
+            text: 'ĐẨY LÙI & CHOÁNG!',
+            color: '#72ffe0',
+            kind: 'crit',
+            startedAt: pNow,
+          });
+        }
+      }
     }
   }, [backroomsHealEventSeq]);
 
@@ -648,11 +666,11 @@ export const GameCanvas: React.FC<Props> = ({
       shakeRef.current.amp = Math.max(shakeRef.current.amp, backroomsAttackEvent.isUlt ? 10 : 5);
       textListRef.current.push({
         id: `br_hit_${now}_${Math.random()}`,
-        x: h.x + (Math.random() - 0.5) * 26,
-        y: h.y - 34,
-        text: `-${res.dmg.toLocaleString('en-US')}`,
-        color: backroomsAttackEvent.isUlt ? '#ffe28a' : '#ff6b8b',
-        kind: backroomsAttackEvent.isUlt ? 'crit' : 'damage',
+        x: h.x + (Math.random() - 0.5) * 32,
+        y: h.y - 54,
+        text: `${res.crit ? 'CRIT! ' : ''}-${res.dmg.toLocaleString('en-US')}`,
+        color: res.crit || backroomsAttackEvent.isUlt ? '#ffe28a' : '#ff6b8b',
+        kind: res.crit || backroomsAttackEvent.isUlt ? 'crit' : 'damage',
         startedAt: now,
       });
       if (res.killed) {
@@ -693,6 +711,14 @@ export const GameCanvas: React.FC<Props> = ({
   useEffect(() => {
     if (backroomsSanityBoostSeq > 0) {
       brSanityRef.current = Math.min(100, brSanityRef.current + 38);
+      if (stateRef.current.self.worldId === 'backrooms_l0') {
+        const mx = stateRef.current.self.maxHp || 1000;
+        brLocalHpRef.current = Math.min(mx, brLocalHpRef.current + Math.round(mx * 0.45));
+        callbacksRef.current.onBackroomsLocalHpChange?.(brLocalHpRef.current);
+        if (hollowRef.current) {
+          repelHollowFromPlayer(hollowRef.current, localPosRef.current.x, localPosRef.current.y, performance.now());
+        }
+      }
     }
   }, [backroomsSanityBoostSeq]);
   const corridorRef = useRef({ wallHit: false, wallHitX: 0, triggered: false, darkness: 0 });
@@ -1347,7 +1373,7 @@ export const GameCanvas: React.FC<Props> = ({
         dy = -dy;
       }
       const hSlowMult =
-        curSelf.worldId === 'backrooms_l0' && hollowRef.current && now < hollowRef.current.playerSlowUntil ? 0.55 : 1;
+        curSelf.worldId === 'backrooms_l0' && hollowRef.current && now < hollowRef.current.playerSlowUntil ? 0.65 : 1;
       const speed =
         (curSelf.flying && curSelf.worldId !== 'backrooms_l0' ? 410 : 230) *
         Math.max(0.75, 1 + (curSelf.talentSpeedPct || 0) / 100) *
