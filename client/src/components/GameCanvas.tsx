@@ -33,6 +33,11 @@ import {
   type ShockRing,
   renderUniqueSkillVfx,
 } from '../utils/skillVfxRenderer';
+import {
+  type GroundDecal,
+  createGroundDecalFromVfx,
+  renderPixelGroundDecals,
+} from '../utils/pixelGroundDecals';
 import { drawConflictGlitchTitle } from './GlitchTitleBadge';
 import type {
   FacingDir,
@@ -543,6 +548,7 @@ export const GameCanvas: React.FC<Props> = ({
   });
 
   const vfxListRef = useRef<ActiveVfx[]>([]);
+  const decalsRef = useRef<GroundDecal[]>([]);
   const textListRef = useRef<ActiveFloatingText[]>([]);
   const burstsRef = useRef<BurstParticle[]>([]);
   const ringsRef = useRef<ShockRing[]>([]);
@@ -555,6 +561,7 @@ export const GameCanvas: React.FC<Props> = ({
   // Clear lingering VFX / texts / screen shake whenever switching worlds (sect <-> pvp <-> trial <-> ss2)
   useEffect(() => {
     vfxListRef.current = [];
+    decalsRef.current = [];
     textListRef.current = [];
     burstsRef.current = [];
     ringsRef.current = [];
@@ -584,6 +591,13 @@ export const GameCanvas: React.FC<Props> = ({
         if (dist > 1100) continue;
 
         vfxListRef.current.push({ ...v, startedAt: now });
+        const decal = createGroundDecalFromVfx(v, now);
+        if (decal) {
+          decalsRef.current.push(decal);
+          if (decalsRef.current.length > 64) {
+            decalsRef.current.shift();
+          }
+        }
         if (v.kind === 'boss_telegraph') continue;
 
         const shakeFalloff = dist <= 560 ? Math.max(0, 1 - dist / 560) : 0;
@@ -1771,6 +1785,19 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.strokeStyle = '#f5c451';
         ctx.lineWidth = 3;
         ctx.strokeRect(Math.round(ct.x - pulse), Math.round(ct.y + lift - pulse * 0.5), Math.round(pulse * 2), Math.round(pulse));
+      }
+
+      // LAYER 2.6: Pixel Battle Scars & Ground Skill Decals (drawn beneath shadows, entities & players!)
+      if (decalsRef.current.length > 0) {
+        decalsRef.current = renderPixelGroundDecals(
+          ctx,
+          decalsRef.current,
+          performance.now(),
+          viewX - halfViewW,
+          viewY - halfViewH,
+          viewX + halfViewW,
+          viewY + halfViewH
+        );
       }
 
       // LAYER 3: Y-Sorted Entities, Players & Gate/Bridge Occluders!
