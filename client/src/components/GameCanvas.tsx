@@ -36,6 +36,12 @@ import {
   type BackroomsDropAnim,
   type BackroomsHallucination,
 } from '../utils/backroomsRenderer';
+import {
+  drawPvpSuperScreenOverlay,
+  drawPvpSuperWorldLayer,
+  getPvpSuperCameraMod,
+  type PvpSuperAnimState,
+} from '../utils/pvpSuperAnim';
 import { sfx } from '../utils/sfx';
 import { getCachedMapImage, getSeaPreviewImage, preloadMapImage, preloadMapImagesBatch, warmAllSeaPreviews } from '../utils/mapImageCache';
 import {
@@ -437,6 +443,7 @@ interface Props {
   onBackroomsNearbyChange?: (nearby: { kind: 'almond' | 'exit'; id: string; label: string } | null) => void;
   onBackroomsPickup?: (itemId: string) => void;
   onBackroomsExit?: (exitId: string) => void;
+  pvpSuperTrigger?: Omit<PvpSuperAnimState, 'startedAt' | 'durationMs'> | null;
 }
 
 interface Motes {
@@ -484,6 +491,7 @@ export const GameCanvas: React.FC<Props> = ({
   onBackroomsNearbyChange,
   onBackroomsPickup,
   onBackroomsExit,
+  pvpSuperTrigger = null,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -562,6 +570,18 @@ export const GameCanvas: React.FC<Props> = ({
   const brSanityRef = useRef(100);
   const brHallucinationRef = useRef<BackroomsHallucination | null>(null);
   const brNextHallucAtRef = useRef(0);
+  const pvpSuperRef = useRef<PvpSuperAnimState | null>(null);
+
+  useEffect(() => {
+    if (pvpSuperTrigger) {
+      pvpSuperRef.current = {
+        ...pvpSuperTrigger,
+        startedAt: performance.now(),
+        durationMs: 1580,
+      };
+      sfx.pvpCutsceneSlam(pvpSuperTrigger.theme);
+    }
+  }, [pvpSuperTrigger]);
 
   useEffect(() => {
     if (backroomsDropSeq > 0) {
@@ -1479,7 +1499,14 @@ export const GameCanvas: React.FC<Props> = ({
       const cw = canvas.width;
       const ch = canvas.height;
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const zoom = cam.zoom * (1 + shk.zoomPunch) * dpr;
+      const superAnim = pvpSuperRef.current;
+      const superCam = getPvpSuperCameraMod(superAnim, now);
+      if (superAnim && !superCam) {
+        pvpSuperRef.current = null;
+      }
+      const superShakeX = superCam && superCam.shakeAmp > 0 ? (Math.random() - 0.5) * 2 * superCam.shakeAmp : 0;
+      const superShakeY = superCam && superCam.shakeAmp > 0 ? (Math.random() - 0.5) * 2 * superCam.shakeAmp : 0;
+      const zoom = cam.zoom * (1 + shk.zoomPunch) * (superCam ? superCam.zoomMult : 1) * dpr;
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#0d1424';
@@ -1493,8 +1520,14 @@ export const GameCanvas: React.FC<Props> = ({
         curSelf.worldId === 'sect' && (lp.x > 3560 || cam.x > WORLD_WIDTH - halfViewW) && lp.y < 820
           ? 7810
           : WORLD_WIDTH;
-      const viewX = (isBackrooms ? cam.x : Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x))) + shakeX;
-      const viewY = (isBackrooms ? cam.y : Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y))) + shakeY;
+      const targetCamX = superCam
+        ? cam.x + (superCam.focusX - cam.x) * superCam.focusBlend
+        : cam.x;
+      const targetCamY = superCam
+        ? cam.y + (superCam.focusY - cam.y) * superCam.focusBlend
+        : cam.y;
+      const viewX = (isBackrooms ? targetCamX : Math.max(halfViewW, Math.min(camMaxRight - halfViewW, targetCamX))) + shakeX + superShakeX;
+      const viewY = (isBackrooms ? targetCamY : Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, targetCamY))) + shakeY + superShakeY;
 
       // LAYER 0: Sky & Distant Mountains (skipped inside Backrooms Level 0!)
       ctx.imageSmoothingEnabled = !pxMap;
@@ -1505,6 +1538,7 @@ export const GameCanvas: React.FC<Props> = ({
           const pxOffsetY = (viewY - WORLD_HEIGHT / 2) * 0.16;
           ctx.save();
           ctx.translate(cw / 2, ch / 2);
+          if (superCam && superCam.tiltRad !== 0) ctx.rotate(superCam.tiltRad);
           ctx.scale(zoom * 1.12, zoom * 1.12);
           ctx.drawImage(sky, -WORLD_WIDTH / 2 - pxOffsetX, -WORLD_HEIGHT / 2 - pxOffsetY, WORLD_WIDTH, WORLD_HEIGHT);
           if (viewX > WORLD_WIDTH - halfViewW - 200) {
@@ -1516,6 +1550,7 @@ export const GameCanvas: React.FC<Props> = ({
 
       ctx.save();
       ctx.translate(cw / 2, ch / 2);
+      if (superCam && superCam.tiltRad !== 0) ctx.rotate(superCam.tiltRad);
       ctx.scale(zoom, zoom);
       ctx.translate(-viewX, -viewY);
 
@@ -3683,6 +3718,11 @@ export const GameCanvas: React.FC<Props> = ({
       }
       }
 
+      // Real-Time 60fps PvP Ultimate Super-Move World Choreography (Dragons, 28 Swords, Plasma Beam, Blood Eye, Stage)
+      if (superAnim && superCam) {
+        drawPvpSuperWorldLayer(ctx, superAnim, now, viewX, viewY, halfViewW * 2, halfViewH * 2);
+      }
+
       ctx.restore();
 
       // Backrooms Level 0 Claustrophobic Fluorescent Vignette & VHS Scanlines
@@ -3811,6 +3851,11 @@ export const GameCanvas: React.FC<Props> = ({
             }
           }
         }
+      }
+      // Real-Time 60fps PvP Super-Move Screen Overlay (True B&W Impact Frames, Speedlines, Cinema Bars, Kinetic Skill Ribbon)
+      if (superAnim && superCam) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        drawPvpSuperScreenOverlay(ctx, superAnim, now, cw, ch);
       }
       // Backrooms Noclip -> Blackout -> Code-Conflict Glitch -> Falling Transition Overlay
       if (brDropRef.current.active) {

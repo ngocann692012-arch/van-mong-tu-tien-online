@@ -1130,10 +1130,10 @@ export class GameWorldDO extends DurableObject<Env> {
           offlineReport,
           acSalt,
           serverTime: nowWs,
-          clientRev: '20261227-v13',
+          clientRev: '20261227-v14',
         };
         server.send(JSON.stringify(initMsg));
-        if (url.searchParams.get('cv') !== '20261227-v13') {
+        if (url.searchParams.get('cv') !== '20261227-v14') {
           server.send(
             JSON.stringify({
               type: 'toast',

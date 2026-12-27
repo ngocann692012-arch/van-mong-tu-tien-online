@@ -2047,7 +2047,7 @@ export const HudOverlay: React.FC<Props> = ({
                 e.stopPropagation();
                 onDash?.();
               }}
-              title="Thân Pháp Lướt Né (Shift / K) — Miễn nhiễm sát thương 0.4s & dễ kích hoạt Né Hoàn Hảo"
+              title="Thân Pháp Lướt Né (Phím K) — Miễn nhiễm sát thương 0.4s & dễ kích hoạt Né Hoàn Hảo"
               style={{
                 position: 'absolute',
                 ...(isCompactPortrait
@@ -2075,7 +2075,7 @@ export const HudOverlay: React.FC<Props> = ({
                 Lướt
               </span>
               {!isMobile && (
-                <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 8, color: '#96ffe0' }}>Shift</span>
+                <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 8, color: '#96ffe0' }}>K</span>
               )}
               {dashCdLeftMs > 0 && (
                 <div className="skill-cd-overlay">

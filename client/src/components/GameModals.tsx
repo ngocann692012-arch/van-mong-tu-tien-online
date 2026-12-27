@@ -61,7 +61,7 @@ import { BreakthroughTrialModal } from './BreakthroughTrialModal';
 import { SeaWorldPanel } from './SeaWorldPanel';
 import { MinigamesModal, type StoneResultPayload } from './MinigamesModal';
 import { isSeaWorld } from '../../../shared/seaMaps';
-import type { PvpCutsceneTheme } from './PvpSkillCutsceneOverlay';
+import type { PvpSuperTheme } from '../utils/pvpSuperAnim';
 import { sfx } from '../utils/sfx';
 
 interface Props {
@@ -98,7 +98,7 @@ interface Props {
   initialBagTab?: 'bag' | 'market';
   onOpenSs2Intro?: () => void;
   onTestFakeBrick?: () => void;
-  onPreviewPvpCutscene?: (theme: PvpCutsceneTheme) => void;
+  onPreviewPvpCutscene?: (theme: PvpSuperTheme) => void;
   lastStoneResult?: StoneResultPayload | null;
   onClearStoneResult?: () => void;
 }
@@ -2289,13 +2289,13 @@ export const GameModals: React.FC<Props> = ({
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', width: '100%' }}>
                         {(
                           [
-                            ['vuonglam', 'Cutscene PvP: Vương Lâm'],
-                            ['huyetnhan', 'Cutscene PvP: Huyết Nhãn'],
-                            ['thanhhuyen', 'Cutscene PvP: Thanh Huyền'],
-                            ['ultraman', 'Cutscene PvP: Ultraman'],
-                            ['band', 'Cutscene PvP: Rock Band'],
-                            ['xianxia', 'Cutscene PvP: Vạn Kiếm'],
-                          ] as [PvpCutsceneTheme, string][]
+                            ['vuonglam', 'Anim PvP: Vương Lâm'],
+                            ['huyetnhan', 'Anim PvP: Huyết Nhãn'],
+                            ['thanhhuyen', 'Anim PvP: Thanh Huyền'],
+                            ['ultraman', 'Anim PvP: Ultraman'],
+                            ['band', 'Anim PvP: Rock Band'],
+                            ['xianxia', 'Anim PvP: Vạn Kiếm'],
+                          ] as [PvpSuperTheme, string][]
                         ).map(([th, lbl]) => (
                           <button
                             key={th}
