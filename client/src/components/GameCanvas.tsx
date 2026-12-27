@@ -594,7 +594,7 @@ export const GameCanvas: React.FC<Props> = ({
         const decal = createGroundDecalFromVfx(v, now);
         if (decal) {
           decalsRef.current.push(decal);
-          if (decalsRef.current.length > 64) {
+          if (decalsRef.current.length > 28) {
             decalsRef.current.shift();
           }
         }

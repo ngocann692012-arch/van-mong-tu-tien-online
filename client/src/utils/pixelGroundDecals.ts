@@ -274,7 +274,7 @@ export function createGroundDecalFromVfx(v: VfxEvent, nowMs: number): GroundDeca
     isMedium,
     seed: (nextDecalId * 1.618 + anchorX * 0.03 + anchorY * 0.07) % 997,
     appearAt: nowMs + delayMs,
-    maxLife: isUlt ? 24 : isMedium ? 16 : 11,
+    maxLife: isUlt ? 7.5 : isMedium ? 5.0 : 3.2,
     primaryColor: v.color || '#b80012',
   };
 }
@@ -309,10 +309,11 @@ export function renderPixelGroundDecals(
       continue;
     }
 
-    const fadeIn = Math.min(1, age / 0.16);
-    const fadeOut = age > d.maxLife - 2.6 ? Math.max(0, (d.maxLife - age) / 2.6) : 1;
-    const baseAlpha = 0.84 * fadeIn * fadeOut;
-    const coolGlow = Math.max(0, 1 - age / (d.isUlt ? 3.2 : 1.6));
+    const fadeIn = Math.min(1, age / 0.14);
+    const fadeWindow = d.isUlt ? 2.4 : d.isMedium ? 1.8 : 1.4;
+    const fadeOut = age > d.maxLife - fadeWindow ? Math.max(0, (d.maxLife - age) / fadeWindow) : 1;
+    const baseAlpha = 0.72 * fadeIn * fadeOut;
+    const coolGlow = Math.max(0, 1 - age / (d.isUlt ? 2.0 : 1.1));
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -344,8 +345,8 @@ export function renderPixelGroundDecals(
         // End impact crater
         ctx.save();
         ctx.translate(snap(dx, g), snap(dy, g));
-        drawPixelCrater(ctx, 76, 38, g, '#1a0103', '#5c0008', '#9e0010', '#ec0814', coolGlow, d.seed);
-        drawRadiatingPixelCracks(ctx, 7, 36, 98, g, '#2b0205', '#9e0010', d.seed);
+        drawPixelCrater(ctx, 58, 29, g, '#1a0103', '#5c0008', '#9e0010', '#ec0814', coolGlow, d.seed);
+        drawRadiatingPixelCracks(ctx, 6, 28, 78, g, '#2b0205', '#9e0010', d.seed);
         ctx.restore();
         break;
       }
