@@ -33,6 +33,7 @@ import {
   TamNguyetPhaseDialogueModal,
 } from './components/TamNguyetOverlays';
 import { FakeBrickBootOverlay } from './components/FakeBrickBootOverlay';
+import { BackroomsCutsceneOverlay, type BackroomsCutscenePayload } from './components/BackroomsCutsceneOverlay';
 import type { TamNguyetNpcId } from '../../shared/tamNguyetEngine';
 import { NativeOsErrorPopups } from './components/NativeOsErrorPopups';
 import { HudOverlay, type ModalId } from './components/HudOverlay';
@@ -94,6 +95,8 @@ export function App() {
   const [backroomsNearby, setBackroomsNearby] = useState<{ kind: 'almond' | 'exit'; id: string; label: string } | null>(null);
   const [collectedAlmonds, setCollectedAlmonds] = useState<string[]>([]);
   const [backroomsSanityBoostSeq, setBackroomsSanityBoostSeq] = useState(0);
+  const [activeCutscene, setActiveCutscene] = useState<BackroomsCutscenePayload | null>(null);
+  const [cutscenePreviewOnly, setCutscenePreviewOnly] = useState(false);
   const brNoclipRef = useRef({ count: 0, lastAt: 0, dropBusyUntil: 0 });
   const backroomsNearbyRef = useRef<{ kind: 'almond' | 'exit'; id: string; label: string } | null>(null);
   backroomsNearbyRef.current = backroomsNearby;
@@ -203,14 +206,14 @@ export function App() {
     brNoclipRef.current.lastAt = now;
     if (nextCount >= BR_NOCLIP_SPOT.requiredCasts) {
       brNoclipRef.current.count = 0;
-      brNoclipRef.current.dropBusyUntil = now + 4500;
+      brNoclipRef.current.dropBusyUntil = now + 16000;
       setBackroomsNoclipCharge(0);
       setActiveModal(null);
       setActiveNpcDialogue(null);
       setCollectedAlmonds([]);
       setBackroomsNearby(null);
-      sfx.backroomsNoclip('fall');
-      setBackroomsDropSeq((s) => s + 1);
+      setCutscenePreviewOnly(false);
+      setActiveCutscene({ mode: 'enter' });
     } else {
       sfx.backroomsNoclip('charge');
       setBackroomsNoclipCharge(Math.min(BR_NOCLIP_SPOT.requiredCasts, Math.round(nextCount * 10) / 10));
@@ -378,7 +381,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261227-v11';
+    const APP_CLIENT_REV = '20261227-v12';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -664,6 +667,16 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             sfx.backroomsNoclip('exit');
             setCollectedAlmonds([]);
             setBackroomsNearby(null);
+            setCutscenePreviewOnly(false);
+            setActiveCutscene({
+              mode: 'escape',
+              rewardSummary: {
+                titleName: msg.titleName,
+                spiritStones: msg.spiritStones,
+                immortalJade: msg.immortalJade,
+                distanceChunks: msg.distanceChunks,
+              },
+            });
             showToastRef.current(
               `THOÁT KHỎI LEVEL 0 (Cách ${msg.distanceChunks} chunk)! Nhận [${msg.titleName}] + ${msg.spiritStones.toLocaleString('en-US')} Đá + ${msg.immortalJade.toLocaleString('en-US')} Ngọc!`,
               'gold'
@@ -1167,6 +1180,16 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         onTestFakeBrick={() =>
           setFakeBrickState({ commandText: 'sudo dd if=/dev/tam_nguyet of=/dev/bootloader --force-brick' })
         }
+        onPreviewBackroomsCutscene={(mode) => {
+          setCutscenePreviewOnly(true);
+          setActiveCutscene({
+            mode,
+            rewardSummary:
+              mode === 'escape'
+                ? { titleName: 'Kẻ Thoát Khỏi Level 0', spiritStones: 350000, immortalJade: 450, distanceChunks: 7 }
+                : undefined,
+          });
+        }}
         lastStoneResult={lastStoneResult}
         onClearStoneResult={() => setLastStoneResult(null)}
       />
@@ -1258,6 +1281,21 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         <FakeBrickBootOverlay
           commandText={fakeBrickState.commandText}
           onComplete={() => setFakeBrickState(null)}
+        />
+      )}
+
+      {activeCutscene && (
+        <BackroomsCutsceneOverlay
+          cutscene={activeCutscene}
+          onEnterWorldReady={() => {
+            if (!cutscenePreviewOnly && activeCutscene.mode === 'enter') {
+              sendMsg({ type: 'enter_backrooms_l0' });
+            }
+          }}
+          onFinish={() => {
+            setActiveCutscene(null);
+            setCutscenePreviewOnly(false);
+          }}
         />
       )}
 

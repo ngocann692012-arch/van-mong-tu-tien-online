@@ -97,6 +97,7 @@ interface Props {
   initialBagTab?: 'bag' | 'market';
   onOpenSs2Intro?: () => void;
   onTestFakeBrick?: () => void;
+  onPreviewBackroomsCutscene?: (mode: 'enter' | 'escape') => void;
   lastStoneResult?: StoneResultPayload | null;
   onClearStoneResult?: () => void;
 }
@@ -135,6 +136,7 @@ export const GameModals: React.FC<Props> = ({
   initialBagTab,
   onOpenSs2Intro,
   onTestFakeBrick,
+  onPreviewBackroomsCutscene,
   lastStoneResult = null,
   onClearStoneResult,
 }) => {
@@ -2282,6 +2284,31 @@ export const GameModals: React.FC<Props> = ({
                     >
                       Vào The Backrooms: Level 0 (Admin)
                     </button>
+                    {onPreviewBackroomsCutscene && (
+                      <>
+                        <button
+                          className="px-btn"
+                          style={{ borderColor: '#f5c451', color: '#ffe89a', background: '#1e1909' }}
+                          onClick={() => {
+                            sfx.click();
+                            onClose();
+                            onPreviewBackroomsCutscene('enter');
+                          }}
+                        >
+                          Xem Cutscene Rơi Level 0
+                        </button>
+                        <button
+                          className="px-btn px-btn-jade"
+                          onClick={() => {
+                            sfx.click();
+                            onClose();
+                            onPreviewBackroomsCutscene('escape');
+                          }}
+                        >
+                          Xem Cutscene Thoát Level 0
+                        </button>
+                      </>
+                    )}
                     <button
                       className={`px-btn ${self.ss2GlobalUnlocked ? 'px-btn-jade' : 'px-btn-crimson'}`}
                       onClick={() => {

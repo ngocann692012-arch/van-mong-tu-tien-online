@@ -805,6 +805,52 @@ class CultivationAudio {
       this.tone(f, f * 1.02, 0.14, 'sine', 0.08, idx * 0.045);
     });
   }
+
+  backroomsCutsceneCue(cue: 'fracture' | 'plunge' | 'impact' | 'labyrinth' | 'escape') {
+    if (!this.enabled) return;
+    if (cue === 'fracture') {
+      // Deep cinema sub-bass riser + stone shatter + eerie yellow electrical crackle
+      this.tone(42, 96, 1.8, 'sawtooth', 0.085, 0);
+      this.tone(55, 36, 1.4, 'sine', 0.14, 0.25);
+      this.noise(0.55, 520, 1.1, 0.14, 0.12);
+      this.tone(1840, 290, 0.35, 'square', 0.035, 0.65);
+      return;
+    }
+    if (cue === 'plunge') {
+      // Vertigo pitch-drop void whoosh + code-conflict static tear
+      this.tone(520, 48, 1.45, 'sawtooth', 0.09, 0);
+      this.tone(260, 32, 1.55, 'triangle', 0.11, 0.06);
+      this.noise(0.75, 1100, 0.6, 0.16, 0.02);
+      this.noise(0.22, 3400, 2.2, 0.12, 0.45);
+      return;
+    }
+    if (cue === 'impact') {
+      // Heavy ceiling crash slam + soggy carpet splash + fluorescent ballast ignition
+      this.tone(125, 28, 0.48, 'sine', 0.22, 0);
+      this.noise(0.32, 360, 0.7, 0.2, 0);
+      this.noise(0.24, 1850, 1.3, 0.11, 0.08);
+      // Cold fluorescent tube starter click-click-buzz
+      this.noise(0.03, 2800, 3.5, 0.09, 0.42);
+      this.tone(120, 120, 0.14, 'sawtooth', 0.055, 0.46);
+      this.noise(0.03, 3000, 3.5, 0.09, 0.72);
+      this.tone(120, 120, 0.9, 'sawtooth', 0.065, 0.76);
+      return;
+    }
+    if (cue === 'labyrinth') {
+      // Haunting wide liminal horror drone chord (tritone + 60Hz hum)
+      this.tone(60, 60, 2.6, 'sawtooth', 0.055, 0);
+      this.tone(110, 108.5, 2.8, 'sine', 0.085, 0.1);
+      this.tone(155.56, 154.0, 2.6, 'triangle', 0.055, 0.35);
+      this.tone(233.08, 229.0, 2.4, 'sine', 0.04, 0.75);
+      return;
+    }
+    // Escape: radiant celadon-gold Xianxia portal bloom + celestial pentatonic arpeggio
+    this.noise(0.65, 1400, 0.7, 0.1, 0);
+    this.tone(146.83, 293.66, 0.9, 'sine', 0.09, 0);
+    [293.66, 440, 587.33, 659.25, 880, 1174.66].forEach((f, idx) => {
+      this.tone(f, f * 1.008, 0.95, 'triangle', 0.068, 0.12 + idx * 0.11);
+    });
+  }
 }
 
 export const sfx = new CultivationAudio();
