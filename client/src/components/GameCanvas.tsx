@@ -19,6 +19,24 @@ import {
   isPointWalkable,
 } from '../../../shared/gameData';
 import { getSeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
+import {
+  BR_CHUNK_PX,
+  BR_SPAWN,
+  findBackroomsAlmondNear,
+  findBackroomsExitNear,
+  isBackroomsWalkable,
+  resolveBackroomsMove,
+} from '../../../shared/backroomsGen';
+import {
+  clearBackroomsBakedCache,
+  drawBackroomsAtmosphereOverlay,
+  drawBackroomsNoclipOverlay,
+  drawBackroomsWorld,
+  drawSectNoclipCornerFx,
+  type BackroomsDropAnim,
+  type BackroomsHallucination,
+} from '../utils/backroomsRenderer';
+import { sfx } from '../utils/sfx';
 import { getCachedMapImage, getSeaPreviewImage, preloadMapImage, preloadMapImagesBatch, warmAllSeaPreviews } from '../utils/mapImageCache';
 import {
   MAX_INK_REACH_PX,
@@ -411,6 +429,14 @@ interface Props {
   freezeFrame?: boolean;
   ss2RitualVanished?: ('elder' | 'merchant' | 'alchemist')[];
   onEnterSs2Rift?: () => void;
+  backroomsNoclipCharge?: number;
+  backroomsDropSeq?: number;
+  collectedAlmonds?: string[];
+  backroomsSanityBoostSeq?: number;
+  onBackroomsEnterReady?: () => void;
+  onBackroomsNearbyChange?: (nearby: { kind: 'almond' | 'exit'; id: string; label: string } | null) => void;
+  onBackroomsPickup?: (itemId: string) => void;
+  onBackroomsExit?: (exitId: string) => void;
 }
 
 interface Motes {
@@ -450,6 +476,14 @@ export const GameCanvas: React.FC<Props> = ({
   freezeFrame = false,
   ss2RitualVanished = [],
   onEnterSs2Rift,
+  backroomsNoclipCharge = 0,
+  backroomsDropSeq = 0,
+  collectedAlmonds = [],
+  backroomsSanityBoostSeq = 0,
+  onBackroomsEnterReady,
+  onBackroomsNearbyChange,
+  onBackroomsPickup,
+  onBackroomsExit,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -467,6 +501,8 @@ export const GameCanvas: React.FC<Props> = ({
     glitchIntensity,
     freezeFrame,
     ss2RitualVanished,
+    backroomsNoclipCharge,
+    collectedAlmonds,
   });
   stateRef.current = {
     self,
@@ -482,11 +518,71 @@ export const GameCanvas: React.FC<Props> = ({
     glitchIntensity,
     freezeFrame,
     ss2RitualVanished,
+    backroomsNoclipCharge,
+    collectedAlmonds,
   };
 
-  const callbacksRef = useRef({ onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger, onNearbyNpcChange, onEnterSs2Rift });
-  callbacksRef.current = { onClearAutoTarget, onMoveSync, onInteractEntity, onSelectPlayer, onCommitInkStroke, onCorridorGlitchTrigger, onNearbyNpcChange, onEnterSs2Rift };
+  const callbacksRef = useRef({
+    onClearAutoTarget,
+    onMoveSync,
+    onInteractEntity,
+    onSelectPlayer,
+    onCommitInkStroke,
+    onCorridorGlitchTrigger,
+    onNearbyNpcChange,
+    onEnterSs2Rift,
+    onBackroomsEnterReady,
+    onBackroomsNearbyChange,
+    onBackroomsPickup,
+    onBackroomsExit,
+  });
+  callbacksRef.current = {
+    onClearAutoTarget,
+    onMoveSync,
+    onInteractEntity,
+    onSelectPlayer,
+    onCommitInkStroke,
+    onCorridorGlitchTrigger,
+    onNearbyNpcChange,
+    onEnterSs2Rift,
+    onBackroomsEnterReady,
+    onBackroomsNearbyChange,
+    onBackroomsPickup,
+    onBackroomsExit,
+  };
   const lastNearbyNpcIdRef = useRef<string | null>(null);
+  const lastBrNearbyKeyRef = useRef<string | null>(null);
+  const brDropRef = useRef<BackroomsDropAnim>({
+    active: false,
+    startedAt: 0,
+    stage: 'done',
+    enteredSent: false,
+    splashPlayed: false,
+  });
+  const brSanityRef = useRef(100);
+  const brHallucinationRef = useRef<BackroomsHallucination | null>(null);
+  const brNextHallucAtRef = useRef(0);
+
+  useEffect(() => {
+    if (backroomsDropSeq > 0) {
+      brDropRef.current = {
+        active: true,
+        startedAt: Date.now(),
+        stage: 'sinking',
+        enteredSent: false,
+        splashPlayed: false,
+      };
+      brSanityRef.current = 100;
+      brHallucinationRef.current = null;
+      brNextHallucAtRef.current = Date.now() + 18000;
+    }
+  }, [backroomsDropSeq]);
+
+  useEffect(() => {
+    if (backroomsSanityBoostSeq > 0) {
+      brSanityRef.current = Math.min(100, brSanityRef.current + 38);
+    }
+  }, [backroomsSanityBoostSeq]);
   const corridorRef = useRef({ wallHit: false, wallHitX: 0, triggered: false, darkness: 0 });
   const glitchBufRef = useRef<HTMLCanvasElement | null>(null);
   const titleGlitchBufRef = useRef<HTMLCanvasElement | null>(null);
@@ -1072,14 +1168,65 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       const isStunned = (curSelf.stunnedUntil || 0) > Date.now();
-      if (isStunned) {
+      const brDrop = brDropRef.current;
+      let brDropLockMove = false;
+      if (brDrop.active) {
+        const el = now - brDrop.startedAt;
+        if (el < 550) {
+          brDrop.stage = 'sinking';
+          brDropLockMove = true;
+        } else if (el < 1350) {
+          brDrop.stage = 'blackout';
+          brDropLockMove = true;
+          if (!brDrop.enteredSent && el >= 950) {
+            brDrop.enteredSent = true;
+            callbacksRef.current.onBackroomsEnterReady?.();
+          }
+        } else if (el < 2150) {
+          brDrop.stage = 'glitch';
+          brDropLockMove = true;
+          if (!brDrop.enteredSent) {
+            brDrop.enteredSent = true;
+            callbacksRef.current.onBackroomsEnterReady?.();
+          }
+        } else if (el < 2950) {
+          brDrop.stage = 'falling';
+          brDropLockMove = el < 2520;
+          if (!brDrop.splashPlayed && el >= 2520) {
+            brDrop.splashPlayed = true;
+            sfx.backroomsNoclip('land');
+            shakeRef.current.amp = Math.max(shakeRef.current.amp, 8);
+            // Damp mustard-yellow carpet splash droplets on landing!
+            for (let i = 0; i < 16; i++) {
+              const ang = (Math.PI * 2 * i) / 16 + Math.random() * 0.3;
+              const spd = 45 + Math.random() * 75;
+              burstsRef.current.push({
+                x: lp.x,
+                y: lp.y + 4,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd * 0.55 - 42,
+                size: 4,
+                color: i % 2 === 0 ? '#746626' : '#c9b75f',
+                life: 0,
+                maxLife: 0.48,
+                gravity: 170,
+              });
+            }
+          }
+        } else {
+          brDrop.active = false;
+          brDrop.stage = 'done';
+        }
+      }
+
+      if (isStunned || brDropLockMove) {
         dx = 0;
         dy = 0;
       } else if ((curSelf.controlsInvertedUntil || 0) > Date.now()) {
         dx = -dx;
         dy = -dy;
       }
-      const speed = (curSelf.flying ? 410 : 230) * Math.max(0.75, 1 + (curSelf.talentSpeedPct || 0) / 100);
+      const speed = (curSelf.flying && curSelf.worldId !== 'backrooms_l0' ? 410 : 230) * Math.max(0.75, 1 + (curSelf.talentSpeedPct || 0) / 100);
       let vx = 0;
       let vy = 0;
       if (Math.hypot(dx, dy) > 0.05) {
@@ -1092,23 +1239,98 @@ export const GameCanvas: React.FC<Props> = ({
           lp.facing = vx < 0 ? 'left' : 'right';
         }
 
-        const onWoodenCorridorBand = curSelf.worldId === 'sect' && lp.y >= 485 && lp.y <= 628 && lp.x >= 3520;
-        const maxWorldX = onWoodenCorridorBand ? 7650 : WORLD_WIDTH - 50;
-        let nx = Math.max(50, Math.min(maxWorldX, lp.x + vx * dt));
-        let ny = Math.max(50, Math.min(WORLD_HEIGHT - 50, lp.y + vy * dt));
-        if (!curSelf.flying && !isPointWalkable(nx, ny, curSelf.worldId)) {
-          if (isPointWalkable(nx, lp.y, curSelf.worldId)) {
-            ny = lp.y;
-          } else if (isPointWalkable(lp.x, ny, curSelf.worldId)) {
-            nx = lp.x;
-          } else {
-            const clamped = clampToNearestWalkable(nx, ny, curSelf.worldId);
-            nx = clamped.x;
-            ny = clamped.y;
+        if (curSelf.worldId === 'backrooms_l0') {
+          const resolved = resolveBackroomsMove(lp.x, lp.y, lp.x + vx * dt, lp.y + vy * dt);
+          lp.x = resolved.x;
+          lp.y = resolved.y;
+          sfx.backroomsStep();
+        } else {
+          const onWoodenCorridorBand = curSelf.worldId === 'sect' && lp.y >= 485 && lp.y <= 628 && lp.x >= 3520;
+          const maxWorldX = onWoodenCorridorBand ? 7650 : WORLD_WIDTH - 50;
+          let nx = Math.max(50, Math.min(maxWorldX, lp.x + vx * dt));
+          let ny = Math.max(50, Math.min(WORLD_HEIGHT - 50, lp.y + vy * dt));
+          if (!curSelf.flying && !isPointWalkable(nx, ny, curSelf.worldId)) {
+            if (isPointWalkable(nx, lp.y, curSelf.worldId)) {
+              ny = lp.y;
+            } else if (isPointWalkable(lp.x, ny, curSelf.worldId)) {
+              nx = lp.x;
+            } else {
+              const clamped = clampToNearestWalkable(nx, ny, curSelf.worldId);
+              nx = clamped.x;
+              ny = clamped.y;
+            }
+          }
+          lp.x = nx;
+          lp.y = ny;
+        }
+      }
+
+      // Backrooms Level 0 Sanity Drift, Psychological Hallucinations & Nearby Almond Water / Exit Anomaly
+      if (curSelf.worldId === 'backrooms_l0') {
+        const distChunks = Math.hypot(lp.x - BR_SPAWN.x, lp.y - BR_SPAWN.y) / BR_CHUNK_PX;
+        brSanityRef.current = Math.max(18, brSanityRef.current - dt * (0.32 + Math.min(0.4, distChunks * 0.04)));
+
+        // Hallucination lifecycle: distant silent silhouette watching down a corridor, vanishes on approach!
+        const hal = brHallucinationRef.current;
+        if (hal) {
+          const dHal = Math.hypot(hal.x - lp.x, hal.y - lp.y);
+          if (hal.vanishingAt === 0 && (dHal < 215 || now >= hal.expiresAt)) {
+            hal.vanishingAt = now;
+            if (dHal < 215) sfx.glitchDialogueChar();
+          } else if (hal.vanishingAt > 0 && now - hal.vanishingAt > 240) {
+            brHallucinationRef.current = null;
+          }
+        } else if (now >= brNextHallucAtRef.current && (brSanityRef.current < 86 || distChunks >= 2)) {
+          brNextHallucAtRef.current = now + 17000 + Math.random() * 14000;
+          const baseAng =
+            lp.facing === 'right' ? 0 : lp.facing === 'left' ? Math.PI : lp.facing === 'up' ? -Math.PI / 2 : Math.PI / 2;
+          for (let tries = 0; tries < 8; tries++) {
+            const ang = baseAng + (Math.random() - 0.5) * 1.1;
+            const dist = 310 + Math.random() * 130;
+            const hx = lp.x + Math.cos(ang) * dist;
+            const hy = lp.y + Math.sin(ang) * dist;
+            if (isBackroomsWalkable(hx, hy, 18)) {
+              brHallucinationRef.current = {
+                x: hx,
+                y: hy,
+                bornAt: now,
+                expiresAt: now + 5200,
+                vanishingAt: 0,
+              };
+              break;
+            }
           }
         }
-        lp.x = nx;
-        lp.y = ny;
+
+        const collectedSet = new Set(stateRef.current.collectedAlmonds || []);
+        const nearExit = findBackroomsExitNear(lp.x, lp.y, 88);
+        const nearAlmond = !nearExit ? findBackroomsAlmondNear(lp.x, lp.y, 68) : null;
+        const validAlmond = nearAlmond && !collectedSet.has(nearAlmond.id) ? nearAlmond : null;
+        const nextBrKey = nearExit ? `exit:${nearExit.id}` : validAlmond ? `almond:${validAlmond.id}` : null;
+        if (nextBrKey !== lastBrNearbyKeyRef.current) {
+          lastBrNearbyKeyRef.current = nextBrKey;
+          if (nearExit) {
+            callbacksRef.current.onBackroomsNearbyChange?.({
+              kind: 'exit',
+              id: nearExit.id,
+              label: nearExit.kind === 'white_door' ? 'Bước qua Cửa Thoát Thực Tại' : 'Noclip ngược về Sơn Môn',
+            });
+          } else if (validAlmond) {
+            callbacksRef.current.onBackroomsNearbyChange?.({
+              kind: 'almond',
+              id: validAlmond.id,
+              label: 'Nhặt Hạnh Nhân Thủy',
+            });
+          } else {
+            callbacksRef.current.onBackroomsNearbyChange?.(null);
+          }
+        }
+      } else {
+        if (lastBrNearbyKeyRef.current !== null) {
+          lastBrNearbyKeyRef.current = null;
+          callbacksRef.current.onBackroomsNearbyChange?.(null);
+        }
+        brHallucinationRef.current = null;
       }
 
       // Easter Egg Long Wooden Torch Corridor State Machine (Strictly OUTSIDE top-right map edge: bridge starts at x=3842 → 7662!)
@@ -1264,17 +1486,18 @@ export const GameCanvas: React.FC<Props> = ({
 
       const halfViewW = cw / (2 * zoom);
       const halfViewH = ch / (2 * zoom);
-      // Smoothly allow camera to follow player OUTSIDE the top-right edge along the secret wooden corridor!
+      const isBackrooms = curSelf.worldId === 'backrooms_l0';
+      // Smoothly allow camera to follow player OUTSIDE the top-right edge along the secret wooden corridor, or infinitely in Backrooms!
       const camMaxRight =
         curSelf.worldId === 'sect' && (lp.x > 3560 || cam.x > WORLD_WIDTH - halfViewW) && lp.y < 820
           ? 7810
           : WORLD_WIDTH;
-      const viewX = Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x)) + shakeX;
-      const viewY = Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y)) + shakeY;
+      const viewX = (isBackrooms ? cam.x : Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x))) + shakeX;
+      const viewY = (isBackrooms ? cam.y : Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y))) + shakeY;
 
-      // LAYER 0: Sky & Distant Mountains (0.16x Parallax — extends seamlessly past WORLD_WIDTH!)
+      // LAYER 0: Sky & Distant Mountains (skipped inside Backrooms Level 0!)
       ctx.imageSmoothingEnabled = !pxMap;
-      if (manifest) {
+      if (!isBackrooms && manifest) {
         const sky = imgCache.get(manifest.skyBackdrop);
         if (sky && sky.complete) {
           const pxOffsetX = ((viewX - WORLD_WIDTH / 2) * 0.16) % WORLD_WIDTH;
@@ -1295,6 +1518,21 @@ export const GameCanvas: React.FC<Props> = ({
       ctx.scale(zoom, zoom);
       ctx.translate(-viewX, -viewY);
 
+      let brFrameMeta = { flickerStrength: 0, inBlackout: false, currentSector: 'lobby' };
+      const islandBob = new Map<string, number>();
+
+      if (isBackrooms) {
+        brFrameMeta = drawBackroomsWorld(
+          ctx,
+          viewX,
+          viewY,
+          halfViewW,
+          halfViewH,
+          tSec,
+          new Set(stateRef.current.collectedAlmonds || []),
+          brHallucinationRef.current
+        );
+      } else {
       // LAYER 1: Back Drifting Clouds
       for (const cl of cloudInstances) {
         if (cl.fg) continue;
@@ -1310,7 +1548,6 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       // Compute per-island bobbing offsets so occluders move in sync with parent island!
-      const islandBob = new Map<string, number>();
       if (seaDef) {
         const seaImg = getCachedMapImage(seaDef.imageUrl) || imgCache.get(seaDef.imageUrl);
         if (seaImg && seaImg.complete && seaImg.naturalWidth > 0) {
@@ -1757,6 +1994,7 @@ export const GameCanvas: React.FC<Props> = ({
       }
 
       if (curSelf.worldId === 'sect') {
+        drawSectNoclipCornerFx(ctx, lp.x, lp.y, stateRef.current.backroomsNoclipCharge || 0, tSec);
         for (const wf of waterfallSpots) {
           ctx.save();
           for (let i = 0; i < 6; i++) {
@@ -1778,6 +2016,7 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.fillRect(Math.round(mx), Math.round(my), m.size, m.size);
       }
       ctx.globalAlpha = 1;
+      } // end !isBackrooms
 
       if (clickTargetRef.current) {
         const ct = clickTargetRef.current;
@@ -2880,7 +3119,20 @@ export const GameCanvas: React.FC<Props> = ({
           const p = item.p;
           const realm = REALMS[Math.min(REALMS.length - 1, p.realmId)];
           const bridgeLift = getBridgeElevationAt(p.x, p.y, p.flying, curSelf.worldId);
-          const visualY = p.y + bridgeLift;
+          let noclipYOffset = 0;
+          if (item.isSelf && brDropRef.current.active) {
+            const el = now - brDropRef.current.startedAt;
+            if (el < 550) {
+              // Sinking through the bottom-left floor seam into the void
+              noclipYOffset = (el / 550) * 44;
+            } else if (el >= 2150 && el < 2520) {
+              // Dropping from ceiling onto the damp Backrooms Level 0 carpet!
+              const fp = Math.min(1, (el - 2150) / 370);
+              const easeIn = fp * fp;
+              noclipYOffset = -340 * (1 - easeIn);
+            }
+          }
+          const visualY = p.y + bridgeLift + noclipYOffset;
 
           // Companion Pet follows behind the character's facing direction!
           if (p.petId && entImg && entMeta) {
@@ -3414,6 +3666,7 @@ export const GameCanvas: React.FC<Props> = ({
       });
 
       // LAYER 4: Foreground Mist + Ambient Per-World Pixel Weather Particles
+      if (!isBackrooms) {
       ctx.imageSmoothingEnabled = !pxMap;
       for (const cl of cloudInstances) {
         if (!cl.fg) continue;
@@ -3427,11 +3680,18 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.restore();
         }
       }
+      }
 
       ctx.restore();
 
+      // Backrooms Level 0 Claustrophobic Fluorescent Vignette & VHS Scanlines
+      if (isBackrooms) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        drawBackroomsAtmosphereOverlay(ctx, cw, ch, tSec, brSanityRef.current, brFrameMeta.inBlackout, brFrameMeta.flickerStrength);
+      }
+
       // Ambient Screen-Space Pixel Weather (zero GC allocations, responsive to mobile & sea zones)
-      {
+      if (!isBackrooms) {
         const wid = curSelf.worldId || 'sect';
         const isSnow = wid === 'sea_bang_phong';
         const isEmber = wid === 'sea_hoa_linh' || wid === 'sea_xich_huyet' || wid === 'ss2';
@@ -3551,6 +3811,14 @@ export const GameCanvas: React.FC<Props> = ({
           }
         }
       }
+      // Backrooms Noclip -> Blackout -> Code-Conflict Glitch -> Falling Transition Overlay
+      if (brDropRef.current.active) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (!glitchBufRef.current) {
+          glitchBufRef.current = document.createElement('canvas');
+        }
+        drawBackroomsNoclipOverlay(ctx, canvas, glitchBufRef.current, cw, ch, brDropRef.current, now);
+      }
     };
 
     rafId = requestAnimationFrame(frame);
@@ -3558,6 +3826,7 @@ export const GameCanvas: React.FC<Props> = ({
       cancelled = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      clearBackroomsBakedCache();
     };
   }, []);
 
@@ -3572,12 +3841,13 @@ export const GameCanvas: React.FC<Props> = ({
     const halfViewW = canvas.width / (2 * zoom);
     const halfViewH = canvas.height / (2 * zoom);
     const lp = localPosRef.current;
+    const isBr = stateRef.current.self.worldId === 'backrooms_l0';
     const camMaxRight =
       stateRef.current.self.worldId === 'sect' && (lp.x > 3560 || cam.x > WORLD_WIDTH - halfViewW) && lp.y < 820
         ? 7810
         : WORLD_WIDTH;
-    const viewX = Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x));
-    const viewY = Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y));
+    const viewX = isBr ? cam.x : Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x));
+    const viewY = isBr ? cam.y : Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y));
 
     const sx = (clientX - rect.left) * dpr;
     const sy = (clientY - rect.top) * dpr;
@@ -3660,6 +3930,29 @@ export const GameCanvas: React.FC<Props> = ({
     const { x: wx, y: wy } = worldPt;
 
     const now = Date.now();
+    // Click directly on Almond Water or Exit Anomaly inside Backrooms Level 0!
+    if (stateRef.current.self.worldId === 'backrooms_l0') {
+      const clickedExit = findBackroomsExitNear(wx, wy, 72);
+      if (clickedExit) {
+        if (Math.hypot(localPosRef.current.x - clickedExit.x, localPosRef.current.y - clickedExit.y) <= 95) {
+          callbacksRef.current.onBackroomsExit?.(clickedExit.id);
+          return;
+        }
+        clickTargetRef.current = { x: clickedExit.x, y: clickedExit.y };
+        return;
+      }
+      const collectedSet = new Set(stateRef.current.collectedAlmonds || []);
+      const clickedAlmond = findBackroomsAlmondNear(wx, wy, 48);
+      if (clickedAlmond && !collectedSet.has(clickedAlmond.id)) {
+        if (Math.hypot(localPosRef.current.x - clickedAlmond.x, localPosRef.current.y - clickedAlmond.y) <= 78) {
+          callbacksRef.current.onBackroomsPickup?.(clickedAlmond.id);
+          return;
+        }
+        clickTargetRef.current = { x: clickedAlmond.x, y: clickedAlmond.y };
+        return;
+      }
+    }
+
     // Click on Secret Vết Nứt Tam Nguyệt rift when all 3 NPCs vanished
     if (
       stateRef.current.self.worldId === 'sect' &&

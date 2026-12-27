@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MARKET_POTION_IDS, PVP_ZONES, SKINS, WEAPON_MAP, ZONES } from '../../shared/gameData';
+import { BR_NOCLIP_SPOT, isInBackroomsNoclipCorner } from '../../shared/backroomsGen';
 import type {
   AdminPlayerSummary,
   AntiCheatLogEntry,
@@ -88,6 +89,14 @@ export function App() {
   const [lastStoneResult, setLastStoneResult] = useState<StoneResultPayload | null>(null);
   const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
   const [autoTarget, setAutoTarget] = useState<{ x: number; y: number } | null>(null);
+  const [backroomsNoclipCharge, setBackroomsNoclipCharge] = useState(0);
+  const [backroomsDropSeq, setBackroomsDropSeq] = useState(0);
+  const [backroomsNearby, setBackroomsNearby] = useState<{ kind: 'almond' | 'exit'; id: string; label: string } | null>(null);
+  const [collectedAlmonds, setCollectedAlmonds] = useState<string[]>([]);
+  const [backroomsSanityBoostSeq, setBackroomsSanityBoostSeq] = useState(0);
+  const brNoclipRef = useRef({ count: 0, lastAt: 0, dropBusyUntil: 0 });
+  const backroomsNearbyRef = useRef<{ kind: 'almond' | 'exit'; id: string; label: string } | null>(null);
+  backroomsNearbyRef.current = backroomsNearby;
 
   const remoteMovesRef = useRef<Map<string, RemoteMovePacket>>(new Map());
   const chatBubblesRef = useRef<Map<string, ChatBubbleEntry>>(new Map());
@@ -172,6 +181,42 @@ export function App() {
   const lastBasicAtRef = useRef(0);
   const skillTapGuardRef = useRef<Record<string, number>>({});
 
+  const registerBackroomsCornerSpam = useCallback((weight: number) => {
+    const cur = selfRef.current;
+    if (!cur || cur.worldId !== 'sect') return;
+    const now = Date.now();
+    if (now < brNoclipRef.current.dropBusyUntil) return;
+    const px = livePosRef.current.x || cur.x;
+    const py = livePosRef.current.y || cur.y;
+    if (!isInBackroomsNoclipCorner(px, py)) {
+      if (brNoclipRef.current.count > 0) {
+        brNoclipRef.current.count = 0;
+        setBackroomsNoclipCharge(0);
+      }
+      return;
+    }
+    if (now - brNoclipRef.current.lastAt > BR_NOCLIP_SPOT.windowMs) {
+      brNoclipRef.current.count = 0;
+    }
+    const nextCount = brNoclipRef.current.count + weight;
+    brNoclipRef.current.count = nextCount;
+    brNoclipRef.current.lastAt = now;
+    if (nextCount >= BR_NOCLIP_SPOT.requiredCasts) {
+      brNoclipRef.current.count = 0;
+      brNoclipRef.current.dropBusyUntil = now + 4500;
+      setBackroomsNoclipCharge(0);
+      setActiveModal(null);
+      setActiveNpcDialogue(null);
+      setCollectedAlmonds([]);
+      setBackroomsNearby(null);
+      sfx.backroomsNoclip('fall');
+      setBackroomsDropSeq((s) => s + 1);
+    } else {
+      sfx.backroomsNoclip('charge');
+      setBackroomsNoclipCharge(Math.min(BR_NOCLIP_SPOT.requiredCasts, Math.round(nextCount * 10) / 10));
+    }
+  }, []);
+
   const dispatchOptimisticVfx = useCallback(
     (cur: PlayerPrivateState, skillId: string, cid: string, isBasic: boolean) => {
       const px = livePosRef.current.x || cur.x;
@@ -255,7 +300,8 @@ export function App() {
     dispatchOptimisticVfx(cur, 'basic', cid, true);
     sfx.basicSlash(cur.weaponId);
     sendMsg({ type: 'basic_attack', cid });
-  }, [dispatchOptimisticVfx, sendMsg]);
+    registerBackroomsCornerSpam(0.5);
+  }, [dispatchOptimisticVfx, registerBackroomsCornerSpam, sendMsg]);
 
   const triggerDash = useCallback(() => {
     const cur = selfRef.current;
@@ -294,22 +340,37 @@ export function App() {
         try { navigator.vibrate(18); } catch { /* ignore */ }
       }
       sendMsg({ type: 'cast_skill', skillId, cid });
+      registerBackroomsCornerSpam(1);
     },
-    [dispatchOptimisticVfx, sendMsg]
+    [dispatchOptimisticVfx, registerBackroomsCornerSpam, sendMsg]
   );
 
-  // Switch BGM automatically between peaceful Sect pentatonic, Glitch Slowcore, and SS2 Tam Nguyet Reversed Horror BGM!
+  // Switch BGM automatically between peaceful Sect pentatonic, Glitch Slowcore, SS2 Reversed Horror, and Backrooms 60Hz Hum!
   useEffect(() => {
-    const inSs2Audio = self?.worldId === 'ss2' || ss2IntroOpen || Boolean(ss2PhaseDialogueNpc);
+    const inBackroomsAudio = self?.worldId === 'backrooms_l0';
+    const inSs2Audio = !inBackroomsAudio && (self?.worldId === 'ss2' || ss2IntroOpen || Boolean(ss2PhaseDialogueNpc));
     const inGlitchAudio =
+      !inBackroomsAudio &&
       !inSs2Audio &&
       (self?.worldId === 'glitch' ||
         glitchPhase === 'corridor_dialogue' ||
         glitchPhase === 'blackout' ||
         glitchPhase === 'boss_intro');
+    sfx.setBackroomsAmbience(Boolean(inBackroomsAudio));
     sfx.setSs2BgmMode(Boolean(inSs2Audio));
     sfx.setGlitchBgmMode(Boolean(inGlitchAudio));
   }, [self?.worldId, glitchPhase, ss2IntroOpen, ss2PhaseDialogueNpc]);
+
+  useEffect(() => {
+    if (backroomsNoclipCharge <= 0) return;
+    const t = window.setTimeout(() => {
+      if (Date.now() - brNoclipRef.current.lastAt >= BR_NOCLIP_SPOT.windowMs - 100) {
+        brNoclipRef.current.count = 0;
+        setBackroomsNoclipCharge(0);
+      }
+    }, BR_NOCLIP_SPOT.windowMs);
+    return () => window.clearTimeout(t);
+  }, [backroomsNoclipCharge]);
 
   useEffect(() => {
     if (!token) return;
@@ -317,7 +378,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261227-v10';
+    const APP_CLIENT_REV = '20261227-v11';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -599,6 +660,15 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
               itemQty: msg.itemQty,
             });
             break;
+          case 'backrooms_escaped':
+            sfx.backroomsNoclip('exit');
+            setCollectedAlmonds([]);
+            setBackroomsNearby(null);
+            showToastRef.current(
+              `THOÁT KHỎI LEVEL 0 (Cách ${msg.distanceChunks} chunk)! Nhận [${msg.titleName}] + ${msg.spiritStones.toLocaleString('en-US')} Đá + ${msg.immortalJade.toLocaleString('en-US')} Ngọc!`,
+              'gold'
+            );
+            break;
           case 'toast':
             showToastRef.current(msg.text, msg.tone || 'info');
             break;
@@ -681,7 +751,18 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
       } else if (e.key === 'Shift' || e.key.toLowerCase() === 'k') {
         triggerDash();
       } else if (e.key.toLowerCase() === 'e') {
-        if ((self.overdriveCharge || 0) >= 100 && (self.overdriveUntil || 0) <= Date.now()) {
+        const brNear = backroomsNearbyRef.current;
+        if (self.worldId === 'backrooms_l0' && brNear) {
+          if (brNear.kind === 'almond') {
+            setCollectedAlmonds((prev) => (prev.includes(brNear.id) ? prev : [...prev, brNear.id]));
+            setBackroomsSanityBoostSeq((s) => s + 1);
+            sfx.pickup();
+            sendMsg({ type: 'backrooms_pickup', itemId: brNear.id });
+          } else {
+            sfx.backroomsNoclip('exit');
+            sendMsg({ type: 'leave_backrooms_l0', exitId: brNear.id });
+          }
+        } else if ((self.overdriveCharge || 0) >= 100 && (self.overdriveUntil || 0) <= Date.now()) {
           sfx.breakthrough();
           sendMsg({ type: 'activate_overdrive' });
         }
@@ -907,6 +988,22 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         onNearbyNpcChange={setNearbyNpc}
         ss2RitualVanished={ss2RitualVanished}
         onEnterSs2Rift={() => setSs2IntroOpen(true)}
+        backroomsNoclipCharge={backroomsNoclipCharge}
+        backroomsDropSeq={backroomsDropSeq}
+        collectedAlmonds={collectedAlmonds}
+        backroomsSanityBoostSeq={backroomsSanityBoostSeq}
+        onBackroomsEnterReady={() => sendMsg({ type: 'enter_backrooms_l0' })}
+        onBackroomsNearbyChange={setBackroomsNearby}
+        onBackroomsPickup={(itemId) => {
+          setCollectedAlmonds((prev) => (prev.includes(itemId) ? prev : [...prev, itemId]));
+          setBackroomsSanityBoostSeq((s) => s + 1);
+          sfx.pickup();
+          sendMsg({ type: 'backrooms_pickup', itemId });
+        }}
+        onBackroomsExit={(exitId) => {
+          sfx.backroomsNoclip('exit');
+          sendMsg({ type: 'leave_backrooms_l0', exitId });
+        }}
       />
 
       {brushDrawActive && self.weaponId === 'hoa' && (
@@ -974,6 +1071,21 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             : null
         }
         onInteractNpc={handleInteractEntity}
+        backroomsNearby={self.worldId === 'backrooms_l0' ? backroomsNearby : null}
+        onBackroomsAction={() => {
+          const brNear = backroomsNearbyRef.current;
+          if (!brNear) return;
+          if (brNear.kind === 'almond') {
+            setCollectedAlmonds((prev) => (prev.includes(brNear.id) ? prev : [...prev, brNear.id]));
+            setBackroomsSanityBoostSeq((s) => s + 1);
+            sfx.pickup();
+            sendMsg({ type: 'backrooms_pickup', itemId: brNear.id });
+          } else {
+            sfx.backroomsNoclip('exit');
+            sendMsg({ type: 'leave_backrooms_l0', exitId: brNear.id });
+          }
+        }}
+        onAdminLeaveBackrooms={() => sendMsg({ type: 'leave_backrooms_l0' })}
         onBasicAttack={triggerBasicAttack}
         onCastSkill={triggerCastSkill}
         onToggleFly={() => sendMsg({ type: 'toggle_fly' })}

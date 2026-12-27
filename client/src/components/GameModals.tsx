@@ -809,6 +809,11 @@ export const GameModals: React.FC<Props> = ({
                           (self.inventory?.['manh_ky_uc_tam_vi'] || 0) > 0 ||
                           (self.claimedAchievements || []).includes('tam_nguyet_slayer')
                         ),
+                        backroomsEscaped: Boolean(
+                          self.backroomsEscaped ||
+                          self.titleId === 'backrooms_escapee' ||
+                          (self.claimedAchievements || []).includes('backrooms_escapee')
+                        ),
                       });
                       const equipped = self.titleId === t.id;
                       return (
@@ -2266,6 +2271,17 @@ export const GameModals: React.FC<Props> = ({
                         Thử Nghiệm SS2: Tam Nguyệt (Admin)
                       </button>
                     )}
+                    <button
+                      className="px-btn"
+                      style={{ borderColor: '#dfd280', color: '#f4e99e', background: '#242011' }}
+                      onClick={() => {
+                        sfx.backroomsNoclip('charge');
+                        onSend({ type: 'admin_teleport', worldId: 'backrooms_l0' });
+                        onClose();
+                      }}
+                    >
+                      Vào The Backrooms: Level 0 (Admin)
+                    </button>
                     <button
                       className={`px-btn ${self.ss2GlobalUnlocked ? 'px-btn-jade' : 'px-btn-crimson'}`}
                       onClick={() => {

@@ -10,6 +10,12 @@ class CultivationAudio {
   private glitchBgmEl: HTMLAudioElement | null = null;
   private ss2BgmActive = false;
   private ss2BgmEl: HTMLAudioElement | null = null;
+  private backroomsAmbActive = false;
+  private brHumOsc1: OscillatorNode | null = null;
+  private brHumOsc2: OscillatorNode | null = null;
+  private brHumGain: GainNode | null = null;
+  private brTimer: number | null = null;
+  private lastBrStepAt = 0;
   private sampleCache = new Map<string, AudioBuffer>();
   private sampleLoading = new Set<string>();
   private lastSampleAt = new Map<string, number>();
@@ -137,9 +143,133 @@ class CultivationAudio {
       }
     } else {
       if (this.ss2BgmEl) this.ss2BgmEl.pause();
-      if (this.enabled && this.bgmEnabled && !this.glitchBgmActive) {
+      if (this.enabled && this.bgmEnabled && !this.glitchBgmActive && !this.backroomsAmbActive) {
         this.unlockAndStartBgm();
       }
+    }
+  }
+
+  /** Continuous 60Hz/120Hz fluorescent hum-buzz + eerie occasional distant clicks for Backrooms Level 0 */
+  setBackroomsAmbience(active: boolean) {
+    if (this.backroomsAmbActive === active) {
+      if (active && this.brHumGain && this.ctx) {
+        this.brHumGain.gain.setTargetAtTime(this.enabled && this.bgmEnabled ? 0.055 : 0.0001, this.ctx.currentTime, 0.12);
+      }
+      return;
+    }
+    this.backroomsAmbActive = active;
+    if (active) {
+      if (this.bgmTimer !== null) {
+        window.clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      if (this.glitchBgmEl) this.glitchBgmEl.pause();
+      if (this.ss2BgmEl) this.ss2BgmEl.pause();
+      const ctx = this.ensureCtx();
+      if (ctx) {
+        try {
+          const master = ctx.createGain();
+          master.gain.setValueAtTime(0.0001, ctx.currentTime);
+          master.gain.linearRampToValueAtTime(this.enabled && this.bgmEnabled ? 0.055 : 0.0001, ctx.currentTime + 0.6);
+
+          // Low-pass filter so the 60Hz/120Hz fluorescent hum sounds warm, droning, and genuinely oppressive (not harsh beep)
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(340, ctx.currentTime);
+
+          const osc1 = ctx.createOscillator();
+          osc1.type = 'sawtooth';
+          osc1.frequency.setValueAtTime(60, ctx.currentTime);
+          const g1 = ctx.createGain();
+          g1.gain.value = 0.55;
+
+          const osc2 = ctx.createOscillator();
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(120.4, ctx.currentTime);
+          const g2 = ctx.createGain();
+          g2.gain.value = 0.45;
+
+          osc1.connect(g1);
+          g1.connect(lp);
+          osc2.connect(g2);
+          g2.connect(lp);
+          lp.connect(master);
+          master.connect(ctx.destination);
+
+          osc1.start();
+          osc2.start();
+          this.brHumOsc1 = osc1;
+          this.brHumOsc2 = osc2;
+          this.brHumGain = master;
+        } catch {
+          // ignore WebAudio state errors
+        }
+      }
+      if (typeof window !== 'undefined' && this.brTimer === null) {
+        this.brTimer = window.setInterval(() => {
+          if (!this.backroomsAmbActive || !this.enabled || !this.bgmEnabled) return;
+          // Occasional distant fluorescent ballast crackle or hollow far-off tap
+          const r = Math.random();
+          if (r < 0.28) {
+            this.noise(0.06, 2800, 3.2, 0.032, 0);
+          } else if (r < 0.42) {
+            this.tone(92, 64, 0.16, 'sine', 0.024, 0);
+          }
+        }, 4200);
+      }
+    } else {
+      if (this.brTimer !== null) {
+        window.clearInterval(this.brTimer);
+        this.brTimer = null;
+      }
+      try {
+        this.brHumOsc1?.stop();
+        this.brHumOsc2?.stop();
+        this.brHumGain?.disconnect();
+      } catch {
+        // ignore
+      }
+      this.brHumOsc1 = null;
+      this.brHumOsc2 = null;
+      this.brHumGain = null;
+      if (this.enabled && this.bgmEnabled && !this.glitchBgmActive && !this.ss2BgmActive) {
+        this.unlockAndStartBgm();
+      }
+    }
+  }
+
+  /** Damp carpet wet footstep sound inside Backrooms Level 0 */
+  backroomsStep() {
+    if (!this.enabled) return;
+    const now = Date.now();
+    if (now - this.lastBrStepAt < 285) return;
+    this.lastBrStepAt = now;
+    this.noise(0.055, 620 + Math.random() * 240, 1.4, 0.042, 0);
+    this.tone(110 + Math.random() * 24, 65, 0.045, 'sine', 0.025, 0);
+  }
+
+  /** Reality tear & noclip fall SFX */
+  backroomsNoclip(stage: 'charge' | 'fall' | 'land' | 'exit') {
+    if (!this.enabled) return;
+    if (stage === 'charge') {
+      this.tone(60, 120, 0.14, 'sawtooth', 0.07, 0);
+      this.noise(0.11, 1800, 2.2, 0.08, 0.02);
+    } else if (stage === 'fall') {
+      // Reality snap + deep void drop rush + glitch burst
+      this.noise(0.45, 420, 0.7, 0.16, 0);
+      this.tone(240, 38, 0.75, 'sawtooth', 0.11, 0);
+      this.glitchDialogueOpen();
+    } else if (stage === 'land') {
+      // Heavy soggy carpet thud + wet splash + fluorescent startup ping
+      this.tone(95, 36, 0.22, 'sine', 0.16, 0);
+      this.noise(0.14, 900, 0.9, 0.12, 0.02);
+      this.tone(120, 120, 0.18, 'square', 0.03, 0.24);
+    } else {
+      // Warm real-world chime + glitch snap back to Sect
+      this.glitchDialogueChar();
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+        this.tone(f, f * 1.01, 0.28, 'triangle', 0.09, 0.06 + idx * 0.06);
+      });
     }
   }
 
@@ -178,6 +308,12 @@ class CultivationAudio {
       }
       return;
     }
+    if (this.backroomsAmbActive) {
+      if (this.brHumGain && this.ctx) {
+        this.brHumGain.gain.setTargetAtTime(this.enabled && this.bgmEnabled ? 0.055 : 0.0001, this.ctx.currentTime, 0.12);
+      }
+      return;
+    }
     if (!ctx || !this.bgmEnabled || this.bgmTimer !== null) return;
     // Peaceful Chinese Pentatonic (C4 D4 E4 G4 A4 C5 D5 E5) guqin-like plucked notes
     const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25];
@@ -211,11 +347,18 @@ class CultivationAudio {
       }
       if (this.glitchBgmEl) this.glitchBgmEl.pause();
       if (this.ss2BgmEl) this.ss2BgmEl.pause();
+      if (this.brHumGain && this.ctx) {
+        this.brHumGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.1);
+      }
     } else {
       if (this.ss2BgmActive && this.ss2BgmEl && this.enabled) {
         this.ss2BgmEl.play().catch(() => {});
       } else if (this.glitchBgmActive && this.glitchBgmEl && this.enabled) {
         this.glitchBgmEl.play().catch(() => {});
+      } else if (this.backroomsAmbActive) {
+        if (this.brHumGain && this.ctx && this.enabled) {
+          this.brHumGain.gain.setTargetAtTime(0.055, this.ctx.currentTime, 0.12);
+        }
       } else {
         this.unlockAndStartBgm();
       }

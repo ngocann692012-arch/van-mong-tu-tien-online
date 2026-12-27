@@ -63,10 +63,11 @@ export function drawConflictGlitchTitle(
   titleName: string,
   nowMs: number,
   seedId: string,
-  styleVariant: 'paradox' | 'blood_moon' = 'paradox'
+  styleVariant: 'paradox' | 'blood_moon' | 'liminal' = 'paradox'
 ) {
   const isBlood = styleVariant === 'blood_moon';
-  const bw = isBlood ? 256 : 228;
+  const isLiminal = styleVariant === 'liminal';
+  const bw = isBlood || isLiminal ? 256 : 228;
   const bh = 24;
   if (buf.width !== bw || buf.height !== bh) {
     buf.width = bw;
@@ -86,7 +87,7 @@ export function drawConflictGlitchTitle(
   // Compute badge box around centered text
   bctx.font = 'bold 12px "Pixelify Sans", monospace';
   bctx.textAlign = 'center';
-  const labelClean = isBlood ? `${displayText} ` : `▓ ${displayText} ▓`;
+  const labelClean = isBlood ? `${displayText} ` : isLiminal ? `░ ${displayText} ░` : `▓ ${displayText} ▓`;
   const boxW = Math.min(bw - 8, Math.ceil(bctx.measureText(labelClean).width + 18));
   const boxX = Math.round((bw - boxW) / 2);
   const boxY = 2;
@@ -95,15 +96,19 @@ export function drawConflictGlitchTitle(
   // Thread A: Clean obsidian nameplate pass
   bctx.fillStyle = isBlood
     ? heavy ? 'rgba(54, 4, 22, 0.96)' : 'rgba(20, 2, 14, 0.92)'
-    : heavy ? 'rgba(26, 4, 24, 0.94)' : 'rgba(9, 4, 18, 0.90)';
+    : isLiminal
+      ? heavy ? 'rgba(42, 36, 10, 0.96)' : 'rgba(18, 16, 6, 0.92)'
+      : heavy ? 'rgba(26, 4, 24, 0.94)' : 'rgba(9, 4, 18, 0.90)';
   bctx.fillRect(boxX, boxY, boxW, boxH);
   bctx.strokeStyle = isBlood
     ? burst ? (r1 > 0.5 ? '#ff245b' : '#f5c451') : '#b91c52'
-    : burst ? (r1 > 0.5 ? '#ff2e88' : '#22d3ee') : '#c026d3';
+    : isLiminal
+      ? burst ? (r1 > 0.5 ? '#f5e88e' : '#b8a03c') : '#d8c35c'
+      : burst ? (r1 > 0.5 ? '#ff2e88' : '#22d3ee') : '#c026d3';
   bctx.lineWidth = 1.5;
   bctx.strokeRect(boxX, boxY, boxW, boxH);
 
-  bctx.fillStyle = isBlood ? '#ffe4ef' : '#fae8ff';
+  bctx.fillStyle = isBlood ? '#ffe4ef' : isLiminal ? '#fcf5c7' : '#fae8ff';
   bctx.fillText(labelClean, bw / 2, boxY + 13.5);
 
   // Thread B: Conflicting draw thread colliding inside the SAME offscreen buffer
@@ -112,9 +117,9 @@ export function drawConflictGlitchTitle(
   const shiftCyan = burst ? Math.round((r1 - 0.5) * 6) : 1;
   const shiftMag = burst ? Math.round((r2 - 0.5) * -6) : -1;
   bctx.globalAlpha = burst ? 0.86 : 0.48;
-  bctx.fillStyle = isBlood ? '#ff245b' : '#22d3ee';
+  bctx.fillStyle = isBlood ? '#ff245b' : isLiminal ? '#f4e684' : '#22d3ee';
   bctx.fillText(labelClean, bw / 2 + shiftCyan, boxY + 13.5);
-  bctx.fillStyle = isBlood ? '#d946ef' : '#ff2e88';
+  bctx.fillStyle = isBlood ? '#d946ef' : isLiminal ? '#8f7d2e' : '#ff2e88';
   bctx.fillText(labelClean, bw / 2 + shiftMag, boxY + 13.5);
 
   // Memory pointer collision strip: clip a narrow horizontal band and overwrite rogue buffer text
@@ -182,7 +187,7 @@ interface GlitchTitleBadgeProps {
   text: string;
   compact?: boolean;
   seedKey?: string;
-  variant?: 'paradox' | 'blood_moon';
+  variant?: 'paradox' | 'blood_moon' | 'liminal';
 }
 
 /**

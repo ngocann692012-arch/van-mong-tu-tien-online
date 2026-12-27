@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { GLITCH_ZONES, MARKET_POTION_IDS, PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, SS2_ZONES, TRIAL_ZONES, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
+import { BACKROOMS_ZONES, GLITCH_ZONES, MARKET_POTION_IDS, PVP_ZONES, QUESTS, QUICK_EMOTES, REALMS, SKINS, SS2_ZONES, TRIAL_ZONES, WEAPON_MAP, WORLD_HEIGHT, WORLD_WIDTH, ZONES, type SkillSlotId, getZoneAtPoint } from '../../../shared/gameData';
+import { BR_CHUNK_PX } from '../../../shared/backroomsGen';
 import { getSeaMapDef, isSeaWorld } from '../../../shared/seaMaps';
 import { zalgoify } from '../../../shared/unknownEngine';
 import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState, WorldEntityState } from '../../../shared/protocol';
@@ -69,6 +70,9 @@ interface Props {
   onOpenGuide?: () => void;
   nearbyNpc?: WorldEntityState | null;
   onInteractNpc?: (ent: WorldEntityState) => void;
+  backroomsNearby?: { kind: 'almond' | 'exit'; id: string; label: string } | null;
+  onBackroomsAction?: () => void;
+  onAdminLeaveBackrooms?: () => void;
   ss2BossPhase?: number;
   onKernelEraseLog?: (cmd: string, lines: string[]) => void;
 }
@@ -113,6 +117,9 @@ export const HudOverlay: React.FC<Props> = ({
   onOpenGuide,
   nearbyNpc,
   onInteractNpc,
+  backroomsNearby,
+  onBackroomsAction,
+  onAdminLeaveBackrooms,
   ss2BossPhase = 0,
   onKernelEraseLog,
 }) => {
@@ -192,15 +199,17 @@ export const HudOverlay: React.FC<Props> = ({
   const minimapZones =
     currentSeaMap
       ? [currentZone]
-      : self.worldId === 'pvp'
-      ? PVP_ZONES
-      : self.worldId === 'trial'
-        ? TRIAL_ZONES
-        : self.worldId === 'glitch'
-          ? GLITCH_ZONES
-          : self.worldId === 'ss2'
-            ? SS2_ZONES
-            : ZONES.filter((z) => !z.hidden);
+      : self.worldId === 'backrooms_l0'
+        ? BACKROOMS_ZONES
+        : self.worldId === 'pvp'
+          ? PVP_ZONES
+          : self.worldId === 'trial'
+            ? TRIAL_ZONES
+            : self.worldId === 'glitch'
+              ? GLITCH_ZONES
+              : self.worldId === 'ss2'
+                ? SS2_ZONES
+                : ZONES.filter((z) => !z.hidden);
   const totalHealPotions = MARKET_POTION_IDS.reduce((sum, id) => sum + (self.inventory[id] || 0), 0);
   const healCdLeftMs = Math.max(0, (self.cooldowns?.['quick_heal'] || 0) - nowTick);
   const healLockedLeftMs = Math.max(0, (self.healLockedUntil || 0) - nowTick);
@@ -748,6 +757,7 @@ export const HudOverlay: React.FC<Props> = ({
       <div
         className={`px-box px-box-indigo ${erZone.className}`}
         onClick={() => {
+          if (self.worldId === 'backrooms_l0') return;
           sfx.click();
           if (questDone) {
             onOpenModal('nhiemvu');
@@ -782,8 +792,28 @@ export const HudOverlay: React.FC<Props> = ({
         <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 14, fontWeight: 700, color: '#f5c451', letterSpacing: 0.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {currentZone.name} · {currentZone.subtitle.split('·')[0].trim()}
         </div>
-        <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 13, color: questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-          {self.worldId === 'glitch' ? (
+        <div style={{ fontSize: isShortLandscape ? 10 : isMobile ? 11 : 13, color: self.worldId === 'backrooms_l0' ? '#e8df9e' : questDone ? '#ffe28a' : '#52e8b8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+          {self.worldId === 'backrooms_l0' ? (
+            <>
+              <PixelIcon name="warn" size={12} />
+              <span style={{ fontFamily: 'monospace' }}>
+                CHUNK ({Math.floor(self.x / BR_CHUNK_PX)}, {Math.floor(self.y / BR_CHUNK_PX)}) · MẤT TÍN HIỆU THỰC TẠI
+              </span>
+              {self.role === 'admin' && onAdminLeaveBackrooms && (
+                <button
+                  className="px-btn px-btn-crimson"
+                  style={{ padding: '1px 5px', fontSize: 9, marginLeft: 4 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    sfx.click();
+                    onAdminLeaveBackrooms();
+                  }}
+                >
+                  Thoát L0
+                </button>
+              )}
+            </>
+          ) : self.worldId === 'glitch' ? (
             <>
               <PixelIcon name="warn" size={12} />
               <span>VÙNG LỖI · Dùng nút Hồi Máu & né kỹ năng để hạ [Unknown]!</span>
@@ -1308,19 +1338,48 @@ export const HudOverlay: React.FC<Props> = ({
         <div
           className="px-box px-box-gold"
           onClick={() => {
+            if (self.worldId === 'backrooms_l0') {
+              sfx.error();
+              return;
+            }
             sfx.click();
             onOpenModal(activeModal === 'map' ? null : 'map');
           }}
-          title="Bấm mở Bản Đồ Toàn Cảnh Vân Mộng Sơn"
+          title={self.worldId === 'backrooms_l0' ? 'Mất tín hiệu định vị tại Level 0' : 'Bấm mở Bản Đồ Toàn Cảnh Vân Mộng Sơn'}
           style={{
             width: isCompactPortrait ? 64 : isMobile ? 76 : 112,
             height: isCompactPortrait ? 48 : isMobile ? 56 : 82,
-            background: '#0d1424',
-            cursor: 'pointer',
+            background: self.worldId === 'backrooms_l0' ? '#1c190d' : '#0d1424',
+            cursor: self.worldId === 'backrooms_l0' ? 'not-allowed' : 'pointer',
             position: 'relative',
             overflow: 'hidden',
           }}
         >
+          {self.worldId === 'backrooms_l0' ? (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                backgroundImage:
+                  'repeating-linear-gradient(0deg, rgba(226, 214, 134, 0.14) 0px, rgba(226, 214, 134, 0.14) 2px, rgba(16, 14, 6, 0.5) 2px, rgba(16, 14, 6, 0.5) 4px)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontFamily: 'monospace',
+                color: '#d9cc82',
+                fontSize: isMobile ? 8 : 9.5,
+                fontWeight: 700,
+                textAlign: 'center',
+                lineHeight: 1.25,
+                textShadow: '0 1px 2px #000',
+              }}
+            >
+              <span>NO SIGNAL</span>
+              <span style={{ color: '#a89a52', fontSize: isMobile ? 7.5 : 8.5 }}>LVL 0 // ???</span>
+            </div>
+          ) : (
+          <>
           {minimapZones.map((z) => {
             const mw = isCompactPortrait ? 58 : isMobile ? 70 : 106;
             const mh = isCompactPortrait ? 42 : isMobile ? 50 : 74;
@@ -1371,6 +1430,8 @@ export const HudOverlay: React.FC<Props> = ({
           >
             Bản đồ ({players.length})
           </div>
+          </>
+          )}
         </div>
       </div>
       )}
@@ -1666,6 +1727,39 @@ export const HudOverlay: React.FC<Props> = ({
           {isFs ? 'THOÁT FS' : 'FS'}
         </button>
       </div>
+      )}
+
+      {/* 1-TAP BACKROOMS LEVEL 0 INTERACTION PROMPT (Almond Water / Exit Anomaly) */}
+      {self.worldId === 'backrooms_l0' && backroomsNearby && !activeModal && !chatExpanded && onBackroomsAction && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: isCompactPortrait ? 52 : isShortLandscape ? 48 : 62,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 25,
+            pointerEvents: 'auto',
+          }}
+        >
+          <button
+            className="px-btn px-btn-gold"
+            onClick={() => onBackroomsAction()}
+            style={{
+              padding: isMobile ? '6px 14px' : '8px 18px',
+              fontSize: isMobile ? 12 : 14,
+              fontWeight: 700,
+              gap: 6,
+              whiteSpace: 'nowrap',
+              background: backroomsNearby.kind === 'exit' ? '#f5f2dc' : '#242011',
+              color: backroomsNearby.kind === 'exit' ? '#171408' : '#f4e99e',
+              borderColor: backroomsNearby.kind === 'exit' ? '#ffffff' : '#dfd280',
+              boxShadow: '0 4px 0 #121006, 0 0 20px rgba(236, 224, 146, 0.48)',
+            }}
+          >
+            <PixelIcon name={backroomsNearby.kind === 'exit' ? 'key' : 'flask'} size={15} />
+            <span>[E] {backroomsNearby.label}</span>
+          </button>
+        </div>
       )}
 
       {/* 1-TAP NEARBY NPC INTERACTION PROMPT (Mobile & Desktop friendly!) */}

@@ -44,6 +44,15 @@ import {
 } from '../../shared/gameData';
 import { getSeaMapDef, isSeaWorld, type SeaWorldId } from '../../shared/seaMaps';
 import {
+  BR_CHUNK_PX,
+  BR_NOCLIP_SPOT,
+  BR_SPAWN,
+  findBackroomsAlmondNear,
+  findBackroomsExitNear,
+  isInBackroomsNoclipCorner,
+  resolveBackroomsMove,
+} from '../../shared/backroomsGen';
+import {
   GLITCH_BOSS_SPAWN,
   GLITCH_EXIT_PORTAL,
   GLITCH_SPAWN,
@@ -256,6 +265,8 @@ export class GameWorldDO extends DurableObject<Env> {
   tamNguyetLastStepAt = new Map<string, number>();
   ss2ReconnectCache = new Map<string, { instId: string; x: number; y: number; hp: number; mp: number; bossHp: number; bossMaxHp: number; phase: 1 | 2 | 3; freedNpcs: TamNguyetNpcId[]; expiresAt: number }>();
   ss2GlobalUnlocked = false;
+  backroomsCollected = new Map<string, Set<string>>();
+  backroomsLastRewardAt = new Map<string, number>();
   acState = new Map<string, AcSessionState>();
   lastWorldBossSpawnAt = 0;
   worldBossRotation = 0;
@@ -1119,10 +1130,10 @@ export class GameWorldDO extends DurableObject<Env> {
           offlineReport,
           acSalt,
           serverTime: nowWs,
-          clientRev: '20261227-v10',
+          clientRev: '20261227-v11',
         };
         server.send(JSON.stringify(initMsg));
-        if (url.searchParams.get('cv') !== '20261227-v10') {
+        if (url.searchParams.get('cv') !== '20261227-v11') {
           server.send(
             JSON.stringify({
               type: 'toast',
@@ -1800,8 +1811,8 @@ export class GameWorldDO extends DurableObject<Env> {
         level = ?, exp = ?, tower_floor = ?, stat_points_json = ?, equipment_json = ?, achievements_json = ?, perfect_dodges = ?, partner_id = ?, minigame_stats_json = ?,
         updated_at = ?
       WHERE account_id = ?`,
-      p.name, p.skinId, p.weaponId, p.worldId === 'trial' || p.worldId === 'glitch' || p.worldId === 'ss2' ? 'sect' : p.worldId, p.realmId, p.tuVi, p.hp, p.mp, p.spiritStones, p.immortalJade,
-      p.worldId === 'trial' || p.worldId === 'glitch' || p.worldId === 'ss2' ? 1920 : p.x > WORLD_WIDTH - 40 ? 3580 : p.x, p.worldId === 'trial' || p.worldId === 'glitch' || p.worldId === 'ss2' ? 1270 : p.x > WORLD_WIDTH - 40 ? 555 : p.y, JSON.stringify(p.inventory), JSON.stringify(p.gongfa), JSON.stringify(p.ownedPets), p.petId,
+      p.name, p.skinId, p.weaponId, p.worldId === 'trial' || p.worldId === 'glitch' || p.worldId === 'ss2' || p.worldId === 'backrooms_l0' ? 'sect' : p.worldId, p.realmId, p.tuVi, p.hp, p.mp, p.spiritStones, p.immortalJade,
+      p.worldId === 'trial' || p.worldId === 'glitch' || p.worldId === 'ss2' || p.worldId === 'backrooms_l0' ? 1920 : p.x > WORLD_WIDTH - 40 ? 3580 : p.x, p.worldId === 'trial' || p.worldId === 'glitch' || p.worldId === 'ss2' || p.worldId === 'backrooms_l0' ? 1270 : p.x > WORLD_WIDTH - 40 ? 555 : p.y, JSON.stringify(p.inventory), JSON.stringify(p.gongfa), JSON.stringify(p.ownedPets), p.petId,
       p.activeQuestId, p.questProgress, p.sectId, p.doublePillUntil, p.tuLinhBuffUntil, p.tribulationBuffUntil, p.pvpKills, p.combatPower, p.godMode ? 1 : 0,
       p.titleId, p.bio, p.lastCheckinDay, p.checkinStreak, p.beastsKilled, p.pillsCrafted, p.treasuresOpened, p.weaponLevel || 0,
       JSON.stringify(p.unlockedSkins || []),
@@ -1960,6 +1971,7 @@ export class GameWorldDO extends DurableObject<Env> {
       comboCount: (p.lastComboAt || 0) + 5000 > Date.now() ? p.comboCount || 0 : 0,
       minigameStats: p.minigameStats,
       worldEvent: this.worldEvent && this.worldEvent.endsAt > Date.now() ? this.worldEvent : null,
+      backroomsEscaped: Boolean(p.titleId === 'backrooms_escapee' || (p.claimedAchievements || []).includes('backrooms_escapee')),
       inventory: p.inventory, ownedPets: p.ownedPets, activeQuestId: p.activeQuestId,
       questProgress: p.questProgress, lastCheckinDay: p.lastCheckinDay, checkinStreak: p.checkinStreak, muted: p.muted,
       cooldowns: p.cooldowns,
@@ -2220,6 +2232,7 @@ export class GameWorldDO extends DurableObject<Env> {
   }
 
   private broadcastMove(p: OnlinePlayer) {
+    if (p.worldId === 'backrooms_l0') return;
     const pkt = JSON.stringify({
       type: 'player_move',
       id: p.id,
@@ -2485,6 +2498,18 @@ export class GameWorldDO extends DurableObject<Env> {
   }
 
   private teleportToWorld(p: OnlinePlayer, target: WorldId, now = Date.now()) {
+    if (p.worldId === 'backrooms_l0' && p.role !== 'admin') {
+      this.sendToPlayer(p.id, {
+        type: 'toast',
+        text: 'MẤT TÍN HIỆU THỰC TẠI: Không thể truyền tống khỏi Level 0! Hãy tìm Lối Thoát Thực Tại.',
+        tone: 'error',
+      });
+      return;
+    }
+    if (target === 'backrooms_l0') {
+      this.enterBackroomsLevel0(p, now);
+      return;
+    }
     if (target === 'trial') {
       this.enterBreakthroughTrial(p, now);
       return;
@@ -2551,13 +2576,24 @@ export class GameWorldDO extends DurableObject<Env> {
           p.anim = 'idle';
           return;
         }
-        const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7655 : WORLD_WIDTH - 40;
-        let nx = Math.max(40, Math.min(maxX, Number(msg.x) || p.x));
-        let ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, Number(msg.y) || p.y));
-        if (!p.flying && !isPointWalkable(nx, ny, p.worldId)) {
-          const clamped = clampToNearestWalkable(nx, ny, p.worldId);
-          nx = clamped.x;
-          ny = clamped.y;
+        let nx: number;
+        let ny: number;
+        if (p.worldId === 'backrooms_l0') {
+          p.flying = false;
+          const rawX = Number.isFinite(Number(msg.x)) ? Number(msg.x) : p.x;
+          const rawY = Number.isFinite(Number(msg.y)) ? Number(msg.y) : p.y;
+          const resolved = resolveBackroomsMove(p.x, p.y, rawX, rawY);
+          nx = resolved.x;
+          ny = resolved.y;
+        } else {
+          const maxX = p.worldId === 'sect' && msg.y >= 480 && msg.y <= 635 ? 7655 : WORLD_WIDTH - 40;
+          nx = Math.max(40, Math.min(maxX, Number(msg.x) || p.x));
+          ny = Math.max(40, Math.min(WORLD_HEIGHT - 40, Number(msg.y) || p.y));
+          if (!p.flying && !isPointWalkable(nx, ny, p.worldId)) {
+            const clamped = clampToNearestWalkable(nx, ny, p.worldId);
+            nx = clamped.x;
+            ny = clamped.y;
+          }
         }
         // Server-side Speedhack & Teleport Hack Validation
         if (p.role !== 'admin' && now - p.lastTeleportAt > 1800) {
@@ -2646,6 +2682,54 @@ export class GameWorldDO extends DurableObject<Env> {
           this.leaveSs2World(p, now, 'retreat');
         }
         break;
+      case 'enter_backrooms_l0': {
+        const nearCorner =
+          p.worldId === 'sect' &&
+          (isInBackroomsNoclipCorner(p.x, p.y) || Math.hypot(p.x - BR_NOCLIP_SPOT.x, p.y - BR_NOCLIP_SPOT.y) <= 230);
+        if (p.role !== 'admin' && !nearCorner) {
+          this.recordAntiCheatViolation(p, 'Noclip Trái Phép Vào Backrooms', 'medium', `Thử enter_backrooms_l0 tại ${p.worldId}(${Math.round(p.x)},${Math.round(p.y)})`, now);
+          return;
+        }
+        this.enterBackroomsLevel0(p, now);
+        break;
+      }
+      case 'leave_backrooms_l0': {
+        if (p.worldId !== 'backrooms_l0') return;
+        const exitFound = findBackroomsExitNear(p.x, p.y, 130);
+        if (p.role !== 'admin' && !exitFound) {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Hãy tiến sát Cửa Thoát / Khe Nứt Thực Tại để thoát khỏi Level 0!', tone: 'error' });
+          return;
+        }
+        this.leaveBackroomsLevel0(p, now, Boolean(exitFound));
+        break;
+      }
+      case 'backrooms_pickup': {
+        if (p.worldId !== 'backrooms_l0') return;
+        const found = findBackroomsAlmondNear(p.x, p.y, 115);
+        if (!found || found.id !== msg.itemId) return;
+        let bag = this.backroomsCollected.get(p.id);
+        if (!bag) {
+          bag = new Set<string>();
+          this.backroomsCollected.set(p.id, bag);
+        }
+        if (bag.has(found.id)) return;
+        bag.add(found.id);
+        if (bag.size > 64) {
+          const first = bag.values().next().value;
+          if (first) bag.delete(first);
+        }
+        p.inventory['hanh_nhan_thuy'] = (p.inventory['hanh_nhan_thuy'] || 0) + 1;
+        p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.35));
+        p.mp = Math.min(p.maxMp, p.mp + Math.round(p.maxMp * 0.35));
+        this.staticDirtyAccounts.add(p.id);
+        this.persistPlayer(p);
+        this.sendToPlayer(p.id, {
+          type: 'toast',
+          text: 'Đã nhặt Hạnh Nhân Thủy (+1) · Đạo Tâm ổn định, hồi 35% KH & LL!',
+          tone: 'gold',
+        });
+        break;
+      }
       case 'ss2_dialogue_choice':
         if (p.worldId === 'ss2') {
           this.handleSs2DialogueChoice(p, msg.npc, msg.choiceId, now);
@@ -2995,6 +3079,10 @@ export class GameWorldDO extends DurableObject<Env> {
                 (p.inventory?.['manh_ky_uc_tam_vi'] || 0) > 0 ||
                 (p.claimedAchievements || []).includes('tam_nguyet_slayer')
               ),
+              backroomsEscaped: Boolean(
+                p.titleId === 'backrooms_escapee' ||
+                (p.claimedAchievements || []).includes('backrooms_escapee')
+              ),
             })
           ) {
             this.sendToPlayer(p.id, { type: 'toast', text: 'Chưa đủ điều kiện mở khóa danh hiệu này!', tone: 'error' });
@@ -3070,6 +3158,10 @@ export class GameWorldDO extends DurableObject<Env> {
         break;
       }
       case 'toggle_fly':
+        if (p.worldId === 'backrooms_l0') {
+          this.sendToPlayer(p.id, { type: 'toast', text: 'Trần nhà quá thấp & linh khí nhiễu loạn — không thể Ngự Kiếm trong Level 0!', tone: 'error' });
+          break;
+        }
         p.flying = !p.flying;
         if (!p.flying && !isPointWalkable(p.x, p.y, p.worldId)) {
           const clamped = clampToNearestWalkable(p.x, p.y, p.worldId);
@@ -4041,6 +4133,10 @@ export class GameWorldDO extends DurableObject<Env> {
           const cl = clampToSs2Arena(rawX, rawY);
           p.x = cl.x;
           p.y = cl.y;
+        } else if (p.worldId === 'backrooms_l0') {
+          const cl = resolveBackroomsMove(p.x, p.y, rawX, rawY);
+          p.x = cl.x;
+          p.y = cl.y;
         } else if (p.flying || isPointWalkable(rawX, rawY, p.worldId)) {
           p.x = Math.max(60, Math.min(WORLD_WIDTH - 60, rawX));
           p.y = Math.max(60, Math.min(WORLD_HEIGHT - 60, rawY));
@@ -4371,6 +4467,8 @@ export class GameWorldDO extends DurableObject<Env> {
           }
         } else if (msg.worldId === 'ss2') {
           this.enterSs2World(p, now, true);
+        } else if (msg.worldId === 'backrooms_l0') {
+          this.enterBackroomsLevel0(p, now);
         } else {
           if (p.worldId === 'ss2' && msg.worldId) this.cleanupOldSs2RoomIfEmpty(p);
           if (msg.worldId) {
@@ -4769,7 +4867,7 @@ export class GameWorldDO extends DurableObject<Env> {
           allies.push({ id: op.id, worldId: op.worldId, x: op.x, y: op.y, godMode: op.godMode, sectId: op.sectId });
         }
       }
-    } else if (p.worldId !== 'trial') {
+    } else if (p.worldId !== 'trial' && p.worldId !== 'backrooms_l0') {
       for (const op of this.players.values()) {
         if (op.id !== p.id && op.worldId === p.worldId) {
           const tgt = { id: op.id, worldId: op.worldId, x: op.x, y: op.y, godMode: op.godMode, sectId: op.sectId };
@@ -4828,13 +4926,13 @@ export class GameWorldDO extends DurableObject<Env> {
           ...v,
           cid: v.cid ?? this.activeClientCastCid,
           worldId: v.worldId ?? p.worldId,
-          ownerId: v.ownerId ?? (p.worldId === 'trial' ? p.id : p.worldId === 'glitch' || p.worldId === 'ss2' ? (p.glitchInstId || p.id) : undefined),
+          ownerId: v.ownerId ?? (p.worldId === 'trial' || p.worldId === 'backrooms_l0' ? p.id : p.worldId === 'glitch' || p.worldId === 'ss2' ? (p.glitchInstId || p.id) : undefined),
         }),
       pushText: (t) =>
         this.pendingTexts.push({
           ...t,
           worldId: t.worldId ?? p.worldId,
-          ownerId: t.ownerId ?? (p.worldId === 'trial' ? p.id : p.worldId === 'glitch' || p.worldId === 'ss2' ? (p.glitchInstId || p.id) : undefined),
+          ownerId: t.ownerId ?? (p.worldId === 'trial' || p.worldId === 'backrooms_l0' ? p.id : p.worldId === 'glitch' || p.worldId === 'ss2' ? (p.glitchInstId || p.id) : undefined),
         }),
       toast: (text, tone) => this.sendToPlayer(p.id, { type: 'toast', text, tone }),
       onStunTarget: (tid, durMs) => {
@@ -6346,6 +6444,88 @@ export class GameWorldDO extends DurableObject<Env> {
     this.broadcastMove(p);
   }
 
+  private enterBackroomsLevel0(p: OnlinePlayer, now: number) {
+    if (p.worldId === 'trial') this.clearPlayerTrialBoss(p.id);
+    if (p.worldId === 'ss2') this.cleanupOldSs2RoomIfEmpty(p);
+    p.activeTowerFloor = 0;
+    p.glitchInstId = undefined;
+    p.lastTeleportAt = now;
+    p.worldId = 'backrooms_l0';
+    p.x = BR_SPAWN.x;
+    p.y = BR_SPAWN.y;
+    p.vx = 0;
+    p.vy = 0;
+    p.facing = 'down';
+    p.flying = false;
+    p.meditating = false;
+    p.moveSeq += 1;
+    const stAc = this.acState.get(p.id);
+    if (stAc) {
+      stAc.lastMoveX = p.x;
+      stAc.lastMoveY = p.y;
+      stAc.lastMoveAt = now;
+      stAc.lastMoveWorld = 'backrooms_l0';
+    }
+    this.backroomsCollected.delete(p.id);
+    this.staticDirtyAccounts.add(p.id);
+    this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'backrooms_l0', x: p.x, y: p.y });
+  }
+
+  private leaveBackroomsLevel0(p: OnlinePlayer, now: number, viaExit: boolean) {
+    const distanceChunks = Math.max(1, Math.round(Math.hypot(p.x - BR_SPAWN.x, p.y - BR_SPAWN.y) / BR_CHUNK_PX));
+    p.lastTeleportAt = now;
+    p.worldId = 'sect';
+    p.x = 1920;
+    p.y = 1270;
+    p.vx = 0;
+    p.vy = 0;
+    p.facing = 'down';
+    p.flying = false;
+    p.meditating = false;
+    p.moveSeq += 1;
+    const stAc = this.acState.get(p.id);
+    if (stAc) {
+      stAc.lastMoveX = p.x;
+      stAc.lastMoveY = p.y;
+      stAc.lastMoveAt = now;
+      stAc.lastMoveWorld = 'sect';
+    }
+
+    if (viaExit) {
+      const alreadyEscaped = (p.claimedAchievements || []).includes('backrooms_escapee');
+      const lastRew = this.backroomsLastRewardAt.get(p.id) || 0;
+      const rewardReady = !alreadyEscaped || now - lastRew >= 300_000;
+      let stones = 0;
+      let jade = 0;
+      if (rewardReady) {
+        this.backroomsLastRewardAt.set(p.id, now);
+        stones = alreadyEscaped ? 45_000 : 350_000;
+        jade = alreadyEscaped ? 60 : 450;
+        p.spiritStones += stones;
+        p.immortalJade += jade;
+        p.inventory['hanh_nhan_thuy'] = (p.inventory['hanh_nhan_thuy'] || 0) + (alreadyEscaped ? 1 : 3);
+      }
+      if (!alreadyEscaped) {
+        p.claimedAchievements = [...(p.claimedAchievements || []), 'backrooms_escapee'];
+        p.titleId = 'backrooms_escapee';
+      }
+      this.staticDirtyAccounts.add(p.id);
+      this.persistPlayer(p);
+      this.sendToPlayer(p.id, {
+        type: 'backrooms_escaped',
+        spiritStones: stones,
+        immortalJade: jade,
+        titleName: 'Kẻ Thoát Khỏi Level 0',
+        distanceChunks,
+      });
+    } else {
+      this.staticDirtyAccounts.add(p.id);
+      this.sendToPlayer(p.id, { type: 'toast', text: 'Đã rời khỏi The Backrooms · Level 0 trở về Sơn Môn.', tone: 'info' });
+    }
+    this.sendToPlayer(p.id, { type: 'force_sync', worldId: 'sect', x: p.x, y: p.y });
+    this.broadcastMove(p);
+  }
+
   private applyUnknownActions(actions: ReturnType<typeof stepUnknownEngine>, now: number, instId?: string) {
     for (const act of actions) {
       if (act.type === 'vfx') {
@@ -6951,12 +7131,13 @@ export class GameWorldDO extends DurableObject<Env> {
         const isTrial = p.worldId === 'trial';
         const isGlitch = p.worldId === 'glitch';
         const isSs2 = p.worldId === 'ss2';
+        const isBackrooms = p.worldId === 'backrooms_l0';
         const isSea = isSeaWorld(p.worldId);
         const gInst = p.glitchInstId || p.id;
         const needFullStatic = this.staticDirtyAccounts.delete(p.id);
         const pVfx = vfx.filter((v) => {
           if (v.worldId && v.worldId !== p.worldId) return false;
-          if (isTrial && v.ownerId && v.ownerId !== p.id) return false;
+          if ((isTrial || isBackrooms) && v.ownerId && v.ownerId !== p.id) return false;
           if ((isGlitch || isSs2) && v.ownerId && v.ownerId !== gInst) return false;
           const d1 = Math.hypot(v.x - p.x, v.y - p.y);
           const d2 = v.tx !== undefined && v.ty !== undefined ? Math.hypot(v.tx - p.x, v.ty - p.y) : d1;
@@ -6964,7 +7145,7 @@ export class GameWorldDO extends DurableObject<Env> {
         });
         const pTexts = floatingTexts.filter((t) => {
           if (t.worldId && t.worldId !== p.worldId) return false;
-          if (isTrial && t.ownerId && t.ownerId !== p.id) return false;
+          if ((isTrial || isBackrooms) && t.ownerId && t.ownerId !== p.id) return false;
           if ((isGlitch || isSs2) && t.ownerId && t.ownerId !== gInst) return false;
           return Math.hypot(t.x - p.x, t.y - p.y) <= 1100;
         });
@@ -6983,7 +7164,7 @@ export class GameWorldDO extends DurableObject<Env> {
           type: 'tick',
           lite: !needFullStatic,
           self: this.toPrivate(p, !needFullStatic),
-          players: isTrial
+          players: isTrial || isBackrooms
             ? [this.toPublic(p, !needFullStatic)]
             : isSea
               ? Array.from(this.players.values())
@@ -6998,7 +7179,9 @@ export class GameWorldDO extends DurableObject<Env> {
                   : isGlitch
                     ? glitchPlayers.filter((gp) => (this.players.get(gp.id)?.glitchInstId || gp.id) === gInst)
                     : (needFullStatic ? sectPlayers : sectPlayersLite),
-          entities: isTrial
+          entities: isBackrooms
+            ? []
+            : isTrial
             ? this.entities.filter((e) => e.worldId === 'trial' && e.ownerId === p.id)
             : isSea
               ? this.entities.filter((e) => e.worldId === p.worldId)

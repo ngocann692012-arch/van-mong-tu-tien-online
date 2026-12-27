@@ -1,4 +1,5 @@
 import { type SeaWorldId, isSeaWorld, getSeaMapDef } from './seaMaps.js';
+import { isBackroomsWalkable, clampToNearestBackroomsFloor, BR_SPAWN } from './backroomsGen.js';
 
 export const WORLD_WIDTH = 3840;
 export const WORLD_HEIGHT = 2160;
@@ -2111,6 +2112,15 @@ export const ITEMS: Record<string, ItemDef> = {
     description: 'Hạch tâm tối thượng rơi tại Xích Huyết Tiên Quận & Hư Vô Biển Khơi. Bắt buộc để chứng đạo Hỗn Độn → Vĩnh Hằng Chí Cao Thiên Đế!',
     sellPrice: 750000,
   },
+  hanh_nhan_thuy: {
+    id: 'hanh_nhan_thuy',
+    name: 'Hạnh Nhân Thủy (Almond Water)',
+    type: 'pill',
+    rarity: 'tiên',
+    description: 'Chai nước ngọt thanh có mùi hạnh nhân nhặt được tại The Backrooms · Level 0. Uống giúp ổn định Đạo Tâm, hồi phục sinh lực & linh lực tức thì.',
+    sellPrice: 25000,
+    effect: { hpPct: 0.45, mpPct: 0.45, cleanse: true },
+  },
 };
 
 export const MARKET_POTION_IDS = ['thuoc_hoi_mau_nho', 'thuoc_hoi_mau_lon', 'bat_tu_than_thuy'] as const;
@@ -2122,7 +2132,7 @@ export interface TitleDef {
   unlockDesc: string;
   adminOnly?: boolean;
   glitch?: boolean;
-  glitchStyle?: 'paradox' | 'blood_moon';
+  glitchStyle?: 'paradox' | 'blood_moon' | 'liminal';
 }
 
 export const TITLES: TitleDef[] = [
@@ -2139,6 +2149,7 @@ export const TITLES: TitleDef[] = [
   { id: 'san_yeu', name: 'Trừ Yêu Hộ Đạo', color: '#ff9640', unlockDesc: 'Tiêu diệt >= 3 Yêu Thú' },
   { id: 'paradox_eraser', name: 'Kẻ Xóa Sổ Nghịch Lí', color: '#ff3ea5', unlockDesc: 'Đánh bại [Entity: Unknown] tại Vùng Lỗi', glitch: true, glitchStyle: 'paradox' },
   { id: 'tam_nguyet_slayer', name: 'Kẻ Phá Xiềng Tam Nguyệt', color: '#ff245b', unlockDesc: 'Giải cứu 3 NPC & tiêu diệt Boss Ẩn SS2 [Dị Hợp Thể · Tam Nguyệt]', glitch: true, glitchStyle: 'blood_moon' },
+  { id: 'backrooms_escapee', name: 'Kẻ Thoát Khỏi Level 0', color: '#e8d46b', unlockDesc: 'Noclip xuống The Backrooms · Level 0 và tìm được Lối Thoát Thực Tại', glitch: true, glitchStyle: 'liminal' },
   { id: 'thien_dao', name: 'Thiên Đạo Chí Tôn', color: '#ffd56b', unlockDesc: 'Đặc quyền Đạo Tổ Admin', adminOnly: true },
 ];
 
@@ -2146,7 +2157,7 @@ export const TITLE_MAP: Record<string, TitleDef> = Object.fromEntries(TITLES.map
 
 export function isTitleUnlocked(
   titleId: string,
-  stats: { role: string; realmId: number; pillsCrafted: number; pvpKills: number; beastsKilled: number; unknownDefeated?: boolean; tamNguyetDefeated?: boolean }
+  stats: { role: string; realmId: number; pillsCrafted: number; pvpKills: number; beastsKilled: number; unknownDefeated?: boolean; tamNguyetDefeated?: boolean; backroomsEscaped?: boolean }
 ): boolean {
   if (stats.role === 'admin') return true;
   switch (titleId) {
@@ -2176,6 +2187,8 @@ export function isTitleUnlocked(
       return Boolean(stats.unknownDefeated);
     case 'tam_nguyet_slayer':
       return Boolean(stats.tamNguyetDefeated);
+    case 'backrooms_escapee':
+      return Boolean(stats.backroomsEscaped);
     case 'thien_dao':
       return false;
     default:
@@ -2457,7 +2470,7 @@ function closestPointOnSegment(px: number, py: number, ax: number, ay: number, b
   return [ax + t * dx, ay + t * dy];
 }
 
-export type WorldId = 'sect' | 'pvp' | 'trial' | 'glitch' | 'ss2' | SeaWorldId;
+export type WorldId = 'sect' | 'pvp' | 'trial' | 'glitch' | 'ss2' | 'backrooms_l0' | SeaWorldId;
 
 export const SECT_TO_PVP_PORTAL = { x: 1935, y: 2100, radius: 75 };
 export const PVP_TO_SECT_PORTAL = { x: 1920, y: 2095, radius: 75 };
@@ -2654,6 +2667,20 @@ export const SS2_ZONES: ZoneDef[] = [
   },
 ];
 
+export const BACKROOMS_ZONES: ZoneDef[] = [
+  {
+    id: 'backrooms-l0',
+    name: 'THE BACKROOMS · LEVEL 0',
+    subtitle: 'Hành Lang Vàng Vô Tận · Mất Tín Hiệu Thực Tại',
+    centerX: BR_SPAWN.x,
+    centerY: BR_SPAWN.y,
+    qiMultiplier: 0.5,
+    description: 'Mê cung giấy dán tường vàng ố và thảm ẩm vô tận dưới tiếng rè đèn huỳnh quang. Đi sâu để tìm Lối Thoát Thực Tại và nhặt Hạnh Nhân Thủy ổn định Đạo Tâm.',
+    color: '#d8c35c',
+    walkPolys: [[[-1000000, -1000000], [1000000, -1000000], [1000000, 1000000], [-1000000, 1000000]]],
+  },
+];
+
 function getSeaWorldZones(worldId: SeaWorldId): ZoneDef[] {
   const def = getSeaMapDef(worldId);
   if (!def) return ZONES;
@@ -2674,6 +2701,9 @@ function getSeaWorldZones(worldId: SeaWorldId): ZoneDef[] {
 }
 
 export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect'): boolean {
+  if (worldId === 'backrooms_l0') {
+    return isBackroomsWalkable(x, y);
+  }
   if (isSeaWorld(worldId)) {
     return x >= 140 && x <= 3700 && y >= 140 && y <= 2020;
   }
@@ -2698,6 +2728,9 @@ export function isPointWalkable(x: number, y: number, worldId: WorldId = 'sect')
 }
 
 export function clampToNearestWalkable(x: number, y: number, worldId: WorldId = 'sect'): { x: number; y: number } {
+  if (worldId === 'backrooms_l0') {
+    return clampToNearestBackroomsFloor(x, y);
+  }
   if (isSeaWorld(worldId)) {
     return { x: Math.max(140, Math.min(3700, x)), y: Math.max(140, Math.min(2020, y)) };
   }
@@ -2753,6 +2786,7 @@ export function getBridgeElevationAt(x: number, y: number, isFlying: boolean, wo
 }
 
 export function getZoneAtPoint(x: number, y: number, worldId: WorldId = 'sect'): ZoneDef {
+  if (worldId === 'backrooms_l0') return BACKROOMS_ZONES[0];
   if (isSeaWorld(worldId)) return getSeaWorldZones(worldId)[0];
   const list = worldId === 'pvp' ? PVP_ZONES : worldId === 'trial' ? TRIAL_ZONES : worldId === 'glitch' ? GLITCH_ZONES : worldId === 'ss2' ? SS2_ZONES : ZONES;
   for (const zone of list) {
