@@ -321,7 +321,7 @@ export const MinigamesModal: React.FC<Props> = ({ self, onSend, onClose, lastSto
       ctx.fillRect(Math.random() * cv.width, Math.random() * cv.height, 4 + Math.random() * 8, 3 + Math.random() * 5);
     }
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = 'bold 14px "Pixelify Sans", monospace';
+    ctx.font = '15px "Tiny5", "Chakra Petch", monospace';
     ctx.textAlign = 'center';
     ctx.fillText('VUỐT / CÀO LỚP ĐÁ ĐỂ MỞ LÕI', cv.width / 2, cv.height / 2 + 5);
   }, [lastStoneResult]);

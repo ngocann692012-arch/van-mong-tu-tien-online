@@ -14,8 +14,8 @@
   --indigo-border: #3a466e;
   --text-main: #eef3ff;
   --text-dim: #9aa8c7;
-  --font-pixel: 'Pixelify Sans', 'VT323', monospace;
-  --font-mono-px: 'VT323', 'Pixelify Sans', monospace;
+  --font-pixel: 'Tiny5', 'Handjet', 'Chakra Petch', monospace;
+  --font-mono-px: 'Tiny5', 'Handjet', 'Chakra Petch', monospace;
   --sa-t: env(safe-area-inset-top, 0px);
   --sa-r: env(safe-area-inset-right, 0px);
   --sa-b: env(safe-area-inset-bottom, 0px);
@@ -29,6 +29,7 @@
   user-select: none;
   -webkit-font-smoothing: none;
   font-smooth: never;
+  font-synthesis: none;
 }
 
 html,
@@ -38,6 +39,7 @@ body,
   padding: 0;
   width: 100%;
   height: 100vh;
+  letter-spacing: 0.25px;
   height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
