@@ -370,8 +370,8 @@ export const FakeBrickBootOverlay: React.FC<FakeBrickBootOverlayProps> = ({
         <canvas
           ref={canvasRef}
           style={{
-            width: '100vw',
-            height: '100vh',
+            width: '100%',
+            height: '100%',
             display: 'block',
             imageRendering: 'pixelated',
           }}

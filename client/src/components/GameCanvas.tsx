@@ -1214,14 +1214,32 @@ export const GameCanvas: React.FC<Props> = ({
     ];
 
     const resize = () => {
+      const host = canvas.parentElement;
+      const cssW = Math.max(
+        1,
+        Math.round(canvas.clientWidth || host?.clientWidth || window.visualViewport?.width || window.innerWidth)
+      );
+      const cssH = Math.max(
+        1,
+        Math.round(canvas.clientHeight || host?.clientHeight || window.visualViewport?.height || window.innerHeight)
+      );
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
-      canvas.style.width = `${window.innerWidth}px`;
-      canvas.style.height = `${window.innerHeight}px`;
+      const nextW = Math.max(1, Math.floor(cssW * dpr));
+      const nextH = Math.max(1, Math.floor(cssH * dpr));
+      if (canvas.width !== nextW) canvas.width = nextW;
+      if (canvas.height !== nextH) canvas.height = nextH;
     };
     resize();
     window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', resize);
+    window.visualViewport?.addEventListener('resize', resize);
+    const resizeObs =
+      typeof ResizeObserver !== 'undefined' && canvas.parentElement
+        ? new ResizeObserver(() => resize())
+        : null;
+    if (resizeObs && canvas.parentElement) {
+      resizeObs.observe(canvas.parentElement);
+    }
 
     let lastTime = performance.now();
     let lastNetSync = 0;
@@ -1710,9 +1728,20 @@ export const GameCanvas: React.FC<Props> = ({
         });
       }
 
+      // Keep backing buffer synced to actual CSS box (prevents Chrome iOS corner shift when address bar animates)
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const cssW = canvas.clientWidth || canvas.parentElement?.clientWidth || 0;
+      const cssH = canvas.clientHeight || canvas.parentElement?.clientHeight || 0;
+      if (cssW > 0 && cssH > 0) {
+        const wantW = Math.max(1, Math.floor(cssW * dpr));
+        const wantH = Math.max(1, Math.floor(cssH * dpr));
+        if (Math.abs(canvas.width - wantW) > 1 || Math.abs(canvas.height - wantH) > 1) {
+          canvas.width = wantW;
+          canvas.height = wantH;
+        }
+      }
       const cw = canvas.width;
       const ch = canvas.height;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const superAnim = pvpSuperRef.current;
       if (superAnim && superAnim.startedAt < 0) {
         superAnim.startedAt = now;
@@ -4121,6 +4150,9 @@ export const GameCanvas: React.FC<Props> = ({
       cancelled = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('orientationchange', resize);
+      window.visualViewport?.removeEventListener('resize', resize);
+      resizeObs?.disconnect();
       clearBackroomsBakedCache();
     };
   }, []);
@@ -4129,7 +4161,7 @@ export const GameCanvas: React.FC<Props> = ({
     const canvas = canvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const cam = cameraRef.current;
     const zoom = cam.zoom * dpr;
 
@@ -4144,8 +4176,10 @@ export const GameCanvas: React.FC<Props> = ({
     const viewX = isBr ? cam.x : Math.max(halfViewW, Math.min(camMaxRight - halfViewW, cam.x));
     const viewY = isBr ? cam.y : Math.max(halfViewH, Math.min(WORLD_HEIGHT - halfViewH, cam.y));
 
-    const sx = (clientX - rect.left) * dpr;
-    const sy = (clientY - rect.top) * dpr;
+    const scaleX = rect.width > 0 ? canvas.width / rect.width : dpr;
+    const scaleY = rect.height > 0 ? canvas.height / rect.height : dpr;
+    const sx = (clientX - rect.left) * scaleX;
+    const sy = (clientY - rect.top) * scaleY;
     return {
       x: (sx - canvas.width / 2) / zoom + viewX,
       y: (sy - canvas.height / 2) / zoom + viewY,

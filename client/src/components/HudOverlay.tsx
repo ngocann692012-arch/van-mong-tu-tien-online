@@ -7,7 +7,7 @@ import type { ChatChannel, ChatMessage, PlayerPrivateState, PlayerPublicState, W
 import { PixelIcon } from './PixelIcons';
 import { VirtualJoystick } from './VirtualJoystick';
 import { useSs2UiErasure } from './TamNguyetOverlays';
-import { isFullscreenActive, isIosNeedsPwaHint, toggleAppFullscreen } from '../utils/fullscreen';
+import { isChromeIos, isFullscreenActive, isIosNeedsPwaHint, toggleAppFullscreen } from '../utils/fullscreen';
 import { sfx } from '../utils/sfx';
 
 export type ModalId =
@@ -137,8 +137,11 @@ export const HudOverlay: React.FC<Props> = ({
     }
   });
   const [iosHintOpen, setIosHintOpen] = useState(false);
+  const [iosCopied, setIosCopied] = useState(false);
   const [nowTick, setNowTick] = useState(Date.now());
   const [isFs, setIsFs] = useState(isFullscreenActive);
+  const [profilePullY, setProfilePullY] = useState(0);
+  const [pillPullY, setPillPullY] = useState(0);
 
   const setAndSaveProfileMode = (next: 'full' | 'compact' | 'hidden') => {
     setProfileMode(next);
@@ -149,23 +152,119 @@ export const HudOverlay: React.FC<Props> = ({
     }
   };
   const [vp, setVp] = useState({
-    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
-    h: typeof window !== 'undefined' ? window.innerHeight : 800,
+    w: typeof window !== 'undefined' ? Math.round(window.visualViewport?.width || window.innerWidth) : 1280,
+    h: typeof window !== 'undefined' ? Math.round(window.visualViewport?.height || window.innerHeight) : 800,
   });
 
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const prevChatLen = useRef(chats.length);
   const holdAttackRef = useRef<number | null>(null);
+  const suppressProfileClickUntilRef = useRef(0);
+  const profileDragRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startAt: number;
+    didDrag: boolean;
+  }>({ active: false, pointerId: -1, startX: 0, startY: 0, startAt: 0, didDrag: false });
+  const pillDragRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startY: number;
+    didDrag: boolean;
+  }>({ active: false, pointerId: -1, startY: 0, didDrag: false });
+
+  const hideHudFromProfile = () => {
+    sfx.click();
+    if (onToggleFocusMode) {
+      if (!focusMode) onToggleFocusMode();
+    } else {
+      setAndSaveProfileMode('hidden');
+    }
+  };
+
+  const restoreHudFromPill = () => {
+    sfx.click();
+    if (focusMode && onToggleFocusMode) {
+      onToggleFocusMode();
+    }
+    setAndSaveProfileMode('full');
+  };
+
+  const handleProfilePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if ((e.target as HTMLElement | null)?.closest('button')) return;
+    profileDragRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startAt: performance.now(),
+      didDrag: false,
+    };
+  };
+
+  const handleProfilePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = profileDragRef.current;
+    if (!st.active || st.pointerId !== e.pointerId) return;
+    const dx = e.clientX - st.startX;
+    const dy = e.clientY - st.startY; // negative = pulling upward
+    if (!st.didDrag) {
+      // Non-oversensitive deadzone (16px) & clear upward angle before engaging pull-up
+      if (-dy < 16 || -dy <= Math.abs(dx) * 1.4) return;
+      st.didDrag = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic capture error
+      }
+    }
+    const damped = Math.max(-44, Math.min(0, (dy + 16) * 0.68));
+    setProfilePullY(damped);
+  };
+
+  const handleProfilePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = profileDragRef.current;
+    if (!st.active || st.pointerId !== e.pointerId) return;
+    st.active = false;
+    setProfilePullY(0);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    const dx = e.clientX - st.startX;
+    const dy = e.clientY - st.startY;
+    const elapsed = performance.now() - st.startAt;
+    if (st.didDrag) {
+      suppressProfileClickUntilRef.current = performance.now() + 280;
+      // Deliberate gentle pull upward (~50px+, not accidental tap/flick) -> hide HUD UI!
+      if (dy <= -50 && elapsed >= 60 && -dy > Math.abs(dx) * 1.3) {
+        hideHudFromProfile();
+      }
+    }
+  };
 
   useEffect(() => {
-    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    const onResize = () =>
+      setVp({
+        w: Math.round(window.visualViewport?.width || window.innerWidth),
+        h: Math.round(window.visualViewport?.height || window.innerHeight),
+      });
     const onFs = () => setIsFs(isFullscreenActive());
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
     document.addEventListener('fullscreenchange', onFs);
     document.addEventListener('webkitfullscreenchange', onFs);
     window.addEventListener('vmt-fullscreen-change', onFs);
     return () => {
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
       document.removeEventListener('fullscreenchange', onFs);
       document.removeEventListener('webkitfullscreenchange', onFs);
       window.removeEventListener('vmt-fullscreen-change', onFs);
@@ -359,31 +458,61 @@ export const HudOverlay: React.FC<Props> = ({
           )}
         </div>
       )}
-      {/* TOP-LEFT CHARACTER CARD (Supports Full / Compact Pill / Hidden on Mobile!) */}
+      {/* TOP-LEFT STACK: CHARACTER PROFILE + EXCLUSIVE ADMIN BAR (Never overlaps!) */}
+      <div
+        style={{
+          position: 'absolute',
+          top: isMobile ? 'calc(6px + var(--sa-t))' : 12,
+          left: isMobile ? 'calc(6px + var(--sa-l))' : 12,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-start',
+          gap: isMobile ? 6 : 8,
+          pointerEvents: 'none',
+          zIndex: 25,
+        }}
+      >
       {!erCard.hidden && effectiveProfileMode === 'hidden' && (
         <div
           className={`px-box px-box-gold ${erCard.className}`}
-          onClick={() => {
-            sfx.click();
-            if (focusMode && onToggleFocusMode) {
-              onToggleFocusMode();
-            } else {
-              setAndSaveProfileMode('full');
+          onPointerDown={(e) => {
+            pillDragRef.current = { active: true, pointerId: e.pointerId, startY: e.clientY, didDrag: false };
+          }}
+          onPointerMove={(e) => {
+            const st = pillDragRef.current;
+            if (!st.active || st.pointerId !== e.pointerId) return;
+            const dy = e.clientY - st.startY;
+            if (dy > 10) {
+              st.didDrag = true;
+              setPillPullY(Math.min(20, (dy - 10) * 0.55));
             }
           }}
-          title="Bấm để hiện lại thẻ Nhân Vật"
+          onPointerUp={(e) => {
+            const st = pillDragRef.current;
+            if (!st.active || st.pointerId !== e.pointerId) return;
+            const dy = e.clientY - st.startY;
+            st.active = false;
+            setPillPullY(0);
+            if (!st.didDrag || dy >= 28) {
+              restoreHudFromPill();
+            }
+          }}
+          onPointerCancel={() => {
+            pillDragRef.current.active = false;
+            setPillPullY(0);
+          }}
+          title="Chạm hoặc kéo xuống để hiện lại giao diện"
           style={{
-            position: 'absolute',
-            top: 'calc(6px + var(--sa-t))',
-            left: 'calc(6px + var(--sa-l))',
-            padding: '4px 7px',
+            position: 'relative',
+            padding: '4px 8px',
             pointerEvents: 'auto',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: 5,
-            background: 'rgba(12, 16, 30, 0.78)',
-            zIndex: 25,
+            background: 'rgba(12, 16, 30, 0.82)',
+            touchAction: 'none',
+            transform: pillPullY ? `translate3d(0, ${pillPullY}px, 0)` : undefined,
             ...erCard.style,
           }}
         >
@@ -409,21 +538,31 @@ export const HudOverlay: React.FC<Props> = ({
       {!erCard.hidden && effectiveProfileMode === 'compact' && (
         <div
           className={`px-box px-box-gold ${erCard.className}`}
+          onPointerDown={handleProfilePointerDown}
+          onPointerMove={handleProfilePointerMove}
+          onPointerUp={handleProfilePointerEnd}
+          onPointerCancel={handleProfilePointerEnd}
+          title="Nắm kéo nhẹ lên trên để ẩn giao diện"
           style={{
-            position: 'absolute',
-            top: 'calc(6px + var(--sa-t))',
-            left: 'calc(6px + var(--sa-l))',
+            position: 'relative',
             padding: '4px 6px',
             pointerEvents: 'auto',
             display: 'flex',
             alignItems: 'center',
             gap: 6,
-            zIndex: 25,
+            touchAction: 'none',
+            cursor: profilePullY < 0 ? 'grabbing' : 'grab',
+            transform: profilePullY ? `translate3d(0, ${profilePullY}px, 0)` : undefined,
+            opacity: profilePullY ? Math.max(0.45, 1 + profilePullY / 68) : 1,
             ...erCard.style,
           }}
         >
           <div
-            onClick={() => { sfx.click(); onOpenModal('profile'); }}
+            onClick={() => {
+              if (performance.now() < suppressProfileClickUntilRef.current) return;
+              sfx.click();
+              onOpenModal('profile');
+            }}
             style={{ width: 28, height: 28, border: `2px solid ${skinDef.portraitUrl ? skinDef.accent : '#f5c451'}`, overflow: 'hidden', cursor: 'pointer', background: '#172038', flexShrink: 0 }}
           >
             {skinDef.portraitUrl ? (
@@ -451,42 +590,41 @@ export const HudOverlay: React.FC<Props> = ({
           >
             +
           </button>
-          {isMobile && (
-            <button
-              className="px-btn"
-              onClick={() => { sfx.click(); setAndSaveProfileMode('hidden'); }}
-              title="Ẩn thẻ Profile"
-              style={{ padding: '2px 5px', fontSize: 10, borderColor: '#64748b' }}
-            >
-              ×
-            </button>
-          )}
         </div>
       )}
 
       {!erCard.hidden && effectiveProfileMode === 'full' && (
       <div
         className={`px-box px-box-gold ${erCard.className}`}
+        onPointerDown={handleProfilePointerDown}
+        onPointerMove={handleProfilePointerMove}
+        onPointerUp={handleProfilePointerEnd}
+        onPointerCancel={handleProfilePointerEnd}
+        title="Nắm kéo nhẹ lên để ẩn UI"
         style={{
-          position: 'absolute',
-          top: isMobile ? 'calc(6px + var(--sa-t))' : 12,
-          left: isMobile ? 'calc(6px + var(--sa-l))' : 12,
-          width: isCompactPortrait ? 'min(166px, 44vw)' : isShortLandscape ? 216 : isMobile ? 226 : 342,
+          position: 'relative',
+          width: isCompactPortrait ? 'min(182px, 47vw)' : isShortLandscape ? 216 : isMobile ? 228 : 342,
           padding: isCompactPortrait ? '4px 6px' : isMobile ? '5px 7px' : '10px 12px',
           pointerEvents: 'auto',
           display: 'flex',
           gap: isCompactPortrait ? 5 : isMobile ? 6 : 10,
           alignItems: 'center',
+          touchAction: 'none',
+          cursor: profilePullY < 0 ? 'grabbing' : 'grab',
+          transform: profilePullY ? `translate3d(0, ${profilePullY}px, 0)` : undefined,
+          opacity: profilePullY ? Math.max(0.42, 1 + profilePullY / 68) : 1,
+          transition: profilePullY === 0 ? 'transform 0.16s steps(4), opacity 0.16s steps(4)' : undefined,
           ...erCard.style,
         }}
       >
         {/* Pixel Portrait → Opens Profile & Stats */}
         <div
           onClick={() => {
+            if (performance.now() < suppressProfileClickUntilRef.current) return;
             sfx.click();
             onOpenModal('profile');
           }}
-          title="Xem Hồ Sơ, Chỉ Số & Tuỳ Chỉnh Tên"
+          title="Xem Hồ Sơ, Chỉ Số & Tuỳ Chỉnh Tên (Hoặc kéo nhẹ thẻ lên để ẩn UI)"
           style={{
             position: 'relative',
             width: isCompactPortrait ? 40 : isMobile ? 48 : 68,
@@ -542,10 +680,11 @@ export const HudOverlay: React.FC<Props> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: isMobile ? 3 : 6, flexWrap: 'nowrap' }}>
             <span
               onClick={() => {
+                if (performance.now() < suppressProfileClickUntilRef.current) return;
                 sfx.click();
                 onOpenModal('profile');
               }}
-              title="Bấm để xem Hồ Sơ & Đổi Tên"
+              title="Bấm để xem Hồ Sơ & Đổi Tên (hoặc kéo nhẹ lên để ẩn UI)"
               style={{
                 fontSize: isCompactPortrait ? 12 : isMobile ? 13 : 16,
                 fontWeight: 700,
@@ -583,18 +722,6 @@ export const HudOverlay: React.FC<Props> = ({
               <PixelIcon name="sword" size={isMobile ? 11 : 14} />
               {formatPower(self.combatPower)}
             </span>
-            <button
-              className="px-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                sfx.click();
-                setAndSaveProfileMode(isMobile ? 'hidden' : 'compact');
-              }}
-              title={isMobile ? 'Ẩn Profile góc màn hình' : 'Thu gọn Profile'}
-              style={{ padding: isMobile ? '1px 5px' : '1px 6px', fontSize: 10, borderColor: '#475569', flexShrink: 0 }}
-            >
-              {isMobile ? 'Ẩn' : '–'}
-            </button>
           </div>
 
           {/* KH Bar */}
@@ -683,28 +810,16 @@ export const HudOverlay: React.FC<Props> = ({
       </div>
       )}
 
-      {/* EXCLUSIVE ADMIN HUD BAR (Only visible to first-account Admin!) */}
+      {/* EXCLUSIVE ADMIN HUD BAR (Flows right beneath Profile — zero overlap!) */}
       {self.role === 'admin' && !erAdmin.hidden && !focusMode && (
         <div
           className={`px-box ${erAdmin.className}`}
           style={{
-            position: 'absolute',
-            top:
-              effectiveProfileMode === 'hidden'
-                ? 'calc(38px + var(--sa-t))'
-                : effectiveProfileMode === 'compact'
-                  ? 'calc(48px + var(--sa-t))'
-                  : isCompactPortrait
-                    ? 'calc(78px + var(--sa-t))'
-                    : isShortLandscape
-                      ? 'calc(78px + var(--sa-t))'
-                      : isMobile
-                        ? 'calc(82px + var(--sa-t))'
-                        : 96,
-            left: isMobile ? 'calc(6px + var(--sa-l))' : 12,
-            padding: isMobile ? '2px 5px' : '5px 8px',
+            position: 'relative',
+            marginTop: isMobile ? 1 : 2,
+            padding: isMobile ? '3px 6px' : '5px 8px',
             borderColor: '#ff5c7a',
-            background: 'rgba(38, 10, 24, 0.92)',
+            background: 'rgba(38, 10, 24, 0.94)',
             display: 'flex',
             alignItems: 'center',
             gap: isMobile ? 4 : 5,
@@ -751,6 +866,7 @@ export const HudOverlay: React.FC<Props> = ({
           </button>
         </div>
       )}
+      </div>
 
       {/* TOP-CENTER ZONE & QUEST BANNER */}
       {!erZone.hidden && !focusMode && (
@@ -910,7 +1026,7 @@ export const HudOverlay: React.FC<Props> = ({
         </div>
       )}
 
-      {/* iOS SAFARI FULLSCREEN GUIDE BANNER */}
+      {/* iOS SAFARI / CHROME FULLSCREEN GUIDE BANNER */}
       {iosHintOpen && (
         <div
           className="px-box px-box-gold"
@@ -920,19 +1036,62 @@ export const HudOverlay: React.FC<Props> = ({
             top: isMobile ? 'calc(44px + var(--sa-t))' : 68,
             left: '50%',
             transform: 'translateX(-50%)',
-            maxWidth: 'min(360px, 90vw)',
-            padding: '7px 12px',
-            background: 'rgba(10, 14, 28, 0.96)',
+            width: 'min(390px, 92%)',
+            padding: '9px 12px',
+            background: 'rgba(10, 14, 28, 0.97)',
             zIndex: 45,
             pointerEvents: 'auto',
             cursor: 'pointer',
             fontSize: 11,
-            color: '#ffe28a',
+            color: '#eef3ff',
             textAlign: 'center',
-            lineHeight: 1.4,
+            lineHeight: 1.45,
           }}
         >
-          <strong>Đã bật Toàn Màn Hình iOS!</strong> Để ẩn thanh địa chỉ Safari 100%: bấm <strong>Chia Sẻ (↑)</strong> → <strong>Thêm vào Màn hình chính</strong>! <span style={{ color: '#9aa8c7' }}>(Chạm để đóng)</span>
+          <div style={{ color: '#ffe28a', fontWeight: 700, marginBottom: 4 }}>
+            Toàn Màn Hình Trên {isChromeIos() ? 'Chrome iOS' : 'iPhone Safari'}
+          </div>
+          {isChromeIos() ? (
+            <div style={{ marginBottom: 6 }}>
+              Chrome iPhone bị Apple giới hạn thanh địa chỉ trong tab. Hãy mở game bằng{' '}
+              <strong style={{ color: '#72ffe0' }}>Safari</strong> rồi bấm{' '}
+              <strong style={{ color: '#ffe28a' }}>Chia sẻ (↑) → Thêm vào MH chính</strong> để full 100%!
+            </div>
+          ) : (
+            <div style={{ marginBottom: 6 }}>
+              Chạm <strong style={{ color: '#72ffe0' }}>aA / Menu Trang → Ẩn thanh công cụ</strong>, hoặc bấm{' '}
+              <strong style={{ color: '#ffe28a' }}>Chia sẻ (↑) → Thêm vào MH chính</strong> để chạy như App Fullscreen!
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              className="px-btn px-btn-gold"
+              style={{ padding: '3px 9px', fontSize: 10 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                sfx.click();
+                const shareNav = navigator as Navigator & { share?: (d: { title?: string; url?: string }) => Promise<void> };
+                if (shareNav.share) {
+                  void shareNav.share({ title: 'Vân Mộng Tu Tiên Online', url: window.location.href }).catch(() => {});
+                } else if (navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(window.location.href).then(() => setIosCopied(true)).catch(() => {});
+                }
+              }}
+            >
+              {iosCopied ? 'Đã Copy Link!' : 'Mở Chia Sẻ / Copy Link'}
+            </button>
+            <button
+              className="px-btn"
+              style={{ padding: '3px 9px', fontSize: 10 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                sfx.click();
+                setIosHintOpen(false);
+              }}
+            >
+              Đóng
+            </button>
+          </div>
         </div>
       )}
 
@@ -1444,7 +1603,7 @@ export const HudOverlay: React.FC<Props> = ({
             position: 'absolute',
             top: 64,
             right: 6,
-            width: 'min(308px, calc(100vw - 12px))',
+            width: 'min(308px, calc(100% - 12px))',
             padding: 8,
             pointerEvents: 'auto',
             zIndex: 35,
@@ -1687,24 +1846,6 @@ export const HudOverlay: React.FC<Props> = ({
         >
           <PixelIcon name={sfxEnabled ? 'sound_on' : 'sound_off'} size={isMobile ? 13 : 16} />
         </button>
-        {onToggleFocusMode && (
-          <button
-            className={`px-btn ${focusMode ? 'px-btn-gold' : ''}`}
-            style={{
-              padding: isMobile ? '5px 7px' : '8px 10px',
-              borderColor: focusMode ? '#f5c451' : '#5d6b8f',
-              fontSize: isMobile ? 10 : 12,
-              lineHeight: 1,
-            }}
-            onClick={() => {
-              sfx.click();
-              onToggleFocusMode();
-            }}
-            title={focusMode ? 'Hiện lại Chat & Thanh bên' : 'Chế độ Tập Trung Đánh Boss (Ẩn Chat & Menu)'}
-          >
-            {focusMode ? 'HIỆN HUD' : 'GỌN'}
-          </button>
-        )}
         <button
           className="px-btn"
           style={{
@@ -1815,10 +1956,10 @@ export const HudOverlay: React.FC<Props> = ({
             right: 0,
             margin: '0 auto',
             width: isCompactPortrait
-              ? 'calc(100vw - 16px)'
+              ? 'calc(100% - 16px)'
               : isShortLandscape
-                ? 'min(320px, calc(100vw - 440px))'
-                : 'min(480px, calc(100vw - 520px))',
+                ? 'min(320px, calc(100% - 440px))'
+                : 'min(480px, calc(100% - 520px))',
             maxWidth: 480,
             padding: isMobile ? '6px 10px' : '8px 12px',
             pointerEvents: 'auto',
@@ -1862,7 +2003,7 @@ export const HudOverlay: React.FC<Props> = ({
             left: 0,
             right: 0,
             margin: '0 auto',
-            width: 'min(520px, calc(100vw - 16px))',
+            width: 'min(520px, calc(100% - 16px))',
             padding: isMobile ? 10 : 12,
             pointerEvents: 'auto',
             zIndex: 45,
