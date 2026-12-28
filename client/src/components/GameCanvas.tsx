@@ -150,7 +150,7 @@ function drawPixelChatBubble(
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.font = '13px "DeterminationMono", "Chakra Petch", monospace';
+  ctx.font = '13px "Galmuri11", "Chakra Petch", monospace';
   const lines = wrapPixelLines(ctx, bubble.text, 174, 3);
   const lineH = 16;
   let maxTextW = 34;
@@ -1902,7 +1902,7 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.restore();
 
         ctx.save();
-        ctx.font = '13px "DeterminationMono", "Chakra Petch", monospace';
+        ctx.font = '13px "Galmuri11", "Chakra Petch", monospace';
         ctx.textAlign = 'center';
         const pLabel = seaDef
           ? 'VỀ CỔNG SƠN MÔN'
@@ -1978,7 +1978,7 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.fill();
           ctx.restore();
 
-          ctx.font = '14px "DeterminationMono", "Chakra Petch", monospace';
+          ctx.font = '14px "Galmuri11", "Chakra Petch", monospace';
           ctx.textAlign = 'center';
           const rLabel = 'VẾT NỨT TAM NGUYỆT · BƯỚC VÀO SS2';
           const rw = ctx.measureText(rLabel).width + 20;
@@ -2575,7 +2575,7 @@ export const GameCanvas: React.FC<Props> = ({
           const ent = item.ent;
           if (ent.kind === 'pvp_stele') {
             // Draw interactive floating badge over Bảng Phong Thần on pvpmap
-            ctx.font = '14px "DeterminationMono", "Chakra Petch", monospace';
+            ctx.font = '14px "Galmuri11", "Chakra Petch", monospace';
             ctx.textAlign = 'center';
             const txt = 'BẢNG PHONG THẦN';
             const bw = ctx.measureText(txt).width + 14;
@@ -2606,7 +2606,7 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.fillRect(cx - 4, cy - 19, 8, 8);
             ctx.fillStyle = '#ffe994';
             ctx.fillRect(cx - 2, cy - 17, 4, 4);
-            ctx.font = '13px "DeterminationMono", "Chakra Petch", monospace';
+            ctx.font = '13px "Galmuri11", "Chakra Petch", monospace';
             ctx.textAlign = 'center';
             const tw = ctx.measureText(ent.name).width + 12;
             ctx.fillStyle = 'rgba(20, 14, 6, 0.88)';
@@ -2662,7 +2662,7 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.fillRect(16, 3, 4, 8);
             ctx.restore();
 
-            ctx.font = '14px "DeterminationMono", "Chakra Petch", monospace';
+            ctx.font = '14px "Galmuri11", "Chakra Petch", monospace';
             ctx.textAlign = 'center';
             const kTxt = 'NHẶT: CHÌA KHÓA SS2';
             const kw = ctx.measureText(kTxt).width + 18;
@@ -2737,7 +2737,7 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.restore();
             }
 
-            ctx.font = '15px "DeterminationMono", "Chakra Petch", monospace';
+            ctx.font = '15px "Galmuri11", "Chakra Petch", monospace';
             ctx.textAlign = 'center';
             const labelY = ent.y - dh + 12;
             const titleTxt =
@@ -2898,7 +2898,7 @@ export const GameCanvas: React.FC<Props> = ({
             const gSeed = Math.floor(tSec * 9);
             const rawTag = gSeed % 7 === 0 ? 'ERR_0x404' : gSeed % 5 === 0 ? 'UNKNOWN' : 'Entity: Unknown';
             const glitchName = zalgoify(rawTag, 1);
-            ctx.font = '15px "DeterminationMono", "Chakra Petch", monospace';
+            ctx.font = '15px "Galmuri11", "Chakra Petch", monospace';
             ctx.textAlign = 'center';
             const tw = Math.max(146, ctx.measureText(rawTag).width + 32);
             ctx.fillStyle = 'rgba(10, 4, 20, 0.92)';
@@ -2924,7 +2924,7 @@ export const GameCanvas: React.FC<Props> = ({
                 ctx.fillRect(Math.round(ent.x - bw / 2 + 2 + sx), Math.round(labelY + 9), 6, 9);
               }
             }
-            ctx.font = '10px "DepartureMonoViet", "DeterminationMono", monospace';
+            ctx.font = '10px "DepartureMonoViet", "Galmuri11", monospace';
             ctx.fillStyle = '#ffffff';
             ctx.fillText('HP: NaN / NaN', Math.round(ent.x), Math.round(labelY + 17));
 
@@ -3006,7 +3006,7 @@ export const GameCanvas: React.FC<Props> = ({
               ctx.stroke();
               ctx.setLineDash([]);
               ctx.restore();
-              ctx.font = '14px "DeterminationMono", "Chakra Petch", monospace';
+              ctx.font = '14px "Galmuri11", "Chakra Petch", monospace';
               ctx.textAlign = 'center';
               ctx.fillStyle = '#ffe27a';
               ctx.fillText('VÙNG AN TOÀN · NGỤC LÒ TAM VỊ ', Math.round(sz.x), Math.round(sz.y - sz.radius - 10));
@@ -3188,7 +3188,7 @@ export const GameCanvas: React.FC<Props> = ({
                   : phase === 2
                     ? (gSeed % 4 === 0 ? 'DỊ HỢP THỂ · T4M_NGUY3T [BIẾN DỊ] ' : 'DỊ HỢP THỂ · TAM NGUYỆT [BIẾN DỊ] ')
                     : 'DỊ HỢP THỂ · TAM NGUYỆT [3 NPC HỢP NHẤT] ';
-            ctx.font = '16px "DeterminationMono", "Chakra Petch", monospace';
+            ctx.font = '16px "Galmuri11", "Chakra Petch", monospace';
             ctx.textAlign = 'center';
             const tw = isLastBreath ? 460 : 390;
             ctx.fillStyle = 'rgba(14, 2, 18, 0.94)';
@@ -3223,7 +3223,7 @@ export const GameCanvas: React.FC<Props> = ({
               { id: 'merchant', label: 'Chưởng Quỹ' },
               { id: 'alchemist', label: 'Thanh Huyền' },
             ];
-            ctx.font = '11px "DeterminationMono", "Chakra Petch", monospace';
+            ctx.font = '11px "Galmuri11", "Chakra Petch", monospace';
             const badgeStr = npcBadges
               .map((nb) => (freed.includes(nb.id) ? `${nb.label}` : `${nb.label}`))
               .join('  ·  ');
@@ -3292,7 +3292,7 @@ export const GameCanvas: React.FC<Props> = ({
             ctx.fill();
             ctx.imageSmoothingEnabled = false;
             ctx.drawImage(npcRemakeImg, nFrame * 64, npcRow * 64, 64, 64, Math.round(ent.x - dw / 2), Math.round(ent.y - dh + 12), dw, dh);
-            ctx.font = '13px "DeterminationMono", "Chakra Petch", monospace';
+            ctx.font = '13px "Galmuri11", "Chakra Petch", monospace';
             ctx.textAlign = 'center';
             const tag = `${ent.name}`;
             const tw = ctx.measureText(tag).width + 14;
@@ -3344,7 +3344,7 @@ export const GameCanvas: React.FC<Props> = ({
           ctx.filter = 'none';
           ctx.restore();
 
-          ctx.font = '13px "DeterminationMono", "Chakra Petch", monospace';
+          ctx.font = '13px "Galmuri11", "Chakra Petch", monospace';
           ctx.textAlign = 'center';
           const labelY = ent.y - dh + 6;
           ctx.fillStyle = 'rgba(10, 14, 24, 0.78)';
@@ -3589,7 +3589,7 @@ export const GameCanvas: React.FC<Props> = ({
             const isGlitchTitle = Boolean(tDef?.glitch);
             const tPrefix = tDef && tDef.id !== 'tan_tu' && !isGlitchTitle && p.role !== 'admin' ? `[${tDef.name}] ` : '';
             const plate = p.role === 'admin' ? `[ADMIN] ${p.name}` : `${tPrefix}${p.name} [${wBadge} · ${realm.shortTag} ${realm.roman}]`;
-            ctx.font = '14px "DeterminationMono", "Chakra Petch", monospace';
+            ctx.font = '14px "Galmuri11", "Chakra Petch", monospace';
             ctx.textAlign = 'center';
             const pw = ctx.measureText(plate).width + 14;
             ctx.fillStyle = p.role === 'admin' ? 'rgba(42, 10, 24, 0.88)' : 'rgba(10, 14, 24, 0.82)';
@@ -3692,7 +3692,7 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.stroke();
         if (label) {
           const last = pts[pts.length - 1];
-          ctx.font = '11px "DeterminationMono", "Chakra Petch", monospace';
+          ctx.font = '11px "Galmuri11", "Chakra Petch", monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#ffe28a';
           ctx.fillText(`${label}`, Math.round(last.x), Math.round(last.y - 10));
@@ -3913,7 +3913,7 @@ export const GameCanvas: React.FC<Props> = ({
         ctx.globalAlpha = Math.max(0, 1 - elapsed / 1.35);
         ctx.translate(Math.round(ft.x), Math.round(ft.y - yOff));
         ctx.scale(popScale, popScale);
-        ctx.font = ft.kind === 'crit' || ft.kind === 'system' ? '19px "DeterminationMono", "Chakra Petch", monospace' : '16px "DeterminationMono", "Chakra Petch", monospace';
+        ctx.font = ft.kind === 'crit' || ft.kind === 'system' ? '19px "Galmuri11", "Chakra Petch", monospace' : '16px "Galmuri11", "Chakra Petch", monospace';
         ctx.textAlign = 'center';
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#090c14';

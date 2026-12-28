@@ -2191,7 +2191,7 @@ export const HudOverlay: React.FC<Props> = ({
                         onToggleBrushDraw();
                       }}
                       title="Bật chế độ vẽ tự do trên bản đồ (Phím B)"
-                      style={{ padding: isMobile ? '2px 6px' : '4px 9px', fontSize: isMobile ? 10 : 11, gap: 4 }}
+                      style={{ padding: isMobile ? '2px 6px' : '4px 9px', fontSize: isMobile ? 10 : 11, gap: 4, fontFamily: 'var(--font-skill-px)', whiteSpace: 'nowrap' }}
                     >
                       <PixelIcon name="brush" size={12} />
                       <span>{brushDrawActive ? 'VẼ: BẬT' : 'BÚT VẼ'}</span>
@@ -2257,6 +2257,7 @@ export const HudOverlay: React.FC<Props> = ({
                       padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 9px',
                       fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11,
                       gap: 4,
+                      fontFamily: 'var(--font-skill-px)',
                       whiteSpace: 'nowrap',
                       borderColor: overdriveLeft > 0 ? '#ff4260' : overdriveCharge >= 100 ? '#f5c451' : '#5d6b8f',
                     }}
@@ -2278,7 +2279,7 @@ export const HudOverlay: React.FC<Props> = ({
                       onToggleAuto();
                     }}
                     title="Tự Động Tu Luyện & Đánh Quái (C)"
-                    style={{ padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, whiteSpace: 'nowrap' }}
+                    style={{ padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, fontFamily: 'var(--font-skill-px)', whiteSpace: 'nowrap' }}
                   >
                     {self.autoCultivate ? 'TỰ TU: BẬT' : 'TỰ TU: TẮT'}
                   </button>
@@ -2290,7 +2291,7 @@ export const HudOverlay: React.FC<Props> = ({
                       onToggleFly();
                     }}
                     title="Ngự Kiếm Phi Hành (Space)"
-                    style={{ padding: isShortLandscape ? '2px 6px' : isMobile ? '3px 8px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, gap: 4, whiteSpace: 'nowrap' }}
+                    style={{ padding: isShortLandscape ? '2px 6px' : isMobile ? '3px 8px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, gap: 4, fontFamily: 'var(--font-skill-px)', whiteSpace: 'nowrap' }}
                   >
                     <PixelIcon name="ngukiem" size={isShortLandscape ? 11 : 14} />
                     <span>{self.flying ? 'ĐANG BAY' : 'NGỰ KIẾM'}</span>
