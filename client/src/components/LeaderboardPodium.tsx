@@ -323,7 +323,7 @@ export const LeaderboardPodium: React.FC<{
         // Pixel Engraved Rank Number cleanly inside upper center of front block
         const numX = Math.round(s.frontX + s.w * 0.5);
         const numY = Math.round(topY + Math.min(21, s.h * 0.45));
-        ctx.font = '15px "Tiny5", "Chakra Petch", monospace';
+        ctx.font = '14px "DepartureMonoViet", "Galmuri11", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = pal.outline;
         ctx.fillText(`#${s.rank}`, numX + 1, numY + 1);

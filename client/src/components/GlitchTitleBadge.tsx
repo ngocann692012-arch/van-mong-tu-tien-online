@@ -86,7 +86,7 @@ export function drawConflictGlitchTitle(
   bctx.imageSmoothingEnabled = false;
 
   // Compute badge box around centered text
-  bctx.font = '13px "Tiny5", "Chakra Petch", monospace';
+  bctx.font = '12px "Galmuri11", "Chakra Petch", monospace';
   bctx.textAlign = 'center';
   const labelClean = isBlood ? `${displayText} ` : isHollow ? `█ ${displayText} █` : isLiminal ? `░ ${displayText} ░` : `▓ ${displayText} ▓`;
   const boxW = Math.min(bw - 8, Math.ceil(bctx.measureText(labelClean).width + 18));

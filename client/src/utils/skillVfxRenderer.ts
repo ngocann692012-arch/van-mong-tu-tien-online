@@ -1880,7 +1880,7 @@ export function renderUniqueSkillVfx(
     ctx.ellipse(v.x, v.y, Math.max(4, fillR), Math.max(2, fillRy), 0, 0, Math.PI * 2);
     ctx.stroke();
     // Center warning icon
-    ctx.font = '17px "Tiny5", "Chakra Petch", monospace';
+    ctx.font = '16px "Galmuri11", "Chakra Petch", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = urgent ? '#ffe875' : '#ff6884';
     ctx.strokeStyle = '#090c14';

@@ -1,3 +1,19 @@
+@font-face {
+  font-family: 'Galmuri11';
+  src: url('/fonts/Galmuri11-vi.ttf') format('truetype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'DepartureMonoViet';
+  src: url('/fonts/DepartureMonoViet.otf') format('opentype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg-deep: #0b0e18;
   --panel-bg: rgba(13, 18, 32, 0.9);
@@ -14,8 +30,8 @@
   --indigo-border: #3a466e;
   --text-main: #eef3ff;
   --text-dim: #9aa8c7;
-  --font-pixel: 'Tiny5', 'Handjet', 'Chakra Petch', monospace;
-  --font-mono-px: 'Tiny5', 'Handjet', 'Chakra Petch', monospace;
+  --font-pixel: 'Galmuri11', 'DepartureMonoViet', 'Chakra Petch', monospace;
+  --font-mono-px: 'DepartureMonoViet', 'Galmuri11', monospace;
   --sa-t: env(safe-area-inset-top, 0px);
   --sa-r: env(safe-area-inset-right, 0px);
   --sa-b: env(safe-area-inset-bottom, 0px);
@@ -39,7 +55,7 @@ body,
   padding: 0;
   width: 100%;
   height: 100vh;
-  letter-spacing: 0.25px;
+  letter-spacing: 0.1px;
   height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
