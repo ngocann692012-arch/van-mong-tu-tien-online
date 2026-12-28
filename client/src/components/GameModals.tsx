@@ -62,6 +62,8 @@ import { SeaWorldPanel } from './SeaWorldPanel';
 import { MinigamesModal, type StoneResultPayload } from './MinigamesModal';
 import { isSeaWorld } from '../../../shared/seaMaps';
 import type { PvpSuperTheme } from '../utils/pvpSuperAnim';
+import { AdminPlayerPicker } from './AdminPlayerPicker';
+import { LeaderboardPodium } from './LeaderboardPodium';
 import { sfx } from '../utils/sfx';
 
 interface Props {
@@ -2146,76 +2148,103 @@ export const GameModals: React.FC<Props> = ({
                   sectLeaderboard.length === 0 ? (
                     <div style={{ color: '#9aa8c7', fontSize: 13 }}>Chưa có dữ liệu Tông Môn.</div>
                   ) : (
-                    sectLeaderboard.map((sr, idx) => (
-                      <div key={sr.id} className={`px-box ${idx === 0 ? 'px-box-gold' : 'px-box-indigo'}`} style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ fontSize: 16, fontWeight: 700, color: idx === 0 ? '#f5c451' : '#8da2cc', width: 28 }}>#{idx + 1}</span>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontWeight: 700, fontSize: 14, color: '#fff' }}><PixelIcon name="tongmon" size={13} /> {sr.name}</div>
-                          <div style={{ fontSize: 11, color: '#9aa8c7' }}>
-                            Chưởng Môn: {sr.leaderName} · {sr.memberCount} đệ tử · Lv TB: {sr.avgLevel}
+                    <>
+                      <LeaderboardPodium
+                        tab={lbTab}
+                        players={sorted}
+                        sects={sectLeaderboard}
+                        selfId={self.id}
+                        onInspectPlayer={onInspectPlayer}
+                      />
+                      {sectLeaderboard.slice(3).map((sr, relIdx) => {
+                        const idx = relIdx + 3;
+                        return (
+                          <div key={sr.id} className="px-box px-box-indigo vmt-lb-row" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <span style={{ fontSize: 15, fontWeight: 700, color: '#8da2cc', width: 32 }}>#{idx + 1}</span>
+                            <div style={{ flex: 1 }}>
+                              <div style={{ fontWeight: 700, fontSize: 14, color: '#fff' }}><PixelIcon name="tongmon" size={13} /> {sr.name}</div>
+                              <div style={{ fontSize: 11, color: '#9aa8c7' }}>
+                                Chưởng Môn: {sr.leaderName} · {sr.memberCount} đệ tử · Lv TB: {sr.avgLevel}
+                              </div>
+                            </div>
+                            <div style={{ textAlign: 'right', fontSize: 13, fontWeight: 700, color: '#f5c451' }}>
+                              {fmtNum(sr.totalCombatPower)} LC
+                            </div>
                           </div>
-                        </div>
-                        <div style={{ textAlign: 'right', fontSize: 13, fontWeight: 700, color: '#f5c451' }}>
-                          {fmtNum(sr.totalCombatPower)} LC
-                        </div>
-                      </div>
-                    ))
+                        );
+                      })}
+                    </>
                   )
                 ) : sorted.length === 0 ? (
                   <div style={{ color: '#9aa8c7', fontSize: 13 }}>Chưa có đạo hữu nào lên Bảng Phong Thần.</div>
                 ) : (
-                  sorted.slice(0, 30).map((row, idx) => {
-                    const rDef = REALMS[Math.min(REALMS.length - 1, row.realmId)];
-                    const rankColor = idx === 0 ? '#f5c451' : idx === 1 ? '#d8e4f5' : idx === 2 ? '#e3965b' : '#7a8ab0';
-                    const rightMetric =
-                      lbTab === 'level'
-                        ? { text: `Lv.${row.level || 1}`, color: '#ffe27a' }
-                        : lbTab === 'pvp'
-                        ? { text: `${row.pvpKills} Hạ gục`, color: '#ff6b8b' }
-                        : lbTab === 'beasts'
-                        ? { text: `${row.beastsKilled || 0} Yêu Thú`, color: '#ff9640' }
-                        : lbTab === 'tower'
-                        ? { text: `Tầng ${row.towerFloor || 0}`, color: '#52e8b8' }
-                        : lbTab === 'wealth'
-                        ? { text: `${fmtNum(row.wealth || 0)} Tài Phú`, color: '#7ee6ff' }
-                        : { text: `${fmtNum(row.combatPower)} LC`, color: '#f5c451' };
-                    return (
-                      <div
-                        key={row.id}
-                        onClick={() => {
-                          if (row.online && row.id !== self.id) {
-                            sfx.click();
-                            onInspectPlayer(row.id);
-                          }
-                        }}
-                        title={row.online && row.id !== self.id ? 'Bấm để xem Hồ Sơ Đạo Hữu' : undefined}
-                        className={`px-box ${idx === 0 ? 'px-box-gold' : 'px-box-indigo'}`}
-                        style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10, cursor: row.online && row.id !== self.id ? 'pointer' : 'default' }}
-                      >
-                        <span style={{ fontSize: 16, fontWeight: 700, color: rankColor, width: 28 }}>#{idx + 1}</span>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 700, fontSize: 14, color: '#fff' }}>{row.name}</span>
-                            {row.username && <span style={{ fontSize: 10, color: '#72ffe0' }}>@{row.username}</span>}
-                            {TITLE_MAP[row.titleId]?.glitch && (
-                              <GlitchTitleBadge text={TITLE_MAP[row.titleId].name} compact seedKey={row.id} variant={TITLE_MAP[row.titleId].glitchStyle} />
-                            )}
-                            <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451', fontSize: 10 }}>Lv.{row.level || 1}</span>
-                            <span className="px-tag" style={{ color: rDef.badgeColor, borderColor: rDef.badgeColor }}>
-                              {rDef.name}
-                            </span>
-                            {row.online && <span style={{ fontSize: 10, color: '#58e396' }}>● Online</span>}
+                  <>
+                    <LeaderboardPodium
+                      tab={lbTab}
+                      players={sorted}
+                      sects={sectLeaderboard}
+                      selfId={self.id}
+                      onInspectPlayer={onInspectPlayer}
+                    />
+                    {sorted.slice(3, 30).map((row, relIdx) => {
+                      const idx = relIdx + 3;
+                      const rDef = REALMS[Math.min(REALMS.length - 1, row.realmId)];
+                      const skDef = SKINS.find((s) => s.id === row.skinId) || SKINS[0];
+                      const rightMetric =
+                        lbTab === 'level'
+                          ? { text: `Lv.${row.level || 1}`, color: '#ffe27a' }
+                          : lbTab === 'pvp'
+                          ? { text: `${row.pvpKills} Hạ gục`, color: '#ff6b8b' }
+                          : lbTab === 'beasts'
+                          ? { text: `${row.beastsKilled || 0} Yêu Thú`, color: '#ff9640' }
+                          : lbTab === 'tower'
+                          ? { text: `Tầng ${row.towerFloor || 0}`, color: '#52e8b8' }
+                          : lbTab === 'wealth'
+                          ? { text: `${fmtNum(row.wealth || 0)} Tài Phú`, color: '#7ee6ff' }
+                          : { text: `${fmtNum(row.combatPower)} LC`, color: '#f5c451' };
+                      return (
+                        <div
+                          key={row.id}
+                          onClick={() => {
+                            if (row.online && row.id !== self.id) {
+                              sfx.click();
+                              onInspectPlayer(row.id);
+                            }
+                          }}
+                          title={row.online && row.id !== self.id ? 'Bấm để xem Hồ Sơ Đạo Hữu' : undefined}
+                          className="px-box px-box-indigo vmt-lb-row"
+                          style={{ padding: '7px 10px', display: 'flex', alignItems: 'center', gap: 9, cursor: row.online && row.id !== self.id ? 'pointer' : 'default' }}
+                        >
+                          <span style={{ fontSize: 15, fontWeight: 700, color: '#7a8ab0', width: 32 }}>#{idx + 1}</span>
+                          <img
+                            src={skDef.portraitUrl}
+                            alt={row.name}
+                            style={{ width: 28, height: 28, border: `1.5px solid ${skDef.accent}`, background: '#090d18', objectFit: 'cover', imageRendering: 'pixelated', flexShrink: 0 }}
+                          />
+                          <div style={{ flex: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 700, fontSize: 13.5, color: '#fff' }}>{row.name}</span>
+                              {row.username && <span style={{ fontSize: 10, color: '#72ffe0' }}>@{row.username}</span>}
+                              {TITLE_MAP[row.titleId]?.glitch && (
+                                <GlitchTitleBadge text={TITLE_MAP[row.titleId].name} compact seedKey={row.id} variant={TITLE_MAP[row.titleId].glitchStyle} />
+                              )}
+                              <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451', fontSize: 10 }}>Lv.{row.level || 1}</span>
+                              <span className="px-tag" style={{ color: rDef.badgeColor, borderColor: rDef.badgeColor }}>
+                                {rDef.name}
+                              </span>
+                              {row.online && <span style={{ fontSize: 10, color: '#58e396' }}>● Online</span>}
+                            </div>
+                            <div style={{ fontSize: 11, color: '#9aa8c7', marginTop: 2 }}>
+                              {row.sectName || 'Tán Tu'} · {(WEAPON_MAP[row.weaponId || 'kiem'] || WEAPONS[0]).name} · Lực chiến: {fmtNum(row.combatPower)}
+                            </div>
                           </div>
-                          <div style={{ fontSize: 11, color: '#9aa8c7', marginTop: 2 }}>
-                            {row.sectName || 'Tán Tu'} · {(WEAPON_MAP[row.weaponId || 'kiem'] || WEAPONS[0]).name} · Lực chiến: {fmtNum(row.combatPower)}
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontSize: 13, fontWeight: 700, color: rightMetric.color }}>{rightMetric.text}</div>
                           </div>
                         </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: rightMetric.color }}>{rightMetric.text}</div>
-                        </div>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                  </>
                 )}
               </div>
             );
@@ -2293,12 +2322,19 @@ export const GameModals: React.FC<Props> = ({
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', width: '100%' }}>
                         {(
                           [
-                            ['vuonglam', 'Anim PvP: Vương Lâm'],
-                            ['huyetnhan', 'Anim PvP: Huyết Nhãn'],
-                            ['thanhhuyen', 'Anim PvP: Thanh Huyền'],
-                            ['ultraman', 'Anim PvP: Ultraman'],
-                            ['band', 'Anim PvP: Rock Band'],
-                            ['xianxia', 'Anim PvP: Vạn Kiếm'],
+                            ['vuonglam', 'PvP: Vương Lâm'],
+                            ['huyetnhan', 'PvP: Huyết Nhãn'],
+                            ['thanhhuyen', 'PvP: Thanh Huyền'],
+                            ['ultraman', 'PvP: Ultraman'],
+                            ['yui', 'PvP: Yui Guitar'],
+                            ['mio', 'PvP: Mio Bass'],
+                            ['dao', 'PvP: Đao'],
+                            ['thuong', 'PvP: Thương'],
+                            ['phap', 'PvP: Pháp'],
+                            ['hoa', 'PvP: Họa'],
+                            ['cung', 'PvP: Cung'],
+                            ['quat', 'PvP: Quạt'],
+                            ['xianxia', 'PvP: Vạn Kiếm'],
                           ] as [PvpSuperTheme, string][]
                         ).map(([th, lbl]) => (
                           <button
@@ -2639,30 +2675,24 @@ export const GameModals: React.FC<Props> = ({
                 {/* Gift Items / Currencies / Realm / Teleport / Ban Player */}
                 <div className="px-box px-box-indigo" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#f5c451' }}><PixelIcon name="bolt" size={13} /> Quản Lý Đạo Hữu, Tặng Quà, Dịch Chuyển & Ban</div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, color: '#9aa8c7' }}>Mục tiêu:</span>
-                    <select
-                      value={selectedTargetId}
-                      onChange={(e) => {
-                        setGiftTargetId(e.target.value);
-                        setPermaConfirm(null);
-                      }}
-                      style={{ flex: 1, minWidth: 180, background: '#090d18', border: '2px solid #354166', color: '#fff', padding: '5px 8px', fontFamily: 'var(--font-pixel)' }}
-                    >
-                      {activeAdminTargets.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name} (@{a.username}) · {REALMS[a.realmId]?.name} {a.online ? '● Online' : '(Off)'} {a.muted ? '[MUTED]' : ''} {a.role === 'admin' ? '[ADMIN]' : ''}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      className={`px-btn ${showBannedList ? 'px-btn-crimson' : ''}`}
-                      style={{ fontSize: 11, padding: '5px 8px' }}
-                      onClick={() => setShowBannedList((v) => !v)}
-                    >
-                      Đã Ban ({bannedAdminTargets.length})
-                    </button>
-                  </div>
+                  <AdminPlayerPicker
+                    accounts={activeAdminTargets}
+                    selectedId={selectedTargetId}
+                    onSelect={(id) => {
+                      setGiftTargetId(id);
+                      setPermaConfirm(null);
+                    }}
+                    showBannedButton={
+                      <button
+                        type="button"
+                        className={`px-btn ${showBannedList ? 'px-btn-crimson' : ''}`}
+                        style={{ fontSize: 11, padding: '5px 8px' }}
+                        onClick={() => setShowBannedList((v) => !v)}
+                      >
+                        Đã Ban ({bannedAdminTargets.length})
+                      </button>
+                    }
+                  />
                   {showBannedList && (
                     <div style={{ background: '#0b0e19', border: '2px solid #6b2434', padding: 8, display: 'grid', gap: 6, maxHeight: 150, overflowY: 'auto' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

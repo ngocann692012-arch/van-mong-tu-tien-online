@@ -444,7 +444,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261227-v18';
+    const APP_CLIENT_REV = '20261228-v19';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -1323,11 +1323,18 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
         }
         onPreviewPvpCutscene={(theme: PvpSuperTheme) => {
           const labels: Record<PvpSuperTheme, { skill: string; accent: string }> = {
-            vuonglam: { skill: 'Huyết Long Tàn Thiên', accent: '#ff1744' },
-            huyetnhan: { skill: 'Thần Long Huyết Ảnh', accent: '#e11d48' },
+            vuonglam: { skill: 'Huyết Long Tàn Thiên', accent: '#e11d48' },
+            huyetnhan: { skill: 'Thần Long Huyết Ảnh', accent: '#ff1e56' },
             thanhhuyen: { skill: 'Cửu Thiên Thanh Long', accent: '#14b8a6' },
             ultraman: { skill: 'Spacium Beam', accent: '#38bdf8' },
-            band: { skill: 'Fuwa Fuwa Encore', accent: '#ec4899' },
+            yui: { skill: 'Fuwa Fuwa Encore', accent: '#fb7185' },
+            mio: { skill: 'Midnight Bass Drop', accent: '#8b5cf6' },
+            dao: { skill: 'Ma Đạo Loạn Vũ', accent: '#f97316' },
+            thuong: { skill: 'Bách Điểu Triều Phượng', accent: '#f59e0b' },
+            phap: { skill: 'Thiên Hỏa Lưu Tinh', accent: '#a855f7' },
+            hoa: { skill: 'Giang Sơn Như Họa', accent: '#2dd4bf' },
+            cung: { skill: 'Lưu Tinh Vũ', accent: '#22c55e' },
+            quat: { skill: 'Bão Táp Cuồng Phiến', accent: '#06b6d4' },
             xianxia: { skill: 'Vạn Kiếm Quy Tông', accent: '#38bdf8' },
           };
           const meta = labels[theme];

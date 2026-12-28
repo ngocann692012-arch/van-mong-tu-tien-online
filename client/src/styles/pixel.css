@@ -569,4 +569,151 @@ textarea {
   mix-blend-mode: difference;
 }
 
+/* ==================== 3D TOP-3 LEADERBOARD PODIUM & IDLE SPRITE ==================== */
+@keyframes skinIdleSteps {
+  from {
+    background-position-x: 0px;
+  }
+  to {
+    background-position-x: -224px;
+  }
+}
+
+@keyframes podiumRiseUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes crownFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes auraSlowSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes podiumShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.36;
+  }
+  70% {
+    opacity: 0.36;
+  }
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes sparkleDrift {
+  0%, 100% {
+    opacity: 0.25;
+    transform: translateY(0px) scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-9px) scale(1.15);
+  }
+}
+
+.vmt-skin-idle {
+  width: 56px;
+  height: 56px;
+  background-image: url('/assets/sprites/cultivator_sheet.png?v=7');
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  animation: skinIdleSteps 0.88s steps(4) infinite;
+  pointer-events: none;
+}
+
+.vmt-podium-stage {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #8a6420;
+  background: radial-gradient(ellipse at 50% 18%, rgba(250, 204, 21, 0.22) 0%, rgba(16, 22, 42, 0.94) 58%, #070a14 100%);
+  padding: 16px 12px 0;
+  box-shadow:
+    inset 0 0 28px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 232, 150, 0.35),
+    0 8px 20px rgba(0, 0, 0, 0.65);
+}
+
+.vmt-podium-col {
+  animation: podiumRiseUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.vmt-podium-col.rank-1 {
+  animation-delay: 0.06s;
+}
+.vmt-podium-col.rank-2 {
+  animation-delay: 0.16s;
+}
+.vmt-podium-col.rank-3 {
+  animation-delay: 0.24s;
+}
+
+.vmt-podium-crown {
+  animation: crownFloat 2.1s ease-in-out infinite;
+}
+
+.vmt-podium-aura-spin {
+  animation: auraSlowSpin 14s linear infinite;
+}
+
+.vmt-podium-front {
+  position: relative;
+  overflow: hidden;
+}
+
+.vmt-podium-front::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  animation: podiumShimmer 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.vmt-podium-sparkle {
+  animation: sparkleDrift 2.4s ease-in-out infinite;
+}
+
+.vmt-lb-row {
+  transition: transform 0.1s steps(2), border-color 0.12s steps(2), background 0.12s;
+}
+.vmt-lb-row:hover {
+  transform: translateX(3px);
+  border-color: #f5c451 !important;
+}
+
+.vmt-admin-picker-card {
+  transition: border-color 0.1s, background 0.1s, transform 0.08s;
+}
+.vmt-admin-picker-card:hover {
+  border-color: #f5c451 !important;
+  background: rgba(34, 46, 82, 0.92) !important;
+}
+
 

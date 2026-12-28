@@ -806,43 +806,66 @@ class CultivationAudio {
     });
   }
 
-  pvpCutsceneSlam(theme: 'vuonglam' | 'huyetnhan' | 'thanhhuyen' | 'ultraman' | 'band' | 'xianxia') {
+  pvpCutsceneSlam(
+    theme:
+      | 'vuonglam'
+      | 'huyetnhan'
+      | 'thanhhuyen'
+      | 'ultraman'
+      | 'yui'
+      | 'mio'
+      | 'dao'
+      | 'thuong'
+      | 'phap'
+      | 'hoa'
+      | 'cung'
+      | 'quat'
+      | 'xianxia'
+  ) {
     if (!this.enabled) return;
-    // Sharp anime slash-in riser + colossal bass drop
-    this.tone(180, 740, 0.14, 'sawtooth', 0.08, 0);
-    this.tone(110, 34, 0.55, 'sine', 0.22, 0.11);
-    this.noise(0.28, 1900, 1.1, 0.15, 0.08);
+    // Sharp anime slash-in riser + punchy sub drop
+    this.tone(180, 720, 0.12, 'sawtooth', 0.075, 0);
+    this.tone(105, 36, 0.5, 'sine', 0.2, 0.1);
+    this.noise(0.24, 1800, 1.0, 0.13, 0.07);
     if (theme === 'vuonglam' || theme === 'huyetnhan') {
-      // Deep crimson dragon roar + blood thunder crack
-      this.tone(138, 48, 0.65, 'sawtooth', 0.12, 0.14);
-      this.noise(0.55, 620, 0.55, 0.17, 0.14);
-      [330, 311.13, 246.94, 164.81].forEach((f, idx) => this.tone(f, f * 0.94, 0.34, 'triangle', 0.06, 0.18 + idx * 0.06));
+      this.tone(138, 48, 0.62, 'sawtooth', 0.11, 0.14);
+      this.noise(0.5, 620, 0.55, 0.15, 0.14);
+      [330, 311.13, 246.94, 164.81].forEach((f, idx) => this.tone(f, f * 0.94, 0.32, 'triangle', 0.055, 0.18 + idx * 0.06));
       return;
     }
     if (theme === 'ultraman') {
-      // Iconic Spacium energy surge + high harmonic laser sweep
       this.tone(420, 1680, 0.24, 'sine', 0.11, 0.12);
-      this.tone(880, 1320, 0.65, 'sawtooth', 0.09, 0.22);
-      this.noise(0.5, 2900, 1.5, 0.12, 0.22);
+      this.tone(880, 1320, 0.62, 'sawtooth', 0.085, 0.22);
+      this.noise(0.45, 2900, 1.5, 0.11, 0.22);
       return;
     }
-    if (theme === 'band') {
-      // Power-chord guitar + punchy bass concert explosion
-      [164.81, 246.94, 329.63, 493.88, 659.25].forEach((f, idx) => {
-        this.tone(f, f * 1.01, 0.55, 'sawtooth', 0.065, 0.12 + idx * 0.03);
+    if (theme === 'yui') {
+      // Bright pop-rock major guitar chord strum + sakura sparkle
+      [329.63, 415.3, 493.88, 659.25, 830.61].forEach((f, idx) => {
+        this.tone(f, f * 1.015, 0.5, 'sawtooth', 0.055, 0.1 + idx * 0.035);
       });
-      this.noise(0.35, 2400, 1.2, 0.11, 0.15);
+      return;
+    }
+    if (theme === 'mio') {
+      // Deep midnight sub-bass drop & punchy octave groove
+      [82.41, 110, 164.81, 146.83].forEach((f, idx) => {
+        this.tone(f, f * 0.97, 0.45, 'square', 0.075, 0.11 + idx * 0.08);
+      });
+      this.noise(0.32, 950, 0.8, 0.12, 0.12);
       return;
     }
     if (theme === 'thanhhuyen') {
-      // Jade dragon resonance + shimmering lotus chimes
-      this.tone(174.61, 87.31, 0.58, 'sawtooth', 0.09, 0.14);
-      [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, idx) => this.tone(f, f * 1.01, 0.45, 'triangle', 0.065, 0.14 + idx * 0.055));
+      this.tone(174.61, 87.31, 0.55, 'sawtooth', 0.085, 0.14);
+      [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, idx) => this.tone(f, f * 1.01, 0.44, 'triangle', 0.06, 0.14 + idx * 0.055));
       return;
     }
-    // Xianxia Ten Thousand Swords celestial chime + thunder boom
-    [440, 587.33, 659.25, 880, 1174.66].forEach((f, idx) => this.tone(f, f * 1.015, 0.48, 'triangle', 0.065, 0.12 + idx * 0.05));
-    this.noise(0.42, 1200, 0.8, 0.13, 0.15);
+    if (theme === 'dao' || theme === 'thuong') {
+      this.noise(0.42, 2200, 0.9, 0.16, 0.12);
+      this.tone(240, 72, 0.48, 'sawtooth', 0.1, 0.12);
+      return;
+    }
+    [440, 587.33, 659.25, 880, 1174.66].forEach((f, idx) => this.tone(f, f * 1.015, 0.46, 'triangle', 0.06, 0.12 + idx * 0.05));
+    this.noise(0.4, 1200, 0.8, 0.12, 0.14);
   }
 
   backroomsHollow(cue: 'lure_cry' | 'rip' | 'screech' | 'lunge' | 'tendril' | 'blackout' | 'maul' | 'shred_death' | 'hollow_die') {
