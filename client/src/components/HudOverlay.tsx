@@ -1974,8 +1974,8 @@ export const HudOverlay: React.FC<Props> = ({
       {/* BOTTOM-RIGHT ERGONOMIC THUMB-ARC SKILL CLUSTER (Guaranteed 0px Overlap on Mobile!) */}
       {(() => {
         const atkSize = isShortLandscape ? 58 : isMobile ? 68 : 84;
-        const skSize = isShortLandscape ? 42 : isMobile ? 48 : 58;
-        const radius = isShortLandscape ? 92 : isMobile ? 108 : 128;
+        const skSize = isShortLandscape ? 46 : isMobile ? 52 : 62;
+        const radius = isShortLandscape ? 94 : isMobile ? 110 : 132;
         const arcLayout: { slot: SkillSlotId; icon: string; angleDeg: number }[] = [
           {
             slot: 's2',
@@ -2225,6 +2225,7 @@ export const HudOverlay: React.FC<Props> = ({
                     gap: isShortLandscape ? 4 : 6,
                     pointerEvents: 'auto',
                     alignItems: 'center',
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   {comboCount >= 2 && (
@@ -2256,6 +2257,7 @@ export const HudOverlay: React.FC<Props> = ({
                       padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 9px',
                       fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11,
                       gap: 4,
+                      whiteSpace: 'nowrap',
                       borderColor: overdriveLeft > 0 ? '#ff4260' : overdriveCharge >= 100 ? '#f5c451' : '#5d6b8f',
                     }}
                   >
@@ -2276,7 +2278,7 @@ export const HudOverlay: React.FC<Props> = ({
                       onToggleAuto();
                     }}
                     title="Tự Động Tu Luyện & Đánh Quái (C)"
-                    style={{ padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11 }}
+                    style={{ padding: isShortLandscape ? '2px 5px' : isMobile ? '3px 7px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, whiteSpace: 'nowrap' }}
                   >
                     {self.autoCultivate ? 'TỰ TU: BẬT' : 'TỰ TU: TẮT'}
                   </button>
@@ -2288,7 +2290,7 @@ export const HudOverlay: React.FC<Props> = ({
                       onToggleFly();
                     }}
                     title="Ngự Kiếm Phi Hành (Space)"
-                    style={{ padding: isShortLandscape ? '2px 6px' : isMobile ? '3px 8px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, gap: 4 }}
+                    style={{ padding: isShortLandscape ? '2px 6px' : isMobile ? '3px 8px' : '4px 10px', fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, gap: 4, whiteSpace: 'nowrap' }}
                   >
                     <PixelIcon name="ngukiem" size={isShortLandscape ? 11 : 14} />
                     <span>{self.flying ? 'ĐANG BAY' : 'NGỰ KIẾM'}</span>
@@ -2334,7 +2336,7 @@ export const HudOverlay: React.FC<Props> = ({
                     }}
                   >
                     <PixelIcon name={icon} size={isShortLandscape ? 17 : isMobile ? 19 : 23} />
-                    <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 8.5 : 10.5, lineHeight: 1.05, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: warnNoMp ? '#ff859d' : undefined }}>
+                    <span style={{ fontSize: isShortLandscape ? 8 : isMobile ? 9 : 10, lineHeight: 1.05, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: warnNoMp ? '#ff859d' : undefined }}>
                       {isJammed ? 'ERR' : warnNoMp ? 'Hết LL' : sk.name}
                     </span>
                     {!isMobile && (
@@ -2396,7 +2398,7 @@ export const HudOverlay: React.FC<Props> = ({
                 }}
               >
                 <PixelIcon name={`weapon_${weaponDef.id}`} size={isShortLandscape ? 24 : isMobile ? 27 : 33} />
-                <span style={{ fontSize: isShortLandscape ? 9 : isMobile ? 10 : 12, fontWeight: 700, color: '#1a1204' }}>{weaponDef.basicAttack.name}</span>
+                <span style={{ fontSize: isShortLandscape ? 9 : isMobile ? 10 : 11, fontWeight: 700, whiteSpace: 'nowrap', color: '#1a1204' }}>{weaponDef.basicAttack.name}</span>
               </button>
             </div>
           </>
