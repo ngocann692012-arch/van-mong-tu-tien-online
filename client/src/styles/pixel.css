@@ -106,7 +106,7 @@ html.vmt-ios-immersed #root {
 }
 
 .vmt-cutin-banner {
-  animation: cutInSweep 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: cutInSweep 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes lowMpShake {

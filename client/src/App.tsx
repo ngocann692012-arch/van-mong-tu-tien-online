@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MARKET_POTION_IDS, PVP_ZONES, SKINS, WEAPON_MAP, ZONES } from '../../shared/gameData';
+import { MARKET_POTION_IDS, PVP_ZONES, SKINS, WEAPON_MAP, WORLD_WIDTH, ZONES } from '../../shared/gameData';
 import { BR_NOCLIP_SPOT, isInBackroomsNoclipCorner } from '../../shared/backroomsGen';
 import type {
   AdminPlayerSummary,
@@ -256,9 +256,22 @@ export function App() {
           (e.kind === 'dummy' || e.kind === 'demon_beast' || e.kind === 'trial_boss' || e.kind === 'tower_boss' || e.kind === 'world_boss' || e.kind === 'unknown_boss' || e.kind === 'tam_nguyet_boss') &&
           Math.hypot(e.x - px, e.y - py) <= 460
       );
-      const ang = nearHostile ? Math.atan2(nearHostile.y - py, nearHostile.x - px) : fallbackAng;
-      const tx = nearHostile ? nearHostile.x : Math.round(px + Math.cos(ang) * (isBasic ? 190 : 240));
-      const ty = nearHostile ? nearHostile.y : Math.round(py + Math.sin(ang) * (isBasic ? 190 : 240));
+      let nearPvpEnemy: PlayerPublicState | undefined;
+      if (!nearHostile && cur.worldId === 'pvp') {
+        let bestD = 560;
+        for (const pl of playerCacheRef.current.values()) {
+          if (pl.id === cur.id || pl.worldId !== 'pvp' || pl.godMode) continue;
+          const d = Math.hypot(pl.x - px, pl.y - py);
+          if (d <= bestD) {
+            bestD = d;
+            nearPvpEnemy = pl;
+          }
+        }
+      }
+      const lockTarget = nearHostile || nearPvpEnemy;
+      const ang = lockTarget ? Math.atan2(lockTarget.y - py, lockTarget.x - px) : fallbackAng;
+      const tx = lockTarget ? lockTarget.x : Math.round(px + Math.cos(ang) * (isBasic ? 190 : 240));
+      const ty = lockTarget ? lockTarget.y : Math.round(py + Math.sin(ang) * (isBasic ? 190 : 240));
       const resolvedSkillId = isBasic ? `basic_${wDef.id}` : wDef.skills.find((s) => s.slot === skillId)?.id || skillId;
       let kind: VfxEvent['kind'] = wDef.basicAttack.vfx;
       if (!isBasic) {
@@ -300,8 +313,8 @@ export function App() {
         if (cur.worldId === 'pvp' && Date.now() - lastPvpSuperAtRef.current > 3200) {
           lastPvpSuperAtRef.current = Date.now();
           setPvpSuperTrigger({
-            id: Date.now(),
-            theme: resolvePvpSuperTheme(cur.skinId, kind),
+            id: ++castSeqRef.current,
+            theme: resolvePvpSuperTheme(cur.skinId, kind, resolvedSkillId),
             casterX: px,
             casterY: py,
             targetX: tx,
@@ -323,7 +336,7 @@ export function App() {
             portraitUrl: skinDef.portraitUrl,
             skinRow: skinIdx,
           });
-          window.setTimeout(() => setCutInBanner(null), 650);
+          window.setTimeout(() => setCutInBanner(null), 920);
         }
       }
     },
@@ -444,7 +457,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261228-v25';
+    const APP_CLIENT_REV = '20261228-v26';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -561,6 +574,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
                 if (
                   msg.self.worldId === 'pvp' &&
                   showCutInsRef.current &&
+                  !v.skillId?.startsWith('basic_') &&
                   nowC - lastPvpSuperAtRef.current > 3200 &&
                   (v.kind === 'vl_huyet_long' ||
                     v.kind === 'than_long' ||
@@ -574,7 +588,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
                     v.kind === 'phap_meteor' ||
                     v.kind === 'cung_rain' ||
                     v.kind === 'quat_tornado' ||
-                    v.kind === 'hoa_dragon')
+                    v.skillId === 'giang_son_nhu_hoa')
                 ) {
                   lastPvpSuperAtRef.current = nowC;
                   const nearestCaster = mergedPlayers.find(
@@ -587,8 +601,8 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
                   const tx = v.tx ?? msg.self.x;
                   const ty = v.ty ?? msg.self.y;
                   setPvpSuperTrigger({
-                    id: nowC,
-                    theme: resolvePvpSuperTheme(v.casterSkinId || nearestCaster?.skinId, v.kind),
+                    id: ++castSeqRef.current,
+                    theme: resolvePvpSuperTheme(v.casterSkinId || nearestCaster?.skinId, v.kind, v.skillId),
                     casterX: cx,
                     casterY: cy,
                     targetX: tx,
@@ -1341,14 +1355,17 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
           const px = livePosRef.current.x || self.x;
           const py = livePosRef.current.y || self.y;
           const dir = livePosRef.current.facing === 'left' ? Math.PI : 0;
+          lastPvpSuperAtRef.current = 0;
+          const tx = Math.max(180, Math.min(WORLD_WIDTH - 180, px + Math.cos(dir) * 260));
+          const ty = py + Math.sin(dir) * 260;
           setPvpSuperTrigger({
-            id: Date.now(),
+            id: ++castSeqRef.current,
             theme,
             casterX: px,
             casterY: py,
-            targetX: px + Math.cos(dir) * 280,
-            targetY: py + Math.sin(dir) * 280,
-            angle: dir,
+            targetX: tx,
+            targetY: ty,
+            angle: Math.atan2(ty - py, tx - px),
             skillName: meta.skill,
             casterName: self.name,
             accent: meta.accent,

@@ -21,7 +21,7 @@ export type PvpSuperTheme =
 export interface PvpSuperAnimState {
   id: number;
   theme: PvpSuperTheme;
-  startedAt: number; // performance.now()
+  startedAt: number; // -1 until latched to rAF `now`
   durationMs: number;
   casterX: number;
   casterY: number;
@@ -44,7 +44,7 @@ export interface PvpSuperCameraMod {
   inHitstop: boolean;
 }
 
-export function resolvePvpSuperTheme(skinId?: string, vfxKind?: string): PvpSuperTheme {
+export function resolvePvpSuperTheme(skinId?: string, vfxKind?: string, skillId?: string): PvpSuperTheme {
   // 1) Signature Skin Ultimates first
   if (skinId === 'special_vuonglam' || vfxKind === 'vl_huyet_long') return 'vuonglam';
   if (skinId === 'special_huyetnhan' || vfxKind === 'than_long') return 'huyetnhan';
@@ -56,7 +56,7 @@ export function resolvePvpSuperTheme(skinId?: string, vfxKind?: string): PvpSupe
   if (vfxKind === 'dao_whirl') return 'dao';
   if (vfxKind === 'thuong_barrage') return 'thuong';
   if (vfxKind === 'phap_meteor') return 'phap';
-  if (vfxKind === 'hoa_dragon') return 'hoa';
+  if (vfxKind === 'hoa_dragon' || vfxKind === 'hoa_splash' || skillId === 'giang_son_nhu_hoa') return 'hoa';
   if (vfxKind === 'cung_rain') return 'cung';
   if (vfxKind === 'quat_tornado') return 'quat';
   return 'xianxia';
@@ -88,39 +88,42 @@ const THEME_PALETTE: Record<
  */
 export function getPvpSuperCameraMod(anim: PvpSuperAnimState | null, now: number): PvpSuperCameraMod | null {
   if (!anim) return null;
-  const el = now - anim.startedAt;
-  if (el < 0 || el >= anim.durationMs) return null;
+  const el = anim.startedAt < 0 ? 0 : now - anim.startedAt;
+  if (el < 0) {
+    return { zoomMult: 1, tiltRad: 0, focusX: anim.casterX, focusY: anim.casterY, focusBlend: 0, shakeAmp: 0, inHitstop: false };
+  }
+  if (el >= anim.durationMs) return null;
 
   let zoomMult = 1;
   let tiltRad = 0;
   let focusBlend = 0;
   let shakeAmp = 0;
 
-  if (el < 220) {
-    const p = el / 220;
+  if (el < 240) {
+    const p = el / 240;
     const easeOut = 1 - (1 - p) * (1 - p);
-    zoomMult = 1 + easeOut * 0.09;
-    tiltRad = -0.016 * easeOut;
-    focusBlend = 0.14 * easeOut;
-    shakeAmp = 2.5 * easeOut;
-  } else if (el < 920) {
-    const p = (el - 220) / 700;
-    zoomMult = 1.09 - p * 0.03;
-    tiltRad = -0.016 + p * 0.028;
-    focusBlend = 0.14;
-    shakeAmp = 3 + p * 3.5;
-  } else if (el < 1080) {
-    zoomMult = 1.11;
-    tiltRad = 0.012;
-    focusBlend = 0.1;
-    shakeAmp = 9;
+    zoomMult = 1 + easeOut * 0.095;
+    tiltRad = -0.017 * easeOut;
+    focusBlend = 0.16 * easeOut;
+    shakeAmp = 2.8 * easeOut;
+  } else if (el < 1020) {
+    const p = (el - 240) / 780;
+    zoomMult = 1.095 - p * 0.03;
+    tiltRad = -0.017 + p * 0.031;
+    focusBlend = 0.16;
+    shakeAmp = 3.2 + p * 3.8;
+  } else if (el < 1200) {
+    zoomMult = 1.12;
+    tiltRad = 0.014;
+    focusBlend = 0.12;
+    shakeAmp = 9.5;
   } else {
-    const p = (el - 1080) / (anim.durationMs - 1080);
+    const p = (el - 1200) / Math.max(1, anim.durationMs - 1200);
     const ease = 1 - p * p;
-    zoomMult = 1 + 0.09 * ease;
-    tiltRad = 0.012 * ease;
-    focusBlend = 0.1 * ease;
-    shakeAmp = 5 * ease;
+    zoomMult = 1 + 0.095 * ease;
+    tiltRad = 0.014 * ease;
+    focusBlend = 0.12 * ease;
+    shakeAmp = 5.5 * ease;
   }
 
   const midX = anim.casterX + (anim.targetX - anim.casterX) * 0.45;
@@ -128,7 +131,7 @@ export function getPvpSuperCameraMod(anim: PvpSuperAnimState | null, now: number
   return { zoomMult, tiltRad, focusX: midX, focusY: midY, focusBlend, shakeAmp, inHitstop: false };
 }
 
-/** Shared helper: Draw tapered 18-segment dragon */
+/** Shared helper: Draw tapered glowing dragon */
 function drawSculptedDragon(
   ctx: CanvasRenderingContext2D,
   sx: number,
@@ -149,7 +152,7 @@ function drawSculptedDragon(
   const perpY = cosA;
   const pts: { x: number; y: number; r: number }[] = [];
   for (let s = segs - 1; s >= 0; s--) {
-    const d = headDist - s * 17;
+    const d = headDist - s * 16;
     const wave = Math.sin(d * 0.025 - el * 0.017) * (waveAmp + s * 0.9);
     const px = sx + cosA * d + perpX * wave;
     const py = sy + sinA * d + perpY * wave;
@@ -159,8 +162,8 @@ function drawSculptedDragon(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = glowCol;
-  ctx.lineWidth = scaleSize * 1.65;
-  ctx.globalAlpha *= 0.28;
+  ctx.lineWidth = scaleSize * 1.7;
+  ctx.globalAlpha *= 0.34;
   ctx.beginPath();
   pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
   ctx.stroke();
@@ -227,6 +230,30 @@ function drawSculptedDragon(
   ctx.restore();
 }
 
+/** Helper: Draw crisp 5-petal sakura blossom */
+function drawSakuraPetalCluster(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number, fillCol: string, coreCol: string) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = fillCol;
+  for (let p = 0; p < 5; p++) {
+    const a = (p * Math.PI * 2) / 5;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(r * 0.55, -r * 0.45, r, 0);
+    ctx.quadraticCurveTo(r * 0.55, r * 0.45, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = coreCol;
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(1.5, r * 0.25), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** World-space 60fps Signature Choreography (non-blocking — soft translucent aura behind/around players!) */
 export function drawPvpSuperWorldLayer(
   ctx: CanvasRenderingContext2D,
@@ -237,25 +264,25 @@ export function drawPvpSuperWorldLayer(
   viewW: number,
   viewH: number
 ) {
-  const el = now - anim.startedAt;
-  if (el < 0 || el >= anim.durationMs) return;
+  const el = anim.startedAt < 0 ? 0 : Math.max(0, now - anim.startedAt);
+  if (el >= anim.durationMs) return;
   const pal = THEME_PALETTE[anim.theme];
 
   // Soft edge-only radial ambient tint (NEVER obscures center battlefield or players!)
   let dimAlpha = 0;
-  if (el < 180) dimAlpha = (el / 180) * 0.34;
-  else if (el < 1080) dimAlpha = 0.34;
-  else dimAlpha = Math.max(0, 0.34 * (1 - (el - 1080) / (anim.durationMs - 1080)));
+  if (el < 180) dimAlpha = (el / 180) * 0.36;
+  else if (el < 1180) dimAlpha = 0.36;
+  else dimAlpha = Math.max(0, 0.36 * (1 - (el - 1180) / Math.max(1, anim.durationMs - 1180)));
 
   if (dimAlpha > 0.01) {
     ctx.save();
     const grad = ctx.createRadialGradient(
       anim.casterX + (anim.targetX - anim.casterX) * 0.4,
       anim.casterY + (anim.targetY - anim.casterY) * 0.4,
-      110,
+      120,
       camX,
       camY,
-      Math.max(viewW, viewH) * 0.72
+      Math.max(viewW, viewH) * 0.74
     );
     grad.addColorStop(0, 'rgba(0,0,0,0)');
     grad.addColorStop(1, pal.dark);
@@ -265,60 +292,88 @@ export function drawPvpSuperWorldLayer(
     ctx.restore();
   }
 
-  const atkP = Math.max(0, Math.min(1, (el - 120) / 860));
-  const fadeOut = el > 1060 ? Math.max(0, 1 - (el - 1060) / (anim.durationMs - 1060)) : 1;
+  const chargeP = Math.min(1, el / 220);
+  const atkP = Math.max(0, Math.min(1, (el - 90) / 960));
+  const impactP = el >= 1020 ? Math.min(1, (el - 1020) / 730) : 0;
+  const fadeOut = el > 1180 ? Math.max(0, 1 - (el - 1180) / Math.max(1, anim.durationMs - 1180)) : 1;
 
   ctx.save();
   ctx.globalAlpha = fadeOut;
 
+  // Opening Caster Initiation Halo Ring (Act I: immediate feedback from millisecond 0!)
+  if (chargeP > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(anim.casterX, anim.casterY + 4);
+    ctx.scale(1, 0.48);
+    ctx.rotate(el * 0.005);
+    ctx.strokeStyle = pal.glow;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 + chargeP * 44, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = pal.sub;
+    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34 + chargeP * 54, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   // ============================================================================
-  // 1) VƯƠNG LÂM · CỔ THẦN CỬU TINH: Rotating 8-Star Ancient God Seal + Anchoring Blood Chains + Coiling Ancestral Dragon
+  // 1) VƯƠNG LÂM · CỔ THẦN CỬU TINH: 8-Star Ancient God Seal + Anchoring Blood Chains + Twin Blood Dragons
   // ============================================================================
   if (anim.theme === 'vuonglam') {
     ctx.save();
     ctx.translate(anim.casterX, anim.casterY - 28);
-    // Giant Ancient God Forehead Star Ring spinning behind caster
-    ctx.rotate(el * 0.0042);
+    ctx.rotate(el * 0.0044);
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.arc(0, 0, 76, 0, Math.PI * 2);
+    ctx.arc(0, 0, 82 * Math.max(0.3, chargeP), 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = '#e11d48';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(0, 0, 58, 0, Math.PI * 2);
+    ctx.arc(0, 0, 62 * Math.max(0.3, chargeP), 0, Math.PI * 2);
     ctx.stroke();
+    // Glowing center eye sigil
+    ctx.fillStyle = 'rgba(225, 29, 72, 0.55)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 14 * chargeP, 0, Math.PI * 2);
+    ctx.fill();
     // 8 Ancient God Stars igniting sequentially!
-    const litStars = Math.min(8, Math.floor(atkP * 11) + 1);
+    const litStars = Math.min(8, Math.floor(atkP * 10) + 1);
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
-      const sx = Math.cos(a) * 67;
-      const sy = Math.sin(a) * 67;
+      const sx = Math.cos(a) * 72 * Math.max(0.3, chargeP);
+      const sy = Math.sin(a) * 72 * Math.max(0.3, chargeP);
       ctx.fillStyle = i < litStars ? '#fde047' : '#450a0a';
       ctx.beginPath();
       for (let p = 0; p < 4; p++) {
         const pa = a + (p * Math.PI) / 2;
-        ctx.lineTo(sx + Math.cos(pa) * 9, sy + Math.sin(pa) * 9);
-        ctx.lineTo(sx + Math.cos(pa + Math.PI / 4) * 3.5, sy + Math.sin(pa + Math.PI / 4) * 3.5);
+        ctx.lineTo(sx + Math.cos(pa) * 10, sy + Math.sin(pa) * 10);
+        ctx.lineTo(sx + Math.cos(pa + Math.PI / 4) * 3.8, sy + Math.sin(pa + Math.PI / 4) * 3.8);
       }
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
 
-    // 4 Criss-crossing Ancient Gold-Blood Chains shooting into the target!
-    const chainP = Math.min(1, atkP * 1.6);
+    // 4 Criss-crossing Ancient Gold-Blood Chains shooting into the target
+    const chainP = Math.min(1, atkP * 1.7 + 0.12);
     for (let c = 0; c < 4; c++) {
       const offA = (c * Math.PI) / 2 + 0.4;
-      const startX = anim.targetX + Math.cos(offA) * 210;
-      const startY = anim.targetY + Math.sin(offA) * 120;
+      const startX = anim.targetX + Math.cos(offA) * 220;
+      const startY = anim.targetY + Math.sin(offA) * 125;
       const endX = startX + (anim.targetX - startX) * chainP;
       const endY = startY + (anim.targetY - startY) * chainP;
       ctx.strokeStyle = '#fbbf24';
       ctx.lineWidth = 4;
       ctx.setLineDash([12, 6]);
-      ctx.lineDashOffset = -el * 0.2;
+      ctx.lineDashOffset = -el * 0.24;
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.lineTo(endX, endY);
@@ -326,25 +381,24 @@ export function drawPvpSuperWorldLayer(
       ctx.setLineDash([]);
     }
 
-    // Dual-Hue Crimson-Gold Ancestral Dragon surging through the pinned target
-    const dist = Math.max(320, Math.hypot(anim.targetX - anim.casterX, anim.targetY - anim.casterY) + 180);
-    drawSculptedDragon(ctx, anim.casterX, anim.casterY - 18, anim.angle, -30 + atkP * dist, el, 20, 32, '#dc2626', '#fb7185', '#fbbf24', 22);
+    // Twin Intertwined Crimson & Gold-Ember Ancestral Dragons!
+    const dist = Math.max(350, Math.hypot(anim.targetX - anim.casterX, anim.targetY - anim.casterY) + 210);
+    drawSculptedDragon(ctx, anim.casterX, anim.casterY - 18, anim.angle, -20 + atkP * dist, el, 20, 32, '#dc2626', '#fb7185', '#fbbf24', 22);
+    drawSculptedDragon(ctx, anim.casterX, anim.casterY - 26, anim.angle, -55 + atkP * dist * 0.94, el + 190, 14, -26, '#991b1b', '#fbbf24', '#fde047', 16);
 
   // ============================================================================
-  // 2) HUYẾT NHÃN · THIÊN CƠ: Giant Opening Blood Eye + Scanning Gaze Beam + Orbiting Mahjong Fate Tiles (NO DRAGON!)
+  // 2) HUYẾT NHÃN · THIÊN CƠ: Giant Blood Eye + Gaze Beam + Orbiting & Bursting Mahjong Tiles
   // ============================================================================
   } else if (anim.theme === 'huyetnhan') {
-    // Rotating Crimson Luopan Fate Seal under target
     ctx.save();
     ctx.translate(anim.targetX, anim.targetY);
     ctx.scale(1, 0.56);
-    ctx.rotate(-el * 0.004);
+    ctx.rotate(-el * 0.0045);
     ctx.strokeStyle = '#ff1e56';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.arc(0, 0, 145 * Math.min(1, atkP * 2), 0, Math.PI * 2);
+    ctx.arc(0, 0, 152 * Math.min(1, atkP * 2 + 0.25), 0, Math.PI * 2);
     ctx.stroke();
-    // Inner hexagram triangle pair
     for (let t = 0; t < 2; t++) {
       ctx.save();
       ctx.rotate(t * (Math.PI / 3));
@@ -353,8 +407,8 @@ export function drawPvpSuperWorldLayer(
       ctx.beginPath();
       for (let k = 0; k < 3; k++) {
         const ka = (k * Math.PI * 2) / 3;
-        if (k === 0) ctx.moveTo(Math.cos(ka) * 115, Math.sin(ka) * 115);
-        else ctx.lineTo(Math.cos(ka) * 115, Math.sin(ka) * 115);
+        if (k === 0) ctx.moveTo(Math.cos(ka) * 122, Math.sin(ka) * 122);
+        else ctx.lineTo(Math.cos(ka) * 122, Math.sin(ka) * 122);
       }
       ctx.closePath();
       ctx.stroke();
@@ -362,53 +416,53 @@ export function drawPvpSuperWorldLayer(
     }
     ctx.restore();
 
-    // Giant Opening Crimson Divine Eye directly above caster casting a Gaze Laser onto target!
-    const eyeOpen = Math.min(1, atkP * 2.4);
+    const eyeOpen = Math.min(1, atkP * 2.5 + 0.15);
     const ex = anim.casterX;
     const ey = anim.casterY - 125;
     ctx.save();
     ctx.translate(ex, ey);
-    ctx.fillStyle = 'rgba(105, 6, 26, 0.85)';
+    ctx.fillStyle = 'rgba(105, 6, 26, 0.88)';
     ctx.strokeStyle = '#ff2a55';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(-135, 0);
-    ctx.quadraticCurveTo(0, -76 * eyeOpen, 135, 0);
-    ctx.quadraticCurveTo(0, 76 * eyeOpen, -135, 0);
+    ctx.moveTo(-140, 0);
+    ctx.quadraticCurveTo(0, -78 * eyeOpen, 140, 0);
+    ctx.quadraticCurveTo(0, 78 * eyeOpen, -140, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#ff1744';
     ctx.beginPath();
-    ctx.arc(0, 0, 36 * eyeOpen, 0, Math.PI * 2);
+    ctx.arc(0, 0, 38 * eyeOpen, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 * eyeOpen, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.fillStyle = '#090205';
     ctx.beginPath();
-    ctx.ellipse(0, 0, 9 * eyeOpen, 32 * eyeOpen, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 9 * eyeOpen, 34 * eyeOpen, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Gaze Laser locking from the Giant Eye down to Target!
-    if (atkP > 0.25) {
-      const beamW = 8 + Math.sin(el * 0.08) * 5;
-      ctx.strokeStyle = 'rgba(255, 30, 86, 0.65)';
-      ctx.lineWidth = beamW * 2.4;
+    if (atkP > 0.18) {
+      const beamW = (9 + Math.sin(el * 0.08) * 5) * fadeOut;
+      ctx.strokeStyle = 'rgba(255, 30, 86, 0.68)';
+      ctx.lineWidth = beamW * 2.5;
       ctx.beginPath();
       ctx.moveTo(ex, ey);
       ctx.lineTo(anim.targetX, anim.targetY);
       ctx.stroke();
       ctx.strokeStyle = '#ffe4e6';
-      ctx.lineWidth = beamW * 0.7;
+      ctx.lineWidth = beamW * 0.72;
       ctx.stroke();
     }
 
-    // 10 Glowing Fate Tiles (Huyết Bài) spiraling inward and smashing target!
-    const tileConverge = Math.max(0, 1 - Math.max(0, atkP - 0.55) / 0.45);
+    const tileOrbit = impactP > 0 ? 18 + impactP * 210 : 175 * Math.max(0.1, 1 - Math.max(0, atkP - 0.5) * 1.8) + 18;
     for (let i = 0; i < 10; i++) {
-      const a = el * 0.007 + (i * Math.PI * 2) / 10;
-      const r = 165 * tileConverge + 18;
-      const tx = anim.targetX + Math.cos(a) * r;
-      const ty = anim.targetY + Math.sin(a) * r * 0.62;
+      const a = el * 0.008 + (i * Math.PI * 2) / 10;
+      const tx = anim.targetX + Math.cos(a) * tileOrbit;
+      const ty = anim.targetY + Math.sin(a) * tileOrbit * 0.62;
       ctx.save();
       ctx.translate(tx, ty);
       ctx.rotate(a + Math.PI / 2);
@@ -423,45 +477,42 @@ export function drawPvpSuperWorldLayer(
     }
 
   // ============================================================================
-  // 3) THANH HUYỀN · DẠ NGỌC: Twin Spiraling Jade-Amethyst Ribbon Vortex + Blooming Spirit Lotuses (NO DRAGON!)
+  // 3) THANH HUYỀN · DẠ NGỌC: Helical Jade-Amethyst Ribbon Vortex + 12-Petal Spirit Lotus + Jade Motes
   // ============================================================================
   } else if (anim.theme === 'thanhhuyen') {
-    // Rotating Jade Bi-Disc Halo around caster
     ctx.save();
     ctx.translate(anim.casterX, anim.casterY - 22);
     ctx.rotate(el * 0.005);
     ctx.strokeStyle = '#5eead4';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(0, 0, 62, 0, Math.PI * 2);
+    ctx.arc(0, 0, 64, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = '#c4b5fd';
     ctx.lineWidth = 2.5;
     ctx.setLineDash([14, 10]);
     ctx.beginPath();
-    ctx.arc(0, 0, 82, 0, Math.PI * 2);
+    ctx.arc(0, 0, 84, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Towering Jade Pillar & Twin Helical Water-Ink Spirit Ribbons around target
-    const pillarH = Math.min(1, atkP * 1.9) * 320;
-    const gPillar = ctx.createLinearGradient(anim.targetX - 75, anim.targetY, anim.targetX + 75, anim.targetY);
+    const pillarH = Math.min(1, atkP * 1.9 + 0.12) * 330;
+    const gPillar = ctx.createLinearGradient(anim.targetX - 80, anim.targetY, anim.targetX + 80, anim.targetY);
     gPillar.addColorStop(0, 'rgba(20, 184, 166, 0)');
     gPillar.addColorStop(0.5, 'rgba(94, 234, 212, 0.45)');
     gPillar.addColorStop(1, 'rgba(20, 184, 166, 0)');
     ctx.fillStyle = gPillar;
-    ctx.fillRect(anim.targetX - 75, anim.targetY - pillarH, 150, pillarH + 20);
+    ctx.fillRect(anim.targetX - 80, anim.targetY - pillarH, 160, pillarH + 20);
 
-    // Rising double helix ribbons
     for (let strand = 0; strand < 2; strand++) {
       ctx.strokeStyle = strand === 0 ? '#5eead4' : '#c4b5fd';
       ctx.lineWidth = 5;
       ctx.beginPath();
-      for (let step = 0; step <= 22; step++) {
-        const t = step / 22;
-        const a = t * Math.PI * 4 - el * 0.012 + strand * Math.PI;
-        const rx = anim.targetX + Math.cos(a) * (88 * (1 - t * 0.45));
+      for (let step = 0; step <= 24; step++) {
+        const t = step / 24;
+        const a = t * Math.PI * 4 - el * 0.013 + strand * Math.PI;
+        const rx = anim.targetX + Math.cos(a) * (92 * (1 - t * 0.45));
         const ry = anim.targetY - t * pillarH;
         if (step === 0) ctx.moveTo(rx, ry);
         else ctx.lineTo(rx, ry);
@@ -469,78 +520,95 @@ export function drawPvpSuperWorldLayer(
       ctx.stroke();
     }
 
-    // Blooming 8-Petal Jade Spirit Lotus opening beneath target!
-    const bloom = Math.min(1, atkP * 1.7);
+    // 12-Petal Dual-Layer Blooming Jade Spirit Lotus!
+    const bloom = Math.min(1, atkP * 1.8 + 0.2);
     ctx.save();
     ctx.translate(anim.targetX, anim.targetY + 6);
     ctx.scale(1, 0.56);
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4 + el * 0.002;
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6 + el * 0.002;
+      const isOuter = i % 2 === 0;
       ctx.save();
       ctx.rotate(a);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(94, 234, 212, 0.72)' : 'rgba(196, 181, 253, 0.68)';
+      ctx.fillStyle = isOuter ? 'rgba(94, 234, 212, 0.72)' : 'rgba(196, 181, 253, 0.74)';
       ctx.beginPath();
-      ctx.ellipse(54 * bloom, 0, 44 * bloom, 16 * bloom, 0, 0, Math.PI * 2);
+      ctx.ellipse((isOuter ? 62 : 42) * bloom, 0, (isOuter ? 48 : 34) * bloom, (isOuter ? 16 : 12) * bloom, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
     ctx.restore();
 
+    // Ascending Jade & Lavender Spirit Motes
+    for (let m = 0; m < 16; m++) {
+      const mp = ((el * 0.001 + m * 0.0625) % 1);
+      const mx = anim.targetX + Math.sin(m * 3.1 + el * 0.005) * 90;
+      const my = anim.targetY + 10 - mp * 260;
+      ctx.fillStyle = m % 2 === 0 ? '#67e8f9' : '#c4b5fd';
+      ctx.fillRect(Math.round(mx - 2), Math.round(my - 2), 5, 5);
+    }
+
   // ============================================================================
-  // 4) ULTRAMAN · M78 SPACIUM MATRIX: Rotating Energy Prisms + Refracted Giant Plasma Beam + Mach Cones
+  // 4) ULTRAMAN · M78 SPACIUM MATRIX: Rotating Energy Prisms + Giant Plasma Beam + Electric Arcs
   // ============================================================================
   } else if (anim.theme === 'ultraman') {
-    const beamLen = Math.min(1, atkP * 2.2) * 860;
-    const beamW = (28 + Math.sin(el * 0.1) * 7) * fadeOut;
+    const beamLen = Math.min(1, atkP * 2.2 + 0.12) * 880;
+    const beamW = (30 + Math.sin(el * 0.1) * 7) * fadeOut;
     ctx.save();
     ctx.translate(anim.casterX, anim.casterY - 22);
     ctx.rotate(anim.angle);
 
-    // M78 Diamond Shield Focus Matrix in front of crossed hands!
     for (let d = 0; d < 2; d++) {
       ctx.save();
       ctx.translate(28 + d * 18, 0);
-      ctx.rotate((el * 0.006 * (d === 0 ? 1 : -1)));
+      ctx.rotate(el * 0.006 * (d === 0 ? 1 : -1));
       ctx.strokeStyle = d === 0 ? '#38bdf8' : '#ef4444';
       ctx.lineWidth = 3;
-      ctx.strokeRect(-24, -24, 48, 48);
+      ctx.strokeRect(-26, -26, 52, 52);
       ctx.restore();
     }
 
-    // Colossal Multi-Layer Spacium Beam
-    const grad = ctx.createLinearGradient(0, -beamW * 1.4, 0, beamW * 1.4);
+    const grad = ctx.createLinearGradient(0, -beamW * 1.45, 0, beamW * 1.45);
     grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    grad.addColorStop(0.25, 'rgba(56, 189, 248, 0.85)');
+    grad.addColorStop(0.25, 'rgba(56, 189, 248, 0.88)');
     grad.addColorStop(0.5, '#ffffff');
-    grad.addColorStop(0.75, 'rgba(56, 189, 248, 0.85)');
+    grad.addColorStop(0.75, 'rgba(56, 189, 248, 0.88)');
     grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(22, -beamW * 1.4, beamLen, beamW * 2.8);
+    ctx.fillRect(22, -beamW * 1.45, beamLen, beamW * 2.9);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(22, -beamW * 0.42, beamLen, beamW * 0.84);
+    ctx.fillRect(22, -beamW * 0.44, beamLen, beamW * 0.88);
 
-    // Forward V-shaped Supersonic Mach Vapor Cones along beam
-    for (let r = 0; r < 5; r++) {
-      const rx = ((el * 1.5 + r * 170) % Math.max(120, beamLen)) + 36;
+    // Crackling Electric Plasma Arcs wrapping the Spacium Beam!
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let ax = 24; ax <= beamLen + 20; ax += 42) {
+      const ay = Math.sin(ax * 0.08 + el * 0.04) * beamW * 1.25;
+      if (ax === 24) ctx.moveTo(ax, ay);
+      else ctx.lineTo(ax, ay);
+    }
+    ctx.stroke();
+
+    for (let r = 0; r < 6; r++) {
+      const rx = ((el * 1.6 + r * 150) % Math.max(120, beamLen)) + 36;
       ctx.strokeStyle = r % 2 === 0 ? '#e0f2fe' : '#38bdf8';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.moveTo(rx + 26, 0);
-      ctx.lineTo(rx - 18, -beamW * 1.5);
-      ctx.moveTo(rx + 26, 0);
-      ctx.lineTo(rx - 18, beamW * 1.5);
+      ctx.moveTo(rx + 28, 0);
+      ctx.lineTo(rx - 18, -beamW * 1.55);
+      ctx.moveTo(rx + 28, 0);
+      ctx.lineTo(rx - 18, beamW * 1.55);
       ctx.stroke();
     }
     ctx.restore();
 
   // ============================================================================
-  // 5) YUI · SAKURA GUITAR ENCORE: Vibrating Guitar Strings Across Arena + Flying Sakura & Star-Pick Slashes
+  // 5) YUI · SAKURA GUITAR ENCORE: Vibrating Guitar Strings + Authentic 5-Petal Sakura Blossoms
   // ============================================================================
   } else if (anim.theme === 'yui') {
-    // 5 Warm Vibrating Guitar Stave Strings stretched between caster and target!
     for (let s = -2; s <= 2; s++) {
       const yOff = s * 14;
-      const vib = Math.sin(el * 0.08 + s * 1.7) * (1 - atkP * 0.5) * 18;
+      const vib = Math.sin(el * 0.08 + s * 1.7) * (1 - atkP * 0.45) * 20;
       ctx.strokeStyle = s === 0 ? '#fde047' : '#f472b6';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
@@ -553,30 +621,26 @@ export function drawPvpSuperWorldLayer(
       );
       ctx.stroke();
     }
-    // Twirling Sakura Blossoms & Golden Pick-Stars showering around target
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2 + el * 0.005;
-      const r = 35 + atkP * 220 + (i % 3) * 28;
+    // Authentic 5-Petal Sakura Blossoms & Star Picks!
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2 + el * 0.0055;
+      const r = 32 + atkP * 210 + impactP * 60 + (i % 3) * 26;
       const px = anim.targetX + Math.cos(a) * r;
       const py = anim.targetY + Math.sin(a) * r * 0.62 - 20;
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(a + el * 0.01);
-      ctx.fillStyle = i % 3 === 0 ? '#fde047' : '#fda4af';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 9, 4.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      if (i % 4 === 0) {
+        drawSakuraPetalCluster(ctx, px, py, 10, a + el * 0.008, '#fde047', '#ffffff');
+      } else {
+        drawSakuraPetalCluster(ctx, px, py, 11, a + el * 0.01, '#fbcfe8', '#fb7185');
+      }
     }
 
   // ============================================================================
-  // 6) MIO · MIDNIGHT BASS DROP: Twin Marshall Amp Stacks + 32-Bar Floor Equalizer + Sub-Bass Sound Blades
+  // 6) MIO · MIDNIGHT BASS DROP: Twin Marshall Amp Stacks + 32-Bar Floor Equalizer + Shockwaves
   // ============================================================================
   } else if (anim.theme === 'mio') {
-    // Two towering Pixel Bass Amplifier Stacks materializing behind caster!
-    const ampScale = Math.min(1, atkP * 2.5);
+    const ampScale = Math.min(1, atkP * 2.5 + 0.25);
     for (const side of [-1, 1]) {
-      const ax = anim.casterX + side * 78;
+      const ax = anim.casterX + side * 80;
       const ay = anim.casterY - 64 * ampScale;
       ctx.save();
       ctx.translate(ax, ay);
@@ -586,8 +650,7 @@ export function drawPvpSuperWorldLayer(
       ctx.strokeStyle = '#a855f7';
       ctx.lineWidth = 3;
       ctx.strokeRect(-26, -34, 52, 68);
-      // Pulsing woofer cones!
-      const thump = 1 + Math.abs(Math.sin(el * 0.045)) * 0.25;
+      const thump = 1 + Math.abs(Math.sin(el * 0.045)) * 0.28;
       for (const wy of [-14, 14]) {
         ctx.fillStyle = '#22d3ee';
         ctx.beginPath();
@@ -600,13 +663,12 @@ export function drawPvpSuperWorldLayer(
       }
       ctx.restore();
     }
-    // Midnight Equalizer Ring pulsing around target
-    const eqR = 70 + atkP * 145;
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2 + el * 0.004;
-      const h = 16 + Math.abs(Math.sin(el * 0.03 + i * 0.8)) * 52;
+    const eqR = 72 + atkP * 140;
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2 + el * 0.004;
+      const h = 16 + Math.abs(Math.sin(el * 0.032 + i * 0.7)) * 56;
       ctx.strokeStyle = i % 2 === 0 ? '#a855f7' : '#22d3ee';
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.moveTo(anim.targetX + Math.cos(a) * eqR, anim.targetY + Math.sin(a) * eqR * 0.58);
       ctx.lineTo(anim.targetX + Math.cos(a) * (eqR + h), anim.targetY + Math.sin(a) * (eqR + h) * 0.58);
@@ -614,250 +676,454 @@ export function drawPvpSuperWorldLayer(
     }
 
   // ============================================================================
-  // 7) ĐAO · MA ĐẠO LOẠN VŨ: Rapid Criss-Crossing Inferno Sabre Crescents Carve Target
+  // 7) ĐAO · MA ĐẠO LOẠN VŨ (FIXED & UPGRADED): Blazing Crimson-Magma Crescent Storm + Final X-Cleave!
   // ============================================================================
   } else if (anim.theme === 'dao') {
-    for (let s = 0; s < 6; s++) {
-      const sp = Math.max(0, Math.min(1, (atkP - s * 0.09) / 0.36));
-      if (sp <= 0 || sp >= 1) continue;
-      const a = -0.8 + s * 1.15;
+    const overallP = Math.min(1, el / 1380);
+    // Fiery magma ground vortex beneath target
+    ctx.save();
+    ctx.translate(anim.targetX, anim.targetY + 4);
+    ctx.scale(1, 0.55);
+    ctx.rotate(el * 0.008);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 145 * Math.min(1, overallP * 2 + 0.2), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 7 overlapping wide tapered sabre crescents sweeping through target!
+    for (let s = 0; s < 7; s++) {
+      const sp = Math.max(0, Math.min(1, (overallP - s * 0.07) / 0.52));
+      if (sp <= 0) continue;
+      const slashFade = sp > 0.72 ? Math.max(0, 1 - (sp - 0.72) / 0.28) : Math.min(1, sp * 3);
+      const a = -0.9 + s * 1.12;
       ctx.save();
-      ctx.translate(anim.targetX, anim.targetY - 12);
+      ctx.globalAlpha = fadeOut * slashFade;
+      ctx.translate(anim.targetX, anim.targetY - 14);
       ctx.rotate(a);
       ctx.strokeStyle = s % 2 === 0 ? '#f97316' : '#ef4444';
-      ctx.lineWidth = 10 * (1 - sp * 0.5);
+      ctx.lineWidth = 14 * (1 - sp * 0.4);
       ctx.beginPath();
-      ctx.arc(0, 0, 125 + sp * 45, -1.1, 1.1);
+      ctx.arc(0, 0, 118 + sp * 52, -1.25, 1.25);
       ctx.stroke();
       ctx.strokeStyle = '#fff7ed';
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(0, 0, 125 + sp * 45, -0.85, 0.85);
+      ctx.arc(0, 0, 118 + sp * 52, -0.95, 0.95);
       ctx.stroke();
       ctx.restore();
     }
 
+    // Massive Final Crimson Cross X-Cleave at Impact (el >= 920ms)!
+    if (el >= 920) {
+      const xp = Math.min(1, (el - 920) / 360);
+      const len = 185 * xp + 40;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(anim.targetX, anim.targetY - 16);
+      for (const ang of [-0.72, 0.72]) {
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.fillStyle = '#ff385c';
+        ctx.fillRect(-len, -8 * (1 - xp * 0.5), len * 2, 16 * (1 - xp * 0.5));
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-len * 0.9, -3, len * 1.8, 6);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
   // ============================================================================
-  // 8) THƯƠNG · BÁCH ĐIỂU TRIỀU PHƯỢNG: Swooping Blazing Golden Phoenix + Spear Flock
+  // 8) THƯƠNG · BÁCH ĐIỂU TRIỀU PHƯỢNG (UPGRADED): Giant Golden Phoenix + Flock of 7 Diving Fire-Spears!
   // ============================================================================
   } else if (anim.theme === 'thuong') {
-    const px = anim.casterX + (anim.targetX - anim.casterX) * atkP;
-    const py = anim.casterY - 90 + (anim.targetY - anim.casterY + 75) * atkP;
+    const flightP = Math.min(1, el / 1060);
+    const px = anim.casterX + (anim.targetX - anim.casterX) * flightP;
+    const py = anim.casterY - 95 + (anim.targetY - anim.casterY + 80) * flightP;
+
+    // Flock of 7 Smaller Spear-Phoenixes flanking in V-formation!
+    for (let b = -3; b <= 3; b++) {
+      if (b === 0) continue;
+      const delayP = Math.max(0, Math.min(1, (el - Math.abs(b) * 55) / 980));
+      if (delayP <= 0) continue;
+      const ox = -Math.abs(b) * 32;
+      const oy = b * 36;
+      const cosA = Math.cos(anim.angle);
+      const sinA = Math.sin(anim.angle);
+      const bx = anim.casterX + (anim.targetX - anim.casterX) * delayP + cosA * ox - sinA * oy;
+      const by = anim.casterY - 50 + (anim.targetY - anim.casterY + 35) * delayP + sinA * ox + cosA * oy;
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(anim.angle);
+      ctx.fillStyle = Math.abs(b) % 2 === 0 ? '#fde047' : '#fb7185';
+      ctx.beginPath();
+      ctx.moveTo(26, 0);
+      ctx.lineTo(-14, -12);
+      ctx.lineTo(-6, 0);
+      ctx.lineTo(-14, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Center Colossal Sovereign Golden Phoenix!
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(anim.angle);
-    const wingFlap = Math.sin(el * 0.028) * 18;
-    // Blazing Phoenix wings
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.85)';
+    const wingFlap = Math.sin(el * 0.03) * 20;
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.9)';
     ctx.beginPath();
-    ctx.moveTo(42, 0);
-    ctx.lineTo(-28, -92 + wingFlap);
+    ctx.moveTo(52, 0);
+    ctx.lineTo(-32, -104 + wingFlap);
     ctx.lineTo(-10, 0);
-    ctx.lineTo(-28, 92 - wingFlap);
+    ctx.lineTo(-32, 104 - wingFlap);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.stroke();
-    // Long fiery tail ribbons
     for (let t = -1; t <= 1; t++) {
       ctx.strokeStyle = t === 0 ? '#ef4444' : '#fde047';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
-      ctx.moveTo(-12, t * 8);
-      ctx.quadraticCurveTo(-65, t * 26 + Math.sin(el * 0.02 + t) * 14, -120, t * 18);
+      ctx.moveTo(-14, t * 9);
+      ctx.quadraticCurveTo(-72, t * 28 + Math.sin(el * 0.022 + t) * 16, -138, t * 18);
       ctx.stroke();
     }
     ctx.restore();
 
   // ============================================================================
-  // 9) PHÁP · THIÊN HỎA LƯU TINH: Rotating Sky Arcane Seal Dropping 5 Descending Star Meteors
+  // 9) PHÁP · THIÊN HỎA LƯU TINH (FIXED & UPGRADED): Overhead Violet Arcane Portal + 6 Crashing Star Meteors + Craters
   // ============================================================================
   } else if (anim.theme === 'phap') {
-    for (let m = 0; m < 5; m++) {
-      const mp = Math.max(0, Math.min(1, (atkP - m * 0.11) / 0.45));
-      if (mp <= 0) continue;
-      const ox = (m - 2) * 56;
-      const sx = anim.targetX + ox - 130 * (1 - mp);
-      const sy = anim.targetY - 260 * (1 - mp);
-      ctx.strokeStyle = 'rgba(168, 85, 247, 0.72)';
-      ctx.lineWidth = 14 * (1 - mp * 0.3);
-      ctx.beginPath();
-      ctx.moveTo(sx - 55, sy - 95);
-      ctx.lineTo(sx, sy);
-      ctx.stroke();
-      ctx.fillStyle = '#f5d0fe';
-      ctx.beginPath();
-      ctx.arc(sx, sy, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(sx, sy, 9, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-  // ============================================================================
-  // 10) HỌA · GIANG SƠN NHƯ HỌA: Live Sumi-e Brush Calligraphy & Ink-Gold Mountain Scroll
-  // ============================================================================
-  } else if (anim.theme === 'hoa') {
-    // Ink-Gold Scroll Mountain silhouettes sweeping up across target zone
-    const inkP = Math.min(1, atkP * 1.6);
+    // Rotating Sky Arcane Magic Portal above target
     ctx.save();
-    ctx.translate(anim.targetX, anim.targetY + 12);
-    for (let p = -1; p <= 1; p++) {
-      const h = (p === 0 ? 155 : 105) * inkP;
-      ctx.fillStyle = 'rgba(9, 13, 24, 0.86)';
-      ctx.strokeStyle = '#f5c451';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(p * 82 - 58, 0);
-      ctx.lineTo(p * 82, -h);
-      ctx.lineTo(p * 82 + 58, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    // Sweeping Sumi-e ink brush circle
-    ctx.strokeStyle = '#2dd4bf';
-    ctx.lineWidth = 10;
+    ctx.translate(anim.targetX, anim.targetY - 220);
+    ctx.scale(1, 0.44);
+    ctx.rotate(el * 0.0055);
+    ctx.strokeStyle = '#a855f7';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
-    ctx.arc(0, -48, 125, -Math.PI, -Math.PI + Math.PI * 2 * inkP);
+    ctx.arc(0, 0, 175 * Math.min(1, chargeP * 1.4 + 0.3), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a1 = (k * Math.PI) / 3;
+      const a2 = ((k + 2) * Math.PI) / 3;
+      ctx.moveTo(Math.cos(a1) * 160, Math.sin(a1) * 160);
+      ctx.lineTo(Math.cos(a2) * 160, Math.sin(a2) * 160);
+    }
     ctx.stroke();
     ctx.restore();
 
+    for (let m = 0; m < 6; m++) {
+      const mStart = 120 + m * 125;
+      const mp = Math.max(0, Math.min(1, (el - mStart) / 480));
+      if (mp <= 0) continue;
+      const ox = (m - 2.5) * 52;
+      const oy = Math.sin(m * 2.1) * 28;
+      const endX = anim.targetX + ox;
+      const endY = anim.targetY + oy;
+      if (mp < 1) {
+        const sx = endX - 150 * (1 - mp);
+        const sy = endY - 270 * (1 - mp);
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.78)';
+        ctx.lineWidth = 15 * (1 - mp * 0.2);
+        ctx.beginPath();
+        ctx.moveTo(sx - 60, sy - 102);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+        ctx.fillStyle = '#f5d0fe';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 9, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Expanding Arcane Star Crater upon landing!
+        const bp = Math.min(1, (el - (mStart + 480)) / 420);
+        const bAlpha = Math.max(0, 1 - bp);
+        ctx.save();
+        ctx.globalAlpha = fadeOut * bAlpha;
+        ctx.strokeStyle = m % 2 === 0 ? '#c084fc' : '#38bdf8';
+        ctx.lineWidth = 5 * bAlpha + 1;
+        ctx.beginPath();
+        ctx.ellipse(endX, endY, 18 + bp * 85, (18 + bp * 85) * 0.52, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
   // ============================================================================
-  // 11) CUNG · TINH HÀ TIỄN VŨ: Celestial Constellation Longbow & Rain of Star Arrows
+  // 10) HỌA · GIANG SƠN NHƯ HỌA (FIXED & UPGRADED): Unrolling Paper Scroll + Sumi-e Peaks + Brush Ensō + Ink Cranes
+  // ============================================================================
+  } else if (anim.theme === 'hoa') {
+    const scrollP = Math.min(1, el / 720);
+    const halfW = 190 * scrollP;
+    ctx.save();
+    ctx.translate(anim.targetX, anim.targetY + 12);
+    // Unrolling Parchment Rice-Paper Scroll Floor Strip!
+    ctx.fillStyle = 'rgba(245, 232, 198, 0.22)';
+    ctx.fillRect(-halfW, -18, halfW * 2, 34);
+    ctx.strokeStyle = '#f5c451';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-halfW, -18, halfW * 2, 34);
+    // Golden Scroll Rollers at left/right ends
+    for (const sx of [-halfW, halfW]) {
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(sx - 5, -24, 10, 46);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(sx - 4, -27, 8, 5);
+      ctx.fillRect(sx - 4, 21, 8, 5);
+    }
+
+    // Layered Sumi-e Misty Mountain Peaks
+    const inkP = Math.min(1, (el - 120) / 680);
+    if (inkP > 0) {
+      for (let p = -1; p <= 1; p++) {
+        const h = (p === 0 ? 165 : 112) * inkP;
+        ctx.fillStyle = 'rgba(9, 13, 24, 0.88)';
+        ctx.strokeStyle = p === 0 ? '#f5c451' : '#2dd4bf';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(p * 86 - 62, 0);
+        ctx.lineTo(p * 86, -h);
+        ctx.lineTo(p * 86 + 62, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Live Sweeping Jade Ink-Brush Ensō Circle + Moving Brush Tip!
+    const ensoP = Math.max(0, Math.min(1, (el - 160) / 760));
+    if (ensoP > 0) {
+      const startA = -Math.PI;
+      const endA = startA + Math.PI * 2 * ensoP;
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 11;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, -54, 130, startA, endA);
+      ctx.stroke();
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      if (ensoP < 0.99) {
+        const bx = Math.cos(endA) * 130;
+        const by = -54 + Math.sin(endA) * 130;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(bx, by, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 5 Soaring Golden Ink Cranes circling upward!
+    for (let c = 0; c < 5; c++) {
+      const ca = el * 0.005 + c * 1.25;
+      const cr = 75 + c * 22;
+      const cx = Math.cos(ca) * cr;
+      const cy = -75 - Math.abs(Math.sin(ca * 0.7)) * 70;
+      ctx.strokeStyle = c % 2 === 0 ? '#fde047' : '#5eead4';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy - 4);
+      ctx.quadraticCurveTo(cx - 4, cy - 9, cx, cy);
+      ctx.quadraticCurveTo(cx + 4, cy - 9, cx + 10, cy - 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+  // ============================================================================
+  // 11) CUNG · TINH HÀ TIỄN VŨ (UPGRADED): Emerald Constellation Bow + 18 Fletched Star Arrows + Bursts
   // ============================================================================
   } else if (anim.theme === 'cung') {
+    const drawBack = Math.max(0, 1 - Math.min(1, el / 440));
     ctx.save();
     ctx.translate(anim.casterX, anim.casterY - 24);
     ctx.rotate(anim.angle);
     ctx.strokeStyle = '#4ade80';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(-18, 0, 74, -1.25, 1.25);
+    ctx.arc(-16, 0, 78, -1.25, 1.25);
     ctx.stroke();
     ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(5, -69);
-    ctx.lineTo(-42 * Math.max(0, 1 - atkP * 2), 0);
-    ctx.lineTo(5, 69);
+    ctx.moveTo(8, -72);
+    ctx.lineTo(-46 * drawBack, 0);
+    ctx.lineTo(8, 72);
     ctx.stroke();
     ctx.restore();
 
-    for (let i = 0; i < 16; i++) {
-      const sp = Math.max(0, Math.min(1, (atkP - (i / 16) * 0.45) / 0.38));
+    for (let i = 0; i < 18; i++) {
+      const aStart = 180 + i * 52;
+      const sp = Math.max(0, Math.min(1, (el - aStart) / 340));
       if (sp <= 0) continue;
-      const ox = Math.sin(i * 4.3) * 145;
-      const sx = anim.targetX + ox - 180 * (1 - sp);
-      const sy = anim.targetY - 240 * (1 - sp) + Math.cos(i * 3.1) * 55;
-      ctx.strokeStyle = i % 2 === 0 ? '#4ade80' : '#fde047';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(sx - 38, sy - 46);
-      ctx.lineTo(sx, sy);
-      ctx.stroke();
+      const ox = Math.sin(i * 4.3) * 155;
+      const oy = Math.cos(i * 3.1) * 58;
+      const endX = anim.targetX + ox;
+      const endY = anim.targetY + oy;
+      if (sp < 1) {
+        const sx = endX - 180 * (1 - sp);
+        const sy = endY - 250 * (1 - sp);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(Math.atan2(250, 180));
+        ctx.strokeStyle = i % 2 === 0 ? '#4ade80' : '#fde047';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(-48, 0);
+        ctx.lineTo(8, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(2, -4);
+        ctx.lineTo(2, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else {
+        const bp = Math.min(1, (el - (aStart + 340)) / 300);
+        ctx.save();
+        ctx.globalAlpha = fadeOut * Math.max(0, 1 - bp);
+        ctx.strokeStyle = i % 2 === 0 ? '#4ade80' : '#fde047';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(endX, endY, 6 + bp * 26, (6 + bp * 26) * 0.52, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
   // ============================================================================
-  // 12) QUẠT · BÃO TÁP CUỒNG PHIẾN: Twin Jade Hurricane Spirals & Orbiting Boomerang Fans
+  // 12) QUẠT · BÃO TÁP CUỒNG PHIẾN (UPGRADED): Emerald Hurricane Funnel + 6 Pleated Silk Fans + Leaves
   // ============================================================================
   } else if (anim.theme === 'quat') {
+    const funnelExpand = Math.min(1, el / 480 + 0.25);
     ctx.save();
     ctx.translate(anim.targetX, anim.targetY);
-    for (let ring = 0; ring < 5; ring++) {
-      const yOff = -ring * 38;
-      const rad = 52 + ring * 26;
+    for (let ring = 0; ring < 7; ring++) {
+      const yOff = -ring * 34;
+      const rad = (48 + ring * 25) * funnelExpand;
       ctx.strokeStyle = ring % 2 === 0 ? '#06b6d4' : '#86efac';
       ctx.lineWidth = 4.5;
       ctx.beginPath();
-      ctx.ellipse(0, yOff, rad, rad * 0.42, 0, el * 0.015 + ring, el * 0.015 + ring + Math.PI * 1.45);
+      ctx.ellipse(0, yOff, rad, rad * 0.42, 0, el * 0.016 + ring, el * 0.016 + ring + Math.PI * 1.55);
       ctx.stroke();
     }
+    // 6 Detailed Orbiting Pleated Silk Fans with Gold Ribs!
     for (let f = 0; f < 6; f++) {
-      const a = el * 0.011 + (f * Math.PI * 2) / 6;
-      const fx = Math.cos(a) * 135;
-      const fy = Math.sin(a) * 76 - 24;
+      const a = el * 0.012 + (f * Math.PI * 2) / 6;
+      const fx = Math.cos(a) * 145 * funnelExpand;
+      const fy = Math.sin(a) * 80 * funnelExpand - 32;
       ctx.save();
       ctx.translate(fx, fy);
-      ctx.rotate(a);
-      ctx.fillStyle = '#a5f3fc';
+      ctx.rotate(a + el * 0.015);
+      ctx.fillStyle = f % 2 === 0 ? '#a5f3fc' : '#6ee7b7';
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 22, -0.7, 0.7);
+      ctx.arc(0, 0, 26, -0.8, 0.8);
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = '#f5c451';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      for (const ra of [-0.4, 0, 0.4]) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(ra) * 26, Math.sin(ra) * 26);
+        ctx.stroke();
+      }
       ctx.restore();
     }
     ctx.restore();
 
   // ============================================================================
-  // 13) KIẾM · VẠN KIẾM QUY TÔNG: Spinning Golden Bagua Array + 28 Diving Spirit Swords
+  // 13) KIẾM · VẠN KIẾM QUY TÔNG (UPGRADED): Spinning Golden Bagua Array + 28 Diving Spirit Swords
   // ============================================================================
   } else {
     const cx = anim.targetX;
     const cy = anim.targetY;
     ctx.save();
-    ctx.translate(cx, cy - 165);
+    ctx.translate(cx, cy - 172);
     ctx.scale(1, 0.45);
-    ctx.rotate(el * 0.0045);
+    ctx.rotate(el * 0.0048);
     ctx.strokeStyle = '#f5c451';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(0, 0, 195, 0, Math.PI * 2);
+    ctx.arc(0, 0, 200 * Math.max(0.3, chargeP), 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = '#72ffe0';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, 140, 0, Math.PI * 2);
+    ctx.arc(0, 0, 145 * Math.max(0.3, chargeP), 0, Math.PI * 2);
     ctx.stroke();
+    // 8 Trigram Gate Spokes
+    for (let g = 0; g < 8; g++) {
+      const ga = (g * Math.PI) / 4;
+      ctx.strokeStyle = '#f5c451';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ga) * 155, Math.sin(ga) * 155);
+      ctx.lineTo(Math.cos(ga) * 190, Math.sin(ga) * 190);
+      ctx.stroke();
+    }
     ctx.restore();
 
-    for (let i = 0; i < 24; i++) {
-      const delay = (i / 24) * 0.42;
+    for (let i = 0; i < 28; i++) {
+      const delay = (i / 28) * 0.42;
       const sp = Math.max(0, Math.min(1, (atkP - delay) / 0.42));
       if (sp <= 0) continue;
-      const ringA = (i / 24) * Math.PI * 2;
-      const sx = cx + Math.cos(ringA) * (45 + (i % 4) * 44);
-      const sy = cy - 205 + Math.sin(ringA) * 50;
-      const tx = cx + Math.cos(ringA + 0.5) * (18 + (i % 5) * 38);
+      const ringA = (i / 28) * Math.PI * 2;
+      const sx = cx + Math.cos(ringA) * (48 + (i % 4) * 44);
+      const sy = cy - 210 + Math.sin(ringA) * 52;
+      const tx = cx + Math.cos(ringA + 0.5) * (20 + (i % 5) * 38);
       const ty = cy + Math.sin(ringA + 0.5) * (10 + (i % 4) * 24);
       const curX = sx + (tx - sx) * sp;
       const curY = sy + (ty - sy) * sp;
       ctx.save();
       ctx.translate(curX, curY);
       ctx.rotate(Math.atan2(ty - sy, tx - sx));
-      ctx.strokeStyle = i % 2 === 0 ? 'rgba(114, 255, 224, 0.55)' : 'rgba(245, 196, 81, 0.55)';
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(114, 255, 224, 0.58)' : 'rgba(245, 196, 81, 0.58)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(-56 * Math.min(1, sp * 2), 0);
+      ctx.moveTo(-60 * Math.min(1, sp * 2), 0);
       ctx.lineTo(14, 0);
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(20, 0);
-      ctx.lineTo(-12, -4);
-      ctx.lineTo(-12, 4);
+      ctx.moveTo(22, 0);
+      ctx.lineTo(-10, -4);
+      ctx.lineTo(-10, 4);
       ctx.closePath();
       ctx.fill();
+      ctx.fillStyle = '#f5c451';
+      ctx.fillRect(-13, -7, 4, 14);
       ctx.restore();
     }
   }
 
-  // Subtle Expanding Finisher Ring at Target (940..1450ms)
-  if (el >= 940) {
-    const ep = Math.min(1, (el - 940) / 520);
+  // Dual Expanding Climax Finisher Shockwaves at Target (1020ms..durationMs)
+  if (el >= 1020) {
+    const ep = Math.min(1, (el - 1020) / 560);
     const inv = Math.max(0, 1 - ep);
     ctx.save();
     ctx.translate(anim.targetX, anim.targetY);
     for (let r = 0; r < 2; r++) {
-      const rp = Math.max(0, ep - r * 0.1);
+      const rp = Math.max(0, ep - r * 0.12);
       ctx.strokeStyle = r === 0 ? pal.sub : pal.core;
-      ctx.lineWidth = (10 - r * 3) * inv + 1;
-      ctx.globalAlpha = inv * 0.8;
+      ctx.lineWidth = (11 - r * 3) * inv + 1;
+      ctx.globalAlpha = inv * 0.85;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 26 + rp * 260, (26 + rp * 260) * 0.58, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 28 + rp * 270, (28 + rp * 270) * 0.58, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
@@ -874,40 +1140,46 @@ export function drawPvpSuperScreenOverlay(
   viewW: number,
   viewH: number
 ) {
-  const el = now - anim.startedAt;
-  if (el < 0 || el >= anim.durationMs) return;
+  const el = anim.startedAt < 0 ? 0 : Math.max(0, now - anim.startedAt);
+  if (el >= anim.durationMs) return;
   const pal = THEME_PALETTE[anim.theme];
 
   ctx.save();
 
-  // Translucent Diagonal Slash Flash at impact moment (NEVER solid-fills screen so PvP stays 100% playable!)
-  if (el >= 940 && el < 1035) {
-    const flashP = (el - 940) / 95;
+  // Translucent Diagonal Dual-Slash Flash at impact moment (NEVER solid-fills screen so PvP stays 100% playable!)
+  if (el >= 1000 && el < 1120) {
+    const flashP = (el - 1000) / 120;
     ctx.fillStyle = pal.core;
-    ctx.globalAlpha = 0.22 * (1 - flashP);
+    ctx.globalAlpha = 0.24 * (1 - flashP);
     ctx.fillRect(0, 0, viewW, viewH);
-    ctx.globalAlpha = 0.82 * (1 - flashP * 0.5);
+    ctx.globalAlpha = 0.85 * (1 - flashP * 0.55);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.moveTo(0, viewH * 0.78);
     ctx.lineTo(viewW, viewH * 0.22);
     ctx.stroke();
+    ctx.strokeStyle = pal.sub;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, viewH * 0.81);
+    ctx.lineTo(viewW, viewH * 0.25);
+    ctx.stroke();
   }
 
   // Outer-edge Anime Speedlines (center circle kept crystal clear!)
-  if (el < 1150) {
-    const lineA = el < 880 ? 0.32 : Math.max(0, 0.32 * (1 - (el - 880) / 270));
+  if (el < 1260) {
+    const lineA = el < 980 ? 0.34 : Math.max(0, 0.34 * (1 - (el - 980) / 280));
     const cx = viewW * 0.5;
     const cy = viewH * 0.5;
     ctx.save();
     ctx.translate(cx, cy);
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2;
-      const innerR = Math.min(viewW, viewH) * 0.44 + ((i * 29 + Math.floor(el * 0.5)) % 48);
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      const innerR = Math.min(viewW, viewH) * 0.44 + ((i * 29 + Math.floor(el * 0.55)) % 48);
       const outerR = Math.max(viewW, viewH) * 0.75;
       ctx.strokeStyle = i % 3 === 0 ? pal.sub : pal.glow;
-      ctx.globalAlpha = lineA * (i % 2 === 0 ? 0.75 : 0.35);
+      ctx.globalAlpha = lineA * (i % 2 === 0 ? 0.78 : 0.38);
       ctx.lineWidth = i % 4 === 0 ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
@@ -918,8 +1190,8 @@ export function drawPvpSuperScreenOverlay(
   }
 
   // Slim Non-Intrusive Cinema Letterbox Bars (max 34px)
-  const barIn = Math.min(1, el / 140);
-  const barOut = el > 1180 ? Math.max(0, 1 - (el - 1180) / (anim.durationMs - 1180)) : 1;
+  const barIn = Math.min(1, el / 130);
+  const barOut = el > 1280 ? Math.max(0, 1 - (el - 1280) / Math.max(1, anim.durationMs - 1280)) : 1;
   const barH = Math.round(Math.min(34, viewH * 0.06) * barIn * barOut);
   const borderCol = anim.isOpponent ? '#ff2454' : pal.core;
   if (barH > 1) {
@@ -931,44 +1203,49 @@ export function drawPvpSuperScreenOverlay(
     ctx.fillRect(0, viewH - barH, viewW, 2);
   }
 
-  // Kinetic Calligraphic Skill Ribbon (positioned cleanly above bottom bars so HUD/players stay clear)
-  if (el >= 40 && el < 1320) {
-    const enterP = Math.min(1, (el - 40) / 140);
-    const exitP = el > 1060 ? Math.min(1, (el - 1060) / 260) : 0;
+  // Kinetic Calligraphic Skill Ribbon (positioned cleanly above top bar area, zero center obstruction)
+  if (el >= 10 && el < 1460) {
+    const enterP = Math.min(1, (el - 10) / 140);
+    const exitP = el > 1160 ? Math.min(1, (el - 1160) / 300) : 0;
     const ribbonA = (1 - exitP) * enterP;
-    const slideX = (1 - enterP) * -100 + exitP * 120;
+    const slideX = (1 - enterP) * -100 + exitP * 130;
     const ry = barH + 14;
 
     ctx.save();
     ctx.globalAlpha = ribbonA;
     ctx.translate(slideX + 12, ry);
-    const rw = Math.min(430, viewW * 0.72);
-    ctx.fillStyle = 'rgba(7, 4, 15, 0.86)';
+    const rw = Math.min(440, viewW * 0.74);
+    ctx.fillStyle = 'rgba(7, 4, 15, 0.88)';
     ctx.beginPath();
     ctx.moveTo(12, 0);
     ctx.lineTo(rw, 0);
-    ctx.lineTo(rw - 20, 40);
-    ctx.lineTo(0, 40);
+    ctx.lineTo(rw - 22, 44);
+    ctx.lineTo(0, 44);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = borderCol;
     ctx.fillRect(10, 0, rw - 10, 2.5);
-    ctx.fillRect(8, 0, 4, 40);
+    ctx.fillRect(8, 0, 4, 44);
 
-    ctx.font = 'bold 10px monospace';
+    // Animated radiant progress bar along bottom edge of ribbon!
+    const barProg = Math.min(1, el / 1050);
+    ctx.fillStyle = pal.sub;
+    ctx.fillRect(2, 42, Math.max(0, (rw - 24) * barProg), 2);
+
+    ctx.font = '11px "Galmuri11", "DeterminationMono", monospace';
     ctx.fillStyle = anim.isOpponent ? '#ff7597' : pal.sub;
     ctx.textAlign = 'left';
     ctx.fillText(
       `${anim.isOpponent ? 'ĐỐI THỦ · ' : ''}${pal.tag} · ${anim.casterName.toUpperCase()}`,
       20,
-      14
+      15
     );
 
-    ctx.font = '900 18px monospace';
+    ctx.font = '17px "Galmuri11", "DeterminationMono", monospace';
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = pal.core;
-    ctx.shadowBlur = 10;
-    ctx.fillText(`${anim.skillName.toUpperCase()}!!`, 20, 34);
+    ctx.shadowBlur = 12;
+    ctx.fillText(`${anim.skillName.toUpperCase()}!!`, 20, 36);
     ctx.restore();
   }
 

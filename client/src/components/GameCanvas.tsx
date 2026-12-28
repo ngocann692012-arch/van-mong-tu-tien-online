@@ -686,8 +686,8 @@ export const GameCanvas: React.FC<Props> = ({
     if (pvpSuperTrigger) {
       pvpSuperRef.current = {
         ...pvpSuperTrigger,
-        startedAt: performance.now(),
-        durationMs: 1580,
+        startedAt: -1,
+        durationMs: 1750,
       };
       sfx.pvpCutsceneSlam(pvpSuperTrigger.theme);
     }
@@ -695,17 +695,16 @@ export const GameCanvas: React.FC<Props> = ({
 
   useEffect(() => {
     if (backroomsDropSeq > 0) {
-      const pNow = performance.now();
       brDropRef.current = {
         active: true,
-        startedAt: pNow,
+        startedAt: -1,
         stage: 'sinking',
         enteredSent: false,
         splashPlayed: false,
       };
       brSanityRef.current = 100;
       brHallucinationRef.current = null;
-      brNextHallucAtRef.current = pNow + 18000;
+      brNextHallucAtRef.current = performance.now() + 18000;
     }
   }, [backroomsDropSeq]);
 
@@ -1311,6 +1310,7 @@ export const GameCanvas: React.FC<Props> = ({
       const brDrop = brDropRef.current;
       let brDropLockMove = false;
       if (brDrop.active) {
+        if (brDrop.startedAt < 0) brDrop.startedAt = now;
         const el = now - brDrop.startedAt;
         if (el < 550) {
           brDrop.stage = 'sinking';
@@ -1709,6 +1709,9 @@ export const GameCanvas: React.FC<Props> = ({
       const ch = canvas.height;
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const superAnim = pvpSuperRef.current;
+      if (superAnim && superAnim.startedAt < 0) {
+        superAnim.startedAt = now;
+      }
       const superCam = getPvpSuperCameraMod(superAnim, now);
       if (superAnim && !superCam) {
         pvpSuperRef.current = null;
