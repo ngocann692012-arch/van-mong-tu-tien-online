@@ -40,6 +40,7 @@ import {
   drawPvpSuperScreenOverlay,
   drawPvpSuperWorldLayer,
   getPvpSuperCameraMod,
+  PVP_SUPER_DURATION_MS,
   type PvpSuperAnimState,
 } from '../utils/pvpSuperAnim';
 import {
@@ -684,10 +685,14 @@ export const GameCanvas: React.FC<Props> = ({
 
   useEffect(() => {
     if (pvpSuperTrigger) {
+      const sDef = SKINS.find((s) => s.id === (pvpSuperTrigger.casterSkinId || stateRef.current.self.skinId));
+      if (sDef?.portraitUrl) {
+        void preloadMapImage(sDef.portraitUrl, true);
+      }
       pvpSuperRef.current = {
         ...pvpSuperTrigger,
         startedAt: -1,
-        durationMs: 1750,
+        durationMs: PVP_SUPER_DURATION_MS,
       };
       sfx.pvpCutsceneSlam(pvpSuperTrigger.theme);
     }
@@ -4081,10 +4086,25 @@ export const GameCanvas: React.FC<Props> = ({
           }
         }
       }
-      // Real-Time 60fps PvP Super-Move Screen Overlay (True B&W Impact Frames, Speedlines, Cinema Bars, Kinetic Skill Ribbon)
+      // Stepped-FPS Pure Pixel-Art Super-Move Choreography + Pixel Portrait Cut-In Banner
       if (superAnim && superCam) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        drawPvpSuperScreenOverlay(ctx, superAnim, now, cw, ch);
+        const sId = superAnim.casterSkinId || curSelf.skinId;
+        const sIdx = Math.max(0, SKINS.findIndex((s) => s.id === sId));
+        const sDef = SKINS[sIdx];
+        const pUrl = sDef?.portraitUrl;
+        let pImg = pUrl ? (getCachedMapImage(pUrl) || imgCache.get(pUrl)) : undefined;
+        if (pUrl && !pImg) {
+          void loadImage(pUrl, true);
+        }
+        drawPvpSuperScreenOverlay(ctx, superAnim, now, cw, ch, {
+          viewX,
+          viewY,
+          zoom,
+          portraitImg: pImg,
+          cultImg,
+          cultRow: sIdx,
+        });
       }
       // Backrooms Noclip -> Blackout -> Code-Conflict Glitch -> Falling Transition Overlay
       if (brDropRef.current.active) {

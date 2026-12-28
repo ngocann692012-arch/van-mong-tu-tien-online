@@ -322,6 +322,7 @@ export function App() {
             angle: ang,
             skillName: sk?.name || 'TUYỆT KỸ',
             casterName: cur.name,
+            casterSkinId: cur.skinId,
             accent: wDef.accent,
             isOpponent: false,
           });
@@ -457,7 +458,7 @@ export function App() {
     let receivedInit = false;
     let reconnectTimer: number | null = null;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const APP_CLIENT_REV = '20261228-v26';
+    const APP_CLIENT_REV = '20261228-v27';
 
 const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}&cv=${APP_CLIENT_REV}`);
     wsRef.current = ws;
@@ -610,6 +611,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
                     angle: Math.atan2(ty - cy, tx - cx),
                     skillName: ultSk?.name || 'TUYỆT KỸ',
                     casterName: nearestCaster?.name || 'Đối Thủ',
+                    casterSkinId: v.casterSkinId || nearestCaster?.skinId,
                     accent: v.color || cWep.accent,
                     isOpponent: true,
                   });
@@ -1358,6 +1360,14 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
           lastPvpSuperAtRef.current = 0;
           const tx = Math.max(180, Math.min(WORLD_WIDTH - 180, px + Math.cos(dir) * 260));
           const ty = py + Math.sin(dir) * 260;
+          const skinMap: Partial<Record<PvpSuperTheme, string>> = {
+            vuonglam: 'special_vuonglam',
+            huyetnhan: 'special_huyetnhan',
+            thanhhuyen: 'special_thanhhuyen',
+            ultraman: 'special_ultraman',
+            yui: 'admin_yui',
+            mio: 'special_mio',
+          };
           setPvpSuperTrigger({
             id: ++castSeqRef.current,
             theme,
@@ -1368,6 +1378,7 @@ const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURI
             angle: Math.atan2(ty - py, tx - px),
             skillName: meta.skill,
             casterName: self.name,
+            casterSkinId: skinMap[theme] || self.skinId,
             accent: meta.accent,
             isOpponent: false,
           });
