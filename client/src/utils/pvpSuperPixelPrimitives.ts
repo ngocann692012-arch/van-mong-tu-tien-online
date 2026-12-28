@@ -1,4 +1,4 @@
-// Pure Integer-Grid Pixel-Art Rasterizer Primitives for Super-Move Cutscenes
+// Pure Integer-Grid Pixel-Art Rasterizer Primitives & Procedural Sprite Shaders
 // ZERO smooth anti-aliased strokes or AI static images — 100% genuine crisp pixel art.
 
 export const BAYER4 = [
@@ -62,7 +62,7 @@ export function pxLine(
     const sz = Math.max(1, thickness + pad * 2);
     const off = half + pad;
     let guard = 0;
-    while (guard++ < 1200) {
+    while (guard++ < 1400) {
       ctx.fillRect(cx - off, cy - off, sz, sz);
       if (cx === x1 && cy === y1) break;
       const e2 = 2 * err;
@@ -111,7 +111,7 @@ export function pxDisk(
   }
 }
 
-/** Stepped integer pixel ellipse ring (dashed or solid) */
+/** Stepped integer pixel ellipse ring (optional dark outline) */
 export function pxRing(
   ctx: CanvasRenderingContext2D,
   cxIn: number,
@@ -122,35 +122,79 @@ export function pxRing(
   thickness = 1,
   aStart = 0,
   aEnd = Math.PI * 2,
-  rot = 0
+  rot = 0,
+  outlineCol?: string
 ) {
   const cx = Math.round(cxIn);
   const cy = Math.round(cyIn);
   const rx = Math.max(2, Math.round(rxIn));
   const ry = Math.max(2, Math.round(ryIn));
-  const steps = Math.max(24, Math.min(180, Math.round(Math.max(rx, ry) * 3.6)));
+  const steps = Math.max(24, Math.min(200, Math.round(Math.max(rx, ry) * 3.8)));
   const sz = Math.max(1, Math.round(thickness));
-  const off = Math.floor(sz / 2);
   const cosR = Math.cos(rot);
   const sinR = Math.sin(rot);
-  ctx.fillStyle = col;
-  let lastX = 99999;
-  let lastY = 99999;
-  for (let i = 0; i <= steps; i++) {
-    const a = aStart + ((aEnd - aStart) * i) / steps;
-    const lx = Math.cos(a) * rx;
-    const ly = Math.sin(a) * ry;
-    const px = Math.round(cx + lx * cosR - ly * sinR);
-    const py = Math.round(cy + lx * sinR + ly * cosR);
-    if (px !== lastX || py !== lastY) {
-      ctx.fillRect(px - off, py - off, sz, sz);
-      lastX = px;
-      lastY = py;
+
+  const drawPass = (stroke: string, pad: number) => {
+    const ps = sz + pad * 2;
+    const off = Math.floor(ps / 2);
+    ctx.fillStyle = stroke;
+    let lastX = 99999;
+    let lastY = 99999;
+    for (let i = 0; i <= steps; i++) {
+      const a = aStart + ((aEnd - aStart) * i) / steps;
+      const lx = Math.cos(a) * rx;
+      const ly = Math.sin(a) * ry;
+      const px = Math.round(cx + lx * cosR - ly * sinR);
+      const py = Math.round(cy + lx * sinR + ly * cosR);
+      if (px !== lastX || py !== lastY) {
+        ctx.fillRect(px - off, py - off, ps, ps);
+        lastX = px;
+        lastY = py;
+      }
     }
-  }
+  };
+  if (outlineCol) drawPass(outlineCol, 1);
+  drawPass(col, 0);
 }
 
-/** Bayer 4x4 Ordered-Dithered Dark Border Vignette (keeps center combat zone crystal clear!) */
+/** Tapered Crescent Sabre Slash Blade (thick bright center, razor 1px tips, dark ink outline) */
+export function pxCrescentSlash(
+  ctx: CanvasRenderingContext2D,
+  cxIn: number,
+  cyIn: number,
+  rIn: number,
+  maxThick: number,
+  rot: number,
+  colOuter: string,
+  colCore: string,
+  outlineCol = '#0b0108'
+) {
+  const cx = Math.round(cxIn);
+  const cy = Math.round(cyIn);
+  const r = Math.max(6, Math.round(rIn));
+  const steps = Math.max(26, Math.round(r * 2.2));
+  const span = 1.35;
+
+  const pass = (color: string, scale: number, extra: number) => {
+    ctx.fillStyle = color;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const a = rot - span + u * span * 2;
+      const taper = Math.sin(u * Math.PI); // 0 at tips, 1 in middle
+      const sz = Math.max(1, Math.round(taper * maxThick * scale) + extra);
+      const off = Math.floor(sz / 2);
+      const px = Math.round(cx + Math.cos(a) * r);
+      const py = Math.round(cy + Math.sin(a) * r);
+      ctx.fillRect(px - off, py - off, sz, sz);
+    }
+  };
+
+  pass(outlineCol, 1, 2);
+  pass(colOuter, 1, 0);
+  pass(colCore, 0.45, 0);
+}
+
+/** Dual-Tone Bayer 4x4 Ordered-Dithered Atmospheric Border Vignette (center combat zone stays 100% open!) */
 export function pxDitherVignette(
   ctx: CanvasRenderingContext2D,
   bw: number,
@@ -158,14 +202,13 @@ export function pxDitherVignette(
   focusX: number,
   focusY: number,
   clearR: number,
-  col: string,
+  darkCol: string,
+  rimCol: string,
   strength: number
 ) {
   if (strength <= 0.02) return;
-  ctx.fillStyle = col;
   const maxD = Math.max(bw, bh) * 0.72;
   const span = Math.max(16, maxD - clearR);
-  // Step by 2x2 micro-blocks when mobile or 1x1 cleanly — 1x1 is tiny at ~384x216 (<0.1ms using scan chunks or 2x2 step)
   const step = bw > 340 ? 2 : 1;
   for (let y = 0; y < bh; y += step) {
     const dy = y - focusY;
@@ -174,9 +217,11 @@ export function pxDitherVignette(
       const distSq = dx * dx + dy * dy * 1.25;
       if (distSq < clearR * clearR) continue;
       const d = Math.sqrt(distSq);
-      const t = Math.min(1, (d - clearR) / span) * strength;
+      const norm = Math.min(1, (d - clearR) / span);
+      const t = norm * strength;
       const bVal = BAYER4[(y >> (step > 1 ? 1 : 0)) & 3][(x >> (step > 1 ? 1 : 0)) & 3] / 16;
       if (t > bVal) {
+        ctx.fillStyle = norm < 0.36 ? rimCol : darkCol;
         ctx.fillRect(x, y, step, step);
       }
     }
@@ -214,6 +259,136 @@ export function pxDitherBlob(
   }
 }
 
+/** Flickering Multi-Tone Pixel Flame Pillar + Floating Ember Pixels */
+export function pxFlamePillar(
+  ctx: CanvasRenderingContext2D,
+  cxIn: number,
+  baseYIn: number,
+  widthIn: number,
+  heightIn: number,
+  frameIdx: number,
+  colOuter: string,
+  colMid: string,
+  colCore: string
+) {
+  const cx = Math.round(cxIn);
+  const by = Math.round(baseYIn);
+  const w = Math.max(6, Math.round(widthIn));
+  const h = Math.max(10, Math.round(heightIn));
+  for (let row = 0; row < h; row += 2) {
+    const u = row / h; // 0 bottom, 1 top
+    const wave = Math.round(Math.sin(u * 5 - frameIdx * 0.85 + cx * 0.3) * (1 + u * 3));
+    const span = Math.max(1, Math.round((w * 0.5) * (1 - u * 0.82) * (0.85 + 0.2 * Math.sin(u * 8 + frameIdx))));
+    const y = by - row;
+    // Dark outline edge
+    ctx.fillStyle = '#0c0207';
+    ctx.fillRect(cx + wave - span - 1, y, span * 2 + 2, 2);
+    // Outer flame
+    ctx.fillStyle = colOuter;
+    ctx.fillRect(cx + wave - span, y, span * 2, 2);
+    // Mid flame
+    if (span >= 3 && u < 0.82) {
+      const mSpan = Math.max(1, Math.round(span * 0.65));
+      ctx.fillStyle = colMid;
+      ctx.fillRect(cx + wave - mSpan, y, mSpan * 2, 2);
+    }
+    // White-hot core
+    if (span >= 4 && u < 0.55) {
+      const cSpan = Math.max(1, Math.round(span * 0.32));
+      ctx.fillStyle = colCore;
+      ctx.fillRect(cx + wave - cSpan, y, cSpan * 2, 2);
+    }
+  }
+  // Rising spark embers above pillar
+  for (let e = 0; e < 5; e++) {
+    const ep = ((frameIdx * 0.14 + e * 0.2) % 1);
+    const ex = cx + Math.round(Math.sin(e * 4.2 + frameIdx * 0.5) * (w * 0.55));
+    const ey = by - h - Math.round(ep * 18);
+    ctx.fillStyle = e % 2 === 0 ? colCore : colMid;
+    ctx.fillRect(ex, ey, 2, 2);
+  }
+}
+
+/** Multi-Ring Pixel Runic Magic Circle with Inner Star & Perimeter Runes */
+export function pxRunicCircle(
+  ctx: CanvasRenderingContext2D,
+  cxIn: number,
+  cyIn: number,
+  rxIn: number,
+  ryIn: number,
+  rot: number,
+  col1: string,
+  col2: string,
+  polySides = 6
+) {
+  const cx = Math.round(cxIn);
+  const cy = Math.round(cyIn);
+  const rx = Math.max(8, Math.round(rxIn));
+  const ry = Math.max(4, Math.round(ryIn));
+  pxRing(ctx, cx, cy, rx, ry, col1, 2, 0, Math.PI * 2, 0, '#07020c');
+  pxRing(ctx, cx, cy, Math.round(rx * 0.78), Math.round(ry * 0.78), col2, 1);
+  pxRing(ctx, cx, cy, Math.round(rx * 0.36), Math.round(ry * 0.36), col1, 1);
+  // Inscribed polygon
+  for (let k = 0; k < polySides; k++) {
+    const a1 = rot + (k * Math.PI * 2) / polySides;
+    const a2 = rot + ((k + 2) * Math.PI * 2) / polySides;
+    pxLine(
+      ctx,
+      cx + Math.cos(a1) * rx * 0.76,
+      cy + Math.sin(a1) * ry * 0.76,
+      cx + Math.cos(a2) * rx * 0.76,
+      cy + Math.sin(a2) * ry * 0.76,
+      col2,
+      1
+    );
+  }
+  // 12 Perimeter rune blocks
+  for (let g = 0; g < 12; g++) {
+    const ga = rot + (g * Math.PI * 2) / 12;
+    const gx = Math.round(cx + Math.cos(ga) * rx * 0.89);
+    const gy = Math.round(cy + Math.sin(ga) * ry * 0.89);
+    ctx.fillStyle = g % 2 === 0 ? col1 : col2;
+    ctx.fillRect(gx - 1, gy - 1, 2, 2);
+  }
+}
+
+/** Pixel Ground Impact Fissures + Flying Shatter Debris */
+export function pxCrater(
+  ctx: CanvasRenderingContext2D,
+  txIn: number,
+  tyIn: number,
+  rIn: number,
+  colRim: string,
+  colGlow: string,
+  progress: number
+) {
+  const tx = Math.round(txIn);
+  const ty = Math.round(tyIn);
+  const r = Math.max(8, Math.round(rIn * Math.min(1, progress * 1.4)));
+  const fade = progress > 0.7 ? Math.max(0, 1 - (progress - 0.7) / 0.3) : 1;
+  if (fade <= 0.05) return;
+  for (let f = 0; f < 8; f++) {
+    const fa = (f * Math.PI) / 4 + 0.25;
+    const len = r * (f % 2 === 0 ? 1 : 0.72);
+    const midX = tx + Math.cos(fa + 0.14) * len * 0.55;
+    const midY = ty + Math.sin(fa + 0.14) * len * 0.32;
+    const endX = tx + Math.cos(fa) * len;
+    const endY = ty + Math.sin(fa) * len * 0.56;
+    pxLine(ctx, tx, ty, midX, midY, colGlow, 2, '#09020a');
+    pxLine(ctx, midX, midY, endX, endY, colRim, 1);
+  }
+  // Ejecting rock & spark blocks
+  for (let d = 0; d < 10; d++) {
+    const da = (d / 10) * Math.PI * 2 + 0.4;
+    const dist = progress * r * 1.15;
+    const arcY = -Math.sin(Math.min(1, progress * 1.2) * Math.PI) * (14 + (d % 3) * 6);
+    const dx = Math.round(tx + Math.cos(da) * dist);
+    const dy = Math.round(ty + Math.sin(da) * dist * 0.52 + arcY);
+    pxRect(ctx, dx - 1, dy - 1, 3, 3, '#0a0208');
+    pxRect(ctx, dx, dy, 2, 2, d % 2 === 0 ? colGlow : colRim);
+  }
+}
+
 /** Jagged Pixel Lightning Bolt with dark ink outline + bright inner core */
 export function pxBolt(
   ctx: CanvasRenderingContext2D,
@@ -226,7 +401,7 @@ export function pxBolt(
   coreCol: string,
   jitter = 7
 ) {
-  const segs = 6;
+  const segs = 7;
   const dx = x1 - x0;
   const dy = y1 - y0;
   const len = Math.max(1, Math.hypot(dx, dy));
@@ -263,13 +438,13 @@ export function pxStar(ctx: CanvasRenderingContext2D, cxIn: number, cyIn: number
   ctx.fillRect(cx - 1, cy - 1, 3, 3);
 }
 
-/** Crisp 5-Pixel / Pixel-Cluster Sakura Blossom */
+/** Crisp 5-Pixel Sakura Blossom */
 export function pxSakura(ctx: CanvasRenderingContext2D, xIn: number, yIn: number, rIn: number, framePhase: number, petalCol: string, coreCol: string) {
   const x = Math.round(xIn);
   const y = Math.round(yIn);
   const r = Math.max(2, Math.round(rIn));
   for (let p = 0; p < 5; p++) {
-    const a = (p * Math.PI * 2) / 5 + framePhase * 0.45;
+    const a = (p * Math.PI * 2) / 5 + framePhase * 0.42;
     const px = Math.round(x + Math.cos(a) * r);
     const py = Math.round(y + Math.sin(a) * r);
     pxDisk(ctx, px, py, Math.max(1, Math.floor(r * 0.52)), Math.max(1, Math.floor(r * 0.52)), petalCol, '#240414');
@@ -302,12 +477,9 @@ export function pxSwordSprite(
   const gy = tipY - s * guardDist;
   const hx = tipX - c * len;
   const hy = tipY - s * len;
-  // Dark outlined pixel blade
   pxLine(ctx, tipX, tipY, gx, gy, bladeCol, 2, '#060312');
   pxLine(ctx, tipX, tipY, gx - c * 2, gy - s * 2, '#ffffff', 1);
-  // Crossguard
   pxLine(ctx, gx - px * 4, gy - py * 4, gx + px * 4, gy + py * 4, hiltCol, 2, '#060312');
-  // Handle + pommel
   pxLine(ctx, gx, gy, hx, hy, hiltCol, 1, '#060312');
   pxRect(ctx, hx - 1, hy - 1, 2, 2, '#ffffff');
 }
@@ -355,15 +527,53 @@ export function pxDragon(
   const hs = Math.sin(ha);
   const hpx = -hs;
   const hpy = hc;
-  // Horns
-  pxLine(ctx, head.x - hc * 2, head.y - hs * 2, head.x - hc * 10 - hpx * 8, head.y - hs * 10 - hpy * 8, hornCol, 2, '#0a0106');
-  pxLine(ctx, head.x - hc * 2, head.y - hs * 2, head.x - hc * 10 + hpx * 8, head.y - hs * 10 + hpy * 8, hornCol, 2, '#0a0106');
-  // Upper snout
-  pxLine(ctx, head.x, head.y - 1, head.x + hc * 10, head.y + hs * 10 - 1, bodyCol, 3, '#0a0106');
-  // Snapping lower jaw
-  const jawDrop = (Math.floor(stepEl / 132) % 2 === 0) ? 3 : 1;
-  pxLine(ctx, head.x, head.y + jawDrop, head.x + hc * 8, head.y + hs * 8 + jawDrop, bellyCol, 2, '#0a0106');
-  // Glowing eye pixel
+  pxLine(ctx, head.x - hc * 2, head.y - hs * 2, head.x - hc * 11 - hpx * 9, head.y - hs * 11 - hpy * 9, hornCol, 2, '#0a0106');
+  pxLine(ctx, head.x - hc * 2, head.y - hs * 2, head.x - hc * 11 + hpx * 9, head.y - hs * 11 + hpy * 9, hornCol, 2, '#0a0106');
+  pxLine(ctx, head.x, head.y - 1, head.x + hc * 11, head.y + hs * 11 - 1, bodyCol, 3, '#0a0106');
+  const jawDrop = (Math.floor(stepEl / 110) % 2 === 0) ? 3 : 1;
+  pxLine(ctx, head.x, head.y + jawDrop, head.x + hc * 9, head.y + hs * 9 + jawDrop, bellyCol, 2, '#0a0106');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(Math.round(head.x + hc * 3 - hpx * 2), Math.round(head.y + hs * 3 - hpy * 2), 2, 2);
+}
+
+/** Draw Corner Pixel Silhouette Horizon (Mountains / Ruins / Pillars framing outer edges without blocking center) */
+export function pxCornerHorizon(
+  ctx: CanvasRenderingContext2D,
+  bw: number,
+  bh: number,
+  barH: number,
+  colFill: string,
+  colRim: string,
+  kind: 'peaks' | 'pillars' | 'city' | 'clouds'
+) {
+  const botY = bh - barH;
+  if (kind === 'peaks') {
+    for (const [cx, h, w] of [[24, 34, 48], [bw - 26, 38, 52], [68, 22, 34], [bw - 72, 24, 36]] as [number, number, number][]) {
+      for (let row = 0; row < h; row += 2) {
+        const hw = Math.max(2, Math.round((row / h) * (w * 0.5)));
+        pxRect(ctx, cx - hw, botY - h + row, hw * 2, 2, colFill);
+      }
+      pxLine(ctx, cx - w * 0.5, botY, cx, botY - h, colRim, 1);
+      pxLine(ctx, cx, botY - h, cx + w * 0.5, botY, colRim, 1);
+    }
+  } else if (kind === 'pillars') {
+    for (const [px, pw, ph] of [[10, 12, 46], [28, 8, 30], [bw - 22, 12, 48], [bw - 38, 8, 32]] as [number, number, number][]) {
+      pxRect(ctx, px, botY - ph, pw, ph, colFill);
+      pxRect(ctx, px - 1, botY - ph, pw + 2, 2, colRim);
+      pxRect(ctx, px + 2, botY - ph + 6, Math.max(2, pw - 4), 2, colRim);
+    }
+  } else if (kind === 'city') {
+    for (const [px, pw, ph] of [[6, 14, 42], [22, 10, 28], [bw - 20, 14, 44], [bw - 34, 11, 30]] as [number, number, number][]) {
+      pxRect(ctx, px, botY - ph, pw, ph, colFill);
+      pxRect(ctx, px, botY - ph, pw, 1, colRim);
+      for (let wy = 4; wy < ph - 4; wy += 5) {
+        pxRect(ctx, px + 3, botY - ph + wy, 2, 2, colRim);
+        if (pw >= 12) pxRect(ctx, px + pw - 5, botY - ph + wy, 2, 2, colRim);
+      }
+    }
+  } else {
+    for (const [cx, rx, ry] of [[24, 24, 10], [bw - 28, 26, 11], [58, 16, 7], [bw - 62, 18, 8]] as [number, number, number][]) {
+      pxDisk(ctx, cx, botY - 4, rx, ry, colFill, colRim);
+    }
+  }
 }
