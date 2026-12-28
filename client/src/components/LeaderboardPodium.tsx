@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { REALMS, SKINS, TITLE_MAP, WEAPON_MAP, WEAPONS } from '../../../shared/gameData';
 import type { LeaderboardEntry, SectLeaderboardEntry } from '../../../shared/protocol';
 import { GlitchTitleBadge } from './GlitchTitleBadge';
@@ -24,63 +24,143 @@ function getMetricForTab(row: LeaderboardEntry, tab: LbTabId): { text: string; s
   return { text: `${fmtNum(row.combatPower)} LC`, short: `${fmtNum(row.combatPower)}`, color: '#f5c451' };
 }
 
-interface RankTheme {
-  rank: 1 | 2 | 3;
-  height: number;
-  width: string;
-  titleLabel: string;
-  topBg: string;
-  frontBg: string;
-  sideBg: string;
-  border: string;
-  accent: string;
-  glow: string;
-  spriteScale: number;
+interface PixelBlockPalette {
+  outline: string;
+  topLight: string;
+  topMid: string;
+  topRim: string;
+  frontHi: string;
+  frontMid: string;
+  frontDark: string;
+  sideMid: string;
+  sideDark: string;
+  trim: string;
 }
 
-const RANK_THEMES: Record<1 | 2 | 3, RankTheme> = {
+const PIXEL_BLOCK_THEMES: Record<1 | 2 | 3, PixelBlockPalette> = {
   1: {
-    rank: 1,
-    height: 112,
-    width: '36%',
-    titleLabel: 'TOP 1 · ĐỆ NHẤT',
-    topBg: 'linear-gradient(135deg, #fff1a8 0%, #f5c451 55%, #d9931a 100%)',
-    frontBg: 'linear-gradient(180deg, #b87c14 0%, #6e4509 48%, #2e1b04 100%)',
-    sideBg: 'linear-gradient(180deg, #754b08 0%, #3a2204 100%)',
-    border: '#ffe58f',
-    accent: '#ffd85c',
-    glow: 'rgba(245, 196, 81, 0.55)',
-    spriteScale: 1.78,
+    outline: '#090603',
+    topLight: '#fff3ad',
+    topMid: '#f5c451',
+    topRim: '#ffe58f',
+    frontHi: '#d49a22',
+    frontMid: '#9c6610',
+    frontDark: '#593405',
+    sideMid: '#724607',
+    sideDark: '#3c2103',
+    trim: '#ffe896',
   },
   2: {
-    rank: 2,
-    height: 76,
-    width: '31%',
-    titleLabel: 'TOP 2 · Á QUÂN',
-    topBg: 'linear-gradient(135deg, #e8f7ff 0%, #7dd3fc 55%, #38bdf8 100%)',
-    frontBg: 'linear-gradient(180deg, #27688a 0%, #163b54 54%, #0c1f30 100%)',
-    sideBg: 'linear-gradient(180deg, #16445e 0%, #0b2233 100%)',
-    border: '#bae6fd',
-    accent: '#7dd3fc',
-    glow: 'rgba(56, 189, 248, 0.45)',
-    spriteScale: 1.5,
+    outline: '#05080f',
+    topLight: '#e0f4ff',
+    topMid: '#7dd3fc',
+    topRim: '#bae6fd',
+    frontHi: '#428eb8',
+    frontMid: '#265c80',
+    frontDark: '#122f47',
+    sideMid: '#1a425e',
+    sideDark: '#0b2030',
+    trim: '#bae6fd',
   },
   3: {
-    rank: 3,
-    height: 58,
-    width: '31%',
-    titleLabel: 'TOP 3 · QUÝ QUÂN',
-    topBg: 'linear-gradient(135deg, #fed7aa 0%, #fb923c 55%, #c2591b 100%)',
-    frontBg: 'linear-gradient(180deg, #9a4419 0%, #59240b 55%, #2b1005 100%)',
-    sideBg: 'linear-gradient(180deg, #63290e 0%, #2d1105 100%)',
-    border: '#fdba74',
-    accent: '#fb923c',
-    glow: 'rgba(251, 146, 60, 0.42)',
-    spriteScale: 1.42,
+    outline: '#0b0503',
+    topLight: '#ffdfb8',
+    topMid: '#f2954b',
+    topRim: '#fdba74',
+    frontHi: '#ba5b22',
+    frontMid: '#7e3711',
+    frontDark: '#411805',
+    sideMid: '#592309',
+    sideDark: '#2c0f03',
+    trim: '#fed7aa',
   },
 };
 
-/** 3D Isometric Top-3 Pedestal Stage matching reference shape (#2 Left, #1 Tall Center, #3 Right) with Live Idle Sprites! */
+/** Draw a crisp, 100% pixel-aligned 3D isometric pedestal block with Bayer dithering & pixel brick seams */
+function drawPixelIsometricBlock(
+  ctx: CanvasRenderingContext2D,
+  frontX: number,
+  topY: number,
+  w: number,
+  h: number,
+  depth: number, // isometric bevel x-offset & y-lift
+  pal: PixelBlockPalette,
+  shimmerCol: number
+) {
+  // 1) Left Isometric Side Face (stepped pixel columns — ZERO jagged CSS skew bugs!)
+  for (let i = 0; i < depth; i++) {
+    const sx = frontX - depth + i;
+    const sy = topY - depth + i;
+    ctx.fillStyle = pal.outline;
+    ctx.fillRect(sx, sy - 1, 1, h + 2);
+    for (let py = 0; py < h; py++) {
+      const shade = py < 3 ? pal.sideMid : (sx + py) % 2 === 0 && py > h * 0.55 ? pal.sideDark : pal.sideMid;
+      ctx.fillStyle = shade;
+      ctx.fillRect(sx, sy + py, 1, 1);
+    }
+    // Crisp dark top & bottom pixel borders on side edge
+    ctx.fillStyle = pal.outline;
+    ctx.fillRect(sx, sy, 1, 1);
+    ctx.fillRect(sx, sy + h - 1, 1, 1);
+  }
+  // Left outer vertical outline
+  ctx.fillStyle = pal.outline;
+  ctx.fillRect(frontX - depth - 1, topY - depth, 1, h + 1);
+
+  // 2) Top Isometric Deck (stepped horizontal pixel rows — seamless edge alignment!)
+  for (let r = 0; r < depth; r++) {
+    const rowY = topY - depth + r;
+    const rowX = frontX - depth + r;
+    // Outer outline
+    ctx.fillStyle = pal.outline;
+    ctx.fillRect(rowX - 1, rowY, 1, 1);
+    ctx.fillRect(rowX + w, rowY, 1, 1);
+    // Dithered gold/silver/bronze isometric deck surface
+    for (let c = 0; c < w; c++) {
+      let col = pal.topMid;
+      if (r === 0) col = pal.outline;
+      else if (r === 1 || c === 0 || c === w - 1) col = pal.topLight;
+      else if (r === depth - 1) col = pal.topRim;
+      else if ((c + r) % 4 === 0 && r < depth * 0.5) col = pal.topLight;
+      ctx.fillStyle = col;
+      ctx.fillRect(rowX + c, rowY, 1, 1);
+    }
+  }
+
+  // 3) Front Face with Pixel Brick Shading, Bayer Checker Dithering & Stepped Gleam
+  ctx.fillStyle = pal.outline;
+  ctx.fillRect(frontX - 1, topY - 1, w + 2, h + 2);
+
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      let col = pal.frontMid;
+      if (py <= 1) col = pal.trim;
+      else if (py < h * 0.28) col = (px + py) % 2 === 0 ? pal.frontHi : pal.frontMid;
+      else if (py > h * 0.68) col = (px + py) % 2 === 0 ? pal.frontDark : pal.frontMid;
+
+      // Pixel brick stone seams on block sides
+      if ((py === Math.floor(h * 0.45) || py === Math.floor(h * 0.78)) && px > 2 && px < w - 3 && px % 5 !== 0) {
+        col = pal.frontDark;
+      }
+
+      // Stepped pixel diagonal shimmer band sweeping across front block!
+      const diag = px + Math.floor(py * 0.5);
+      if (diag >= shimmerCol && diag <= shimmerCol + 3 && py > 2 && py < h - 2) {
+        col = pal.topLight;
+      }
+
+      ctx.fillStyle = col;
+      ctx.fillRect(frontX + px, topY + py, 1, 1);
+    }
+  }
+
+  // Corner pixel rivets
+  ctx.fillStyle = pal.topLight;
+  ctx.fillRect(frontX + 2, topY + 3, 2, 2);
+  ctx.fillRect(frontX + w - 4, topY + 3, 2, 2);
+}
+
+/** 100% Pixel-Art 3D Top-3 Podium Stage (Canvas Pixel Diorama + Crisp Pixel Plaques) */
 export const LeaderboardPodium: React.FC<{
   tab: LbTabId;
   players: LeaderboardEntry[];
@@ -88,336 +168,357 @@ export const LeaderboardPodium: React.FC<{
   selfId: string;
   onInspectPlayer: (id: string) => void;
 }> = ({ tab, players, sects, selfId, onInspectPlayer }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const spriteImgRef = useRef<HTMLImageElement | null>(null);
+
   const isSect = tab === 'sect';
   const top3Players = players.slice(0, 3);
   const top3Sects = sects.slice(0, 3);
+  const hasData = isSect ? top3Sects.length > 0 : top3Players.length > 0;
 
-  if ((!isSect && top3Players.length === 0) || (isSect && top3Sects.length === 0)) {
-    return null;
-  }
+  // Visual podium layout matching reference: Left = #2, Center Tall = #1, Right = #3
+  const p2 = !isSect ? top3Players[1] : undefined;
+  const p1 = !isSect ? top3Players[0] : undefined;
+  const p3 = !isSect ? top3Players[2] : undefined;
+  const s2 = isSect ? top3Sects[1] : undefined;
+  const s1 = isSect ? top3Sects[0] : undefined;
+  const s3 = isSect ? top3Sects[2] : undefined;
 
-  // Visual podium arrangement strictly matches reference silhouette: Left = #2, Center = #1 (tallest), Right = #3
-  const slots: { rank: 1 | 2 | 3; idx: number }[] = [
-    { rank: 2, idx: 1 },
-    { rank: 1, idx: 0 },
-    { rank: 3, idx: 2 },
+  useEffect(() => {
+    if (!hasData) return;
+    if (!spriteImgRef.current) {
+      const img = new Image();
+      img.src = '/assets/sprites/cultivator_sheet.png?v=7';
+      spriteImgRef.current = img;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Logical pixel resolution (crisp pixel grid!)
+    const W = 336;
+    const H = 136;
+    if (canvas.width !== W) canvas.width = W;
+    if (canvas.height !== H) canvas.height = H;
+
+    let rafId = 0;
+    let lastDraw = 0;
+
+    // Fixed geometry matching the 3 columns (#2 left, #1 center tallest, #3 right)
+    const slots = [
+      { rank: 2 as const, frontX: 22, w: 84, h: 42, depth: 9, player: p2, sect: s2 },
+      { rank: 1 as const, frontX: 126, w: 92, h: 64, depth: 10, player: p1, sect: s1 },
+      { rank: 3 as const, frontX: 238, w: 84, h: 30, depth: 9, player: p3, sect: s3 },
+    ];
+    const baseY = 132;
+
+    const render = (now: number) => {
+      rafId = requestAnimationFrame(render);
+      // Throttle cleanly to ~16fps pixel cadence (authentic crisp stepped animation, ultra-light CPU!)
+      if (now - lastDraw < 62) return;
+      lastDraw = now;
+      const tick = Math.floor(now / 120);
+
+      ctx.imageSmoothingEnabled = false;
+
+      // 1) Crisp 3-Band Stepped Pixel Night Sky + Bayer Dither Bands
+      ctx.fillStyle = '#080c18';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#0d1428';
+      ctx.fillRect(0, 28, W, H - 28);
+      ctx.fillStyle = '#131d38';
+      ctx.fillRect(0, 66, W, H - 66);
+      // 1px checker dither along horizon bands
+      ctx.fillStyle = '#0d1428';
+      for (let x = 0; x < W; x += 2) ctx.fillRect(x, 27, 1, 1);
+      ctx.fillStyle = '#131d38';
+      for (let x = 0; x < W; x += 2) ctx.fillRect(x, 65, 1, 1);
+
+      // 2) Twinkling Pixel Cross-Stars (+)
+      const stars = [
+        [24, 14], [68, 9], [106, 22], [156, 11], [198, 17], [248, 12], [296, 18], [316, 36], [42, 42], [218, 34],
+      ];
+      stars.forEach(([sx, sy], i) => {
+        const blink = (tick + i * 3) % 10;
+        ctx.fillStyle = blink < 2 ? '#fff3ad' : blink < 5 ? '#72ffe0' : '#42527a';
+        ctx.fillRect(sx, sy, 1, 1);
+        if (blink < 2) {
+          ctx.fillRect(sx - 1, sy, 3, 1);
+          ctx.fillRect(sx, sy - 1, 1, 3);
+        }
+      });
+
+      // 3) Distant Pixel Mountain Silhouette & Floating Pixel Clouds
+      ctx.fillStyle = '#090f20';
+      for (let x = 0; x < W; x += 2) {
+        const mh = Math.floor(14 + Math.sin(x * 0.04) * 7 + Math.cos(x * 0.09) * 4);
+        ctx.fillRect(x, baseY - mh, 2, mh);
+      }
+
+      // 4) Pixel Rotating Bagua Halo Behind Top 1 (Stepped pixel squares — ZERO circle blur!)
+      const c1X = 126 + Math.floor(92 / 2) - 5;
+      const c1TopDeckY = baseY - 64 - 5;
+      const haloCY = c1TopDeckY - 29;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + (tick * 0.08);
+        const rx = Math.round(c1X + Math.cos(a) * 32);
+        const ry = Math.round(haloCY + Math.sin(a) * 26);
+        ctx.fillStyle = i % 2 === 0 ? '#f5c451' : '#ffe896';
+        ctx.fillRect(rx - 1, ry - 1, 2, 2);
+      }
+
+      // 5) Rising Pixel Qi Embers around Top 3
+      for (let p = 0; p < 12; p++) {
+        const px = (p * 29 + 18) % (W - 20);
+        const py = H - 8 - ((tick * 2 + p * 17) % (H - 18));
+        ctx.fillStyle = p % 3 === 0 ? '#ffe58f' : p % 2 === 0 ? '#72ffe0' : '#7dd3fc';
+        ctx.fillRect(px, py, 2, 2);
+      }
+
+      // 6) Draw Pedestal #2 (Left), #3 (Right), #1 (Center Front) + Pixel Idle Skins!
+      const spriteImg = spriteImgRef.current;
+      const idleFrame = Math.floor(now / 220) % 4;
+
+      const drawOrder = [slots[0], slots[2], slots[1]];
+      for (const s of drawOrder) {
+        if (!s.player && !s.sect) continue;
+        const topY = baseY - s.h;
+        const pal = PIXEL_BLOCK_THEMES[s.rank];
+        const shimmerCol = ((tick * 3 + s.rank * 35) % (s.w + 90)) - 20;
+
+        drawPixelIsometricBlock(ctx, s.frontX, topY, s.w, s.h, s.depth, pal, shimmerCol);
+
+        // Center of isometric top deck
+        const deckCenterX = Math.round(s.frontX - s.depth * 0.5 + s.w * 0.5);
+        const deckCenterY = Math.round(topY - s.depth * 0.45);
+
+        // Crisp dark pixel shadow oval directly beneath standing character
+        ctx.fillStyle = '#070912';
+        ctx.fillRect(deckCenterX - 11, deckCenterY - 1, 22, 3);
+        ctx.fillRect(deckCenterX - 8, deckCenterY - 2, 16, 5);
+
+        if (s.player && spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0) {
+          const skinIdx = Math.max(0, SKINS.findIndex((sk) => sk.id === s.player!.skinId));
+          // Standing cleanly centered ON the pedestal deck!
+          const drawX = Math.round(deckCenterX - 28);
+          const drawY = Math.round(deckCenterY - 51);
+          ctx.drawImage(spriteImg, idleFrame * 56, skinIdx * 56, 56, 56, drawX, drawY, 56, 56);
+        } else if (s.sect) {
+          // Carved glowing Pixel Sect Banner Totem standing atop pedestal
+          const bx = deckCenterX;
+          const by = deckCenterY;
+          ctx.fillStyle = '#070a14';
+          ctx.fillRect(bx - 12, by - 36, 24, 34);
+          ctx.fillStyle = pal.frontMid;
+          ctx.fillRect(bx - 10, by - 34, 20, 30);
+          ctx.fillStyle = pal.topLight;
+          ctx.fillRect(bx - 8, by - 30, 16, 2);
+          ctx.fillRect(bx - 4, by - 24, 8, 12);
+          ctx.fillStyle = '#f5c451';
+          ctx.fillRect(bx - 2, by - 22, 4, 8);
+        }
+
+        // Pixel Engraved Rank Number cleanly inside upper center of front block
+        const numX = Math.round(s.frontX + s.w * 0.5);
+        const numY = Math.round(topY + Math.min(20, s.h * 0.42));
+        ctx.font = 'bold 14px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = pal.outline;
+        ctx.fillText(`#${s.rank}`, numX + 1, numY + 1);
+        ctx.fillStyle = pal.topLight;
+        ctx.fillText(`#${s.rank}`, numX, numY);
+      }
+
+      // Pixel floor trim strip across bottom
+      ctx.fillStyle = '#050811';
+      ctx.fillRect(0, H - 4, W, 4);
+      ctx.fillStyle = '#253152';
+      ctx.fillRect(0, H - 4, W, 1);
+    };
+
+    rafId = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(rafId);
+  }, [hasData, p1, p2, p3, s1, s2, s3]);
+
+  if (!hasData) return null;
+
+  const colItems = [
+    { rank: 2 as const, p: p2, s: s2 },
+    { rank: 1 as const, p: p1, s: s1 },
+    { rank: 3 as const, p: p3, s: s3 },
   ];
 
-  return (
-    <div className="vmt-podium-stage">
-      {/* Ambient Animated Cosmic Spotlights & Drifting Spirit Sparkles */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background:
-            'radial-gradient(circle at 50% 42%, rgba(245, 196, 81, 0.16) 0%, transparent 45%), radial-gradient(circle at 18% 60%, rgba(56, 189, 248, 0.12) 0%, transparent 34%), radial-gradient(circle at 82% 64%, rgba(251, 146, 60, 0.12) 0%, transparent 34%)',
-        }}
-      />
-      {[
-        { left: '16%', top: '16%', col: '#7dd3fc', delay: '0s' },
-        { left: '34%', top: '10%', col: '#fde047', delay: '0.5s' },
-        { left: '50%', top: '6%', col: '#fff1a8', delay: '1.1s' },
-        { left: '68%', top: '14%', col: '#fde047', delay: '0.3s' },
-        { left: '84%', top: '20%', col: '#fdba74', delay: '0.9s' },
-      ].map((sp, i) => (
-        <span
-          key={i}
-          className="vmt-podium-sparkle"
-          style={{
-            position: 'absolute',
-            left: sp.left,
-            top: sp.top,
-            width: 5,
-            height: 5,
-            background: sp.col,
-            boxShadow: `0 0 8px ${sp.col}`,
-            animationDelay: sp.delay,
-            pointerEvents: 'none',
-          }}
-        />
-      ))}
+  const colPal = {
+    1: { border: '#ffe58f', bg: '#3b2607', txt: '#ffe896', crownBg: '#f5c451', crownTxt: '#1a1102' },
+    2: { border: '#bae6fd', bg: '#132d46', txt: '#bae6fd', crownBg: '#7dd3fc', crownTxt: '#061523' },
+    3: { border: '#fdba74', bg: '#3c1b09', txt: '#fed7aa', crownBg: '#f2954b', crownTxt: '#1e0b03' },
+  };
 
+  return (
+    <div className="vmt-podium-stage" style={{ padding: 0 }}>
+      {/* Top 3 Pixel Nameplate Header Strip (Crisp Stepped Pixel Plaques above pedestals!) */}
       <div
         style={{
-          position: 'relative',
-          zIndex: 2,
-          display: 'flex',
-          alignItems: 'flex-end',
-          justifyContent: 'center',
+          display: 'grid',
+          gridTemplateColumns: '1fr 1.1fr 1fr',
           gap: 6,
-          paddingTop: 12,
+          padding: '10px 8px 4px',
+          background: '#080c18',
+          borderBottom: '2px solid #202a46',
+          alignItems: 'end',
         }}
       >
-        {slots.map(({ rank, idx }) => {
-          const theme = RANK_THEMES[rank];
-          const pRow = !isSect ? top3Players[idx] : undefined;
-          const sRow = isSect ? top3Sects[idx] : undefined;
-
-          if (!pRow && !sRow) {
-            return <div key={rank} style={{ width: theme.width }} />;
-          }
-
-          const skinIdx = pRow ? Math.max(0, SKINS.findIndex((s) => s.id === pRow.skinId)) : 0;
-          const skinDef = SKINS[skinIdx] || SKINS[0];
-          const realmDef = pRow ? REALMS[Math.min(REALMS.length - 1, pRow.realmId || 0)] : null;
-          const metric = pRow ? getMetricForTab(pRow, tab) : null;
-          const canInspect = Boolean(pRow && pRow.online && pRow.id !== selfId);
-          const titleDef = pRow ? TITLE_MAP[pRow.titleId] : undefined;
+        {colItems.map(({ rank, p, s }) => {
+          const pal = colPal[rank];
+          if (!p && !s) return <div key={rank} />;
+          const rDef = p ? REALMS[Math.min(REALMS.length - 1, p.realmId || 0)] : null;
+          const titleDef = p ? TITLE_MAP[p.titleId] : undefined;
+          const canInspect = Boolean(p && p.online && p.id !== selfId);
 
           return (
             <div
               key={rank}
               className={`vmt-podium-col rank-${rank}`}
               onClick={() => {
-                if (canInspect && pRow) onInspectPlayer(pRow.id);
+                if (canInspect && p) onInspectPlayer(p.id);
               }}
-              title={canInspect ? 'Bấm để xem Hồ Sơ cao thủ này' : undefined}
               style={{
-                width: theme.width,
-                minWidth: 96,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
+                gap: 3,
                 cursor: canInspect ? 'pointer' : 'default',
-                position: 'relative',
+                textAlign: 'center',
+                minWidth: 0,
               }}
             >
-              {/* Floating Crown / Medallion + Player Name + Title above Pedestal */}
               <div
+                className={rank === 1 ? `vmt-px-tag-badge vmt-podium-crown` : 'vmt-px-tag-badge'}
                 style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 2,
-                  marginBottom: 4,
-                  textAlign: 'center',
+                  background: pal.crownBg,
+                  borderColor: '#ffffff',
+                  color: pal.crownTxt,
+                  fontSize: rank === 1 ? 11 : 10,
                 }}
               >
-                <div
-                  className={rank === 1 ? 'vmt-podium-crown' : ''}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: rank === 1 ? 11 : 10,
-                    fontWeight: 800,
-                    color: rank === 1 ? '#1a1102' : '#08101c',
-                    background: theme.accent,
-                    padding: '1px 7px',
-                    border: `1.5px solid #ffffff`,
-                    boxShadow: `0 0 12px ${theme.glow}`,
-                  }}
-                >
-                  {rank === 1 && <PixelIcon name="crown" size={11} />}
-                  <span>#{rank}</span>
-                </div>
-
-                <div
-                  style={{
-                    fontSize: rank === 1 ? 13 : 11.5,
-                    fontWeight: 800,
-                    color: '#ffffff',
-                    textShadow: `0 2px 0 #000, 0 0 10px ${theme.glow}`,
-                    maxWidth: '100%',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    padding: '0 4px',
-                  }}
-                >
-                  {pRow ? pRow.name : sRow?.name}
-                </div>
-
-                {pRow && titleDef?.glitch && (
-                  <div style={{ transform: 'scale(0.86)', transformOrigin: 'center' }}>
-                    <GlitchTitleBadge
-                      text={titleDef.name}
-                      compact
-                      seedKey={pRow.id}
-                      variant={titleDef.glitchStyle}
-                    />
-                  </div>
-                )}
-
-                {pRow && realmDef && (
-                  <span
-                    style={{
-                      fontSize: 9.5,
-                      fontWeight: 700,
-                      color: realmDef.badgeColor,
-                      background: 'rgba(8, 12, 24, 0.85)',
-                      border: `1px solid ${realmDef.badgeColor}`,
-                      padding: '0 5px',
-                    }}
-                  >
-                    Lv.{pRow.level || 1} · {realmDef.name}
-                  </span>
-                )}
-
-                {sRow && (
-                  <span style={{ fontSize: 10, color: '#a8b7d9' }}>
-                    Tông chủ: {sRow.leaderName}
-                  </span>
-                )}
+                {rank === 1 && <PixelIcon name="crown" size={11} />}
+                <span>TOP {rank}</span>
               </div>
 
-              {/* Character Standing on Top of Pedestal (Live Animated 4-Frame Skin Idle Sprite!) */}
               <div
                 style={{
-                  position: 'relative',
-                  width: 96,
-                  height: rank === 1 ? 94 : 80,
-                  display: 'flex',
-                  alignItems: 'flex-end',
-                  justifyContent: 'center',
-                  marginBottom: -10,
-                  zIndex: 3,
+                  fontSize: rank === 1 ? 13 : 11.5,
+                  fontWeight: 800,
+                  color: '#ffffff',
+                  textShadow: '0 2px 0 #000',
+                  maxWidth: '100%',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                {/* Rotating Halo Behind Top 1 */}
-                {rank === 1 && (
-                  <div
-                    className="vmt-podium-aura-spin"
-                    style={{
-                      position: 'absolute',
-                      width: 78,
-                      height: 78,
-                      bottom: 12,
-                      borderRadius: '50%',
-                      border: '2px dashed rgba(255, 224, 102, 0.55)',
-                      boxShadow: `0 0 22px ${skinDef.accent}66`,
-                      pointerEvents: 'none',
-                    }}
-                  />
-                )}
-
-                {pRow ? (
-                  <div
-                    style={{
-                      width: 56,
-                      height: 56,
-                      transform: `scale(${theme.spriteScale})`,
-                      transformOrigin: 'bottom center',
-                      filter: `drop-shadow(0 0 8px ${theme.glow}) drop-shadow(0 4px 2px rgba(0,0,0,0.85))`,
-                    }}
-                  >
-                    <div
-                      className="vmt-skin-idle"
-                      style={{
-                        backgroundPositionY: `${-skinIdx * 56}px`,
-                      }}
-                    />
-                  </div>
-                ) : (
-                  /* Sect Crest Podium Totem for Sect Leaderboard tab */
-                  <div
-                    className="vmt-podium-crown"
-                    style={{
-                      width: 56,
-                      height: 58,
-                      marginBottom: 14,
-                      background: 'linear-gradient(180deg, #1b2747 0%, #0d1324 100%)',
-                      border: `2px solid ${theme.border}`,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      boxShadow: `0 0 18px ${theme.glow}`,
-                    }}
-                  >
-                    <PixelIcon name="tongmon" size={26} />
-                    <span style={{ fontSize: 9, color: theme.accent, fontWeight: 700, marginTop: 2 }}>
-                      {sRow?.memberCount || 0} đệ tử
-                    </span>
-                  </div>
-                )}
+                {p ? p.name : s?.name}
               </div>
 
-              {/* 3D Isometric Extruded Pedestal Block (Left Depth Side + Chamfered Top Face + Luminous Front Face!) */}
-              <div style={{ position: 'relative', width: '100%', paddingLeft: 12 }}>
-                {/* Top Isometric Surface */}
-                <div
-                  style={{
-                    height: 14,
-                    background: theme.topBg,
-                    borderTop: `2px solid ${theme.border}`,
-                    borderLeft: `2px solid ${theme.border}`,
-                    borderRight: `2px solid ${theme.border}`,
-                    transform: 'skewX(36deg)',
-                    transformOrigin: 'bottom left',
-                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.65), 0 -4px 16px ${theme.glow}`,
-                  }}
-                />
-
-                {/* Main 3D Front & Left Side Row */}
-                <div style={{ position: 'relative', display: 'flex' }}>
-                  {/* 3D Left Side Shadow Face (chamfered vertical block matching reference angle!) */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: -10,
-                      top: -14,
-                      width: 10,
-                      height: theme.height,
-                      background: theme.sideBg,
-                      borderLeft: `2px solid ${theme.border}`,
-                      borderBottom: `2px solid ${theme.border}`,
-                      transform: 'skewY(48deg)',
-                      transformOrigin: 'top right',
-                    }}
+              {p && titleDef?.glitch && (
+                <div style={{ transform: 'scale(0.84)', transformOrigin: 'center' }}>
+                  <GlitchTitleBadge
+                    text={titleDef.name}
+                    compact
+                    seedKey={p.id}
+                    variant={titleDef.glitchStyle}
                   />
-
-                  {/* Glowing 3D Front Face */}
-                  <div
-                    className="vmt-podium-front"
-                    style={{
-                      width: '100%',
-                      height: theme.height,
-                      background: theme.frontBg,
-                      border: `2px solid ${theme.border}`,
-                      boxShadow: `inset 0 2px 0 rgba(255,255,255,0.28), 0 0 18px ${theme.glow}`,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 4,
-                      padding: '6px 4px',
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: rank === 1 ? 26 : 20,
-                        fontWeight: 900,
-                        color: theme.border,
-                        textShadow: '0 3px 0 rgba(0,0,0,0.72)',
-                        lineHeight: 1,
-                      }}
-                    >
-                      {rank}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 11.5,
-                        fontWeight: 800,
-                        color: '#ffffff',
-                        background: 'rgba(6, 9, 18, 0.72)',
-                        border: `1px solid ${theme.border}`,
-                        padding: '2px 7px',
-                        textShadow: '0 1px 0 #000',
-                      }}
-                    >
-                      {metric ? metric.short : `${fmtNum(sRow?.totalCombatPower || 0)} LC`}
-                    </div>
-                    {pRow && (
-                      <div style={{ fontSize: 9.5, color: 'rgba(235, 245, 255, 0.85)' }}>
-                        {(WEAPON_MAP[pRow.weaponId || 'kiem'] || WEAPONS[0]).name}
-                        {pRow.online ? ' · Online' : ''}
-                      </div>
-                    )}
-                  </div>
                 </div>
+              )}
+
+              {p && rDef && (
+                <span
+                  className="px-tag"
+                  style={{
+                    fontSize: 9.5,
+                    color: rDef.badgeColor,
+                    borderColor: rDef.badgeColor,
+                    background: '#080c18',
+                  }}
+                >
+                  Lv.{p.level || 1} · {rDef.name}
+                </span>
+              )}
+
+              {s && (
+                <span style={{ fontSize: 10, color: '#9aa8c7' }}>
+                  {s.leaderName} · {s.memberCount} đệ tử
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* True 100% Pixel-Art 3D Isometric Pedestal & Idle Skin Canvas Stage */}
+      <div style={{ position: 'relative', width: '100%', background: '#080c18' }}>
+        <canvas
+          ref={canvasRef}
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            aspectRatio: '336 / 136',
+            imageRendering: 'pixelated',
+          }}
+        />
+        {/* Invisible clickable column hitboxes over Top 2, Top 1, Top 3 */}
+        <div style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: '1fr 1.1fr 1fr' }}>
+          {colItems.map(({ rank, p }) => {
+            const canInspect = Boolean(p && p.online && p.id !== selfId);
+            return (
+              <div
+                key={rank}
+                onClick={() => {
+                  if (canInspect && p) onInspectPlayer(p.id);
+                }}
+                title={canInspect ? `Bấm xem hồ sơ ${p?.name}` : undefined}
+                style={{ cursor: canInspect ? 'pointer' : 'default' }}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Crisp Pixel Stat Plaques Footer beneath the 3 Pedestals (zero overlap, 100% pixel!) */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1.1fr 1fr',
+          gap: 6,
+          padding: '6px 8px 8px',
+          background: '#090e1c',
+          borderTop: '2px solid #253152',
+        }}
+      >
+        {colItems.map(({ rank, p, s }) => {
+          const pal = colPal[rank];
+          if (!p && !s) return <div key={rank} />;
+          const metric = p ? getMetricForTab(p, tab) : null;
+          const weap = p ? (WEAPON_MAP[p.weaponId || 'kiem'] || WEAPONS[0]).name : '';
+          return (
+            <div
+              key={rank}
+              style={{
+                border: `2px solid ${pal.border}`,
+                background: pal.bg,
+                padding: '4px 6px',
+                textAlign: 'center',
+                boxShadow: 'inset 0 -2px 0 rgba(0,0,0,0.45)',
+              }}
+            >
+              <div style={{ fontSize: 12, fontWeight: 800, color: '#ffffff', textShadow: '0 1px 0 #000' }}>
+                {metric ? metric.text : `${fmtNum(s?.totalCombatPower || 0)} LC`}
+              </div>
+              <div style={{ fontSize: 9.5, color: pal.txt, marginTop: 1 }}>
+                {p ? `${weap}${p.online ? ' · ● Onl' : ''}` : `Lv TB: ${s?.avgLevel || 1}`}
               </div>
             </div>
           );

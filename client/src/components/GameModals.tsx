@@ -2144,6 +2144,34 @@ export const GameModals: React.FC<Props> = ({
                   ))}
                 </div>
 
+                {/* Self Rank Summary Strip (if player is ranked in top 60) */}
+                {lbTab !== 'sect' && (() => {
+                  const myIdx = sorted.findIndex((r) => r.id === self.id);
+                  if (myIdx === -1) return null;
+                  const myRow = sorted[myIdx];
+                  return (
+                    <div
+                      className="px-box px-box-jade"
+                      style={{
+                        padding: '6px 10px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                        fontSize: 11.5,
+                      }}
+                    >
+                      <span>
+                        Vị trí của bạn: <strong style={{ color: '#ffe27a' }}>Hạng #{myIdx + 1}</strong> · {myRow.name}
+                      </span>
+                      <span style={{ color: '#72ffe0', fontWeight: 700 }}>
+                        Lv.{myRow.level || 1} · {fmtNum(myRow.combatPower)} Lực Chiến
+                      </span>
+                    </div>
+                  );
+                })()}
+
                 {lbTab === 'sect' ? (
                   sectLeaderboard.length === 0 ? (
                     <div style={{ color: '#9aa8c7', fontSize: 13 }}>Chưa có dữ liệu Tông Môn.</div>
