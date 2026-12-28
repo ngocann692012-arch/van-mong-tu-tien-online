@@ -143,10 +143,10 @@ function drawPixelIsometricBlock(
         col = pal.frontDark;
       }
 
-      // Stepped pixel diagonal shimmer band sweeping across front block!
+      // Stepped pixel diagonal shimmer band sweeping across front block (subtle so #rank stays crystal clear!)
       const diag = px + Math.floor(py * 0.5);
-      if (diag >= shimmerCol && diag <= shimmerCol + 3 && py > 2 && py < h - 2) {
-        col = pal.topLight;
+      if (diag >= shimmerCol && diag <= shimmerCol + 2 && py > 2 && py < h - 2 && Math.abs(px - w * 0.5) > 13) {
+        col = pal.topMid;
       }
 
       ctx.fillStyle = col;
@@ -322,11 +322,12 @@ export const LeaderboardPodium: React.FC<{
 
         // Pixel Engraved Rank Number cleanly inside upper center of front block
         const numX = Math.round(s.frontX + s.w * 0.5);
-        const numY = Math.round(topY + Math.min(20, s.h * 0.42));
+        const numY = Math.round(topY + Math.min(21, s.h * 0.45));
         ctx.font = 'bold 14px monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = pal.outline;
         ctx.fillText(`#${s.rank}`, numX + 1, numY + 1);
+        ctx.fillText(`#${s.rank}`, numX - 1, numY);
         ctx.fillStyle = pal.topLight;
         ctx.fillText(`#${s.rank}`, numX, numY);
       }
@@ -351,22 +352,22 @@ export const LeaderboardPodium: React.FC<{
   ];
 
   const colPal = {
-    1: { border: '#ffe58f', bg: '#3b2607', txt: '#ffe896', crownBg: '#f5c451', crownTxt: '#1a1102' },
-    2: { border: '#bae6fd', bg: '#132d46', txt: '#bae6fd', crownBg: '#7dd3fc', crownTxt: '#061523' },
-    3: { border: '#fdba74', bg: '#3c1b09', txt: '#fed7aa', crownBg: '#f2954b', crownTxt: '#1e0b03' },
+    1: { border: '#f5c451', bg: '#1e1607', txt: '#ffe896', crownBg: '#f5c451', crownTxt: '#1a1102' },
+    2: { border: '#7dd3fc', bg: '#0c1b2c', txt: '#bae6fd', crownBg: '#7dd3fc', crownTxt: '#061523' },
+    3: { border: '#fb923c', bg: '#211208', txt: '#fed7aa', crownBg: '#f2954b', crownTxt: '#1e0b03' },
   };
 
   return (
     <div className="vmt-podium-stage" style={{ padding: 0 }}>
-      {/* Top 3 Pixel Nameplate Header Strip (Crisp Stepped Pixel Plaques above pedestals!) */}
+      {/* Top 3 Pixel Nameplate Header Strip */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1.1fr 1fr',
-          gap: 6,
-          padding: '10px 8px 4px',
-          background: '#080c18',
-          borderBottom: '2px solid #202a46',
+          gridTemplateColumns: '1fr 1.12fr 1fr',
+          gap: 8,
+          padding: '10px 10px 6px',
+          background: '#090e1c',
+          borderBottom: '2px solid #263354',
           alignItems: 'end',
         }}
       >
@@ -388,29 +389,30 @@ export const LeaderboardPodium: React.FC<{
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 3,
+                gap: 4,
                 cursor: canInspect ? 'pointer' : 'default',
                 textAlign: 'center',
                 minWidth: 0,
               }}
             >
               <div
-                className={rank === 1 ? `vmt-px-tag-badge vmt-podium-crown` : 'vmt-px-tag-badge'}
+                className={rank === 1 ? 'vmt-px-tag-badge vmt-podium-crown' : 'vmt-px-tag-badge'}
                 style={{
                   background: pal.crownBg,
                   borderColor: '#ffffff',
                   color: pal.crownTxt,
-                  fontSize: rank === 1 ? 11 : 10,
+                  fontSize: rank === 1 ? 12 : 11,
+                  letterSpacing: '0.4px',
                 }}
               >
-                {rank === 1 && <PixelIcon name="crown" size={11} />}
+                {rank === 1 && <PixelIcon name="crown" size={12} />}
                 <span>TOP {rank}</span>
               </div>
 
               <div
                 style={{
-                  fontSize: rank === 1 ? 13 : 11.5,
-                  fontWeight: 800,
+                  fontSize: rank === 1 ? 14.5 : 13,
+                  fontWeight: 700,
                   color: '#ffffff',
                   textShadow: '0 2px 0 #000',
                   maxWidth: '100%',
@@ -423,7 +425,7 @@ export const LeaderboardPodium: React.FC<{
               </div>
 
               {p && titleDef?.glitch && (
-                <div style={{ transform: 'scale(0.84)', transformOrigin: 'center' }}>
+                <div style={{ transform: 'scale(0.92)', transformOrigin: 'center' }}>
                   <GlitchTitleBadge
                     text={titleDef.name}
                     compact
@@ -437,10 +439,13 @@ export const LeaderboardPodium: React.FC<{
                 <span
                   className="px-tag"
                   style={{
-                    fontSize: 9.5,
+                    fontSize: 11,
+                    fontWeight: 600,
                     color: rDef.badgeColor,
                     borderColor: rDef.badgeColor,
-                    background: '#080c18',
+                    background: '#0b1120',
+                    padding: '2px 7px',
+                    fontVariantNumeric: 'tabular-nums',
                   }}
                 >
                   Lv.{p.level || 1} · {rDef.name}
@@ -448,7 +453,7 @@ export const LeaderboardPodium: React.FC<{
               )}
 
               {s && (
-                <span style={{ fontSize: 10, color: '#9aa8c7' }}>
+                <span style={{ fontSize: 11, color: '#b8c6e6' }}>
                   {s.leaderName} · {s.memberCount} đệ tử
                 </span>
               )}
@@ -469,8 +474,7 @@ export const LeaderboardPodium: React.FC<{
             imageRendering: 'pixelated',
           }}
         />
-        {/* Invisible clickable column hitboxes over Top 2, Top 1, Top 3 */}
-        <div style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: '1fr 1.1fr 1fr' }}>
+        <div style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: '1fr 1.12fr 1fr' }}>
           {colItems.map(({ rank, p }) => {
             const canInspect = Boolean(p && p.online && p.id !== selfId);
             return (
@@ -487,15 +491,15 @@ export const LeaderboardPodium: React.FC<{
         </div>
       </div>
 
-      {/* Crisp Pixel Stat Plaques Footer beneath the 3 Pedestals (zero overlap, 100% pixel!) */}
+      {/* Crisp Pixel Stat Plaques Footer beneath the 3 Pedestals */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1.1fr 1fr',
-          gap: 6,
-          padding: '6px 8px 8px',
+          gridTemplateColumns: '1fr 1.12fr 1fr',
+          gap: 8,
+          padding: '8px 10px 10px',
           background: '#090e1c',
-          borderTop: '2px solid #253152',
+          borderTop: '2px solid #263354',
         }}
       >
         {colItems.map(({ rank, p, s }) => {
@@ -509,16 +513,26 @@ export const LeaderboardPodium: React.FC<{
               style={{
                 border: `2px solid ${pal.border}`,
                 background: pal.bg,
-                padding: '4px 6px',
+                padding: '6px 8px',
                 textAlign: 'center',
                 boxShadow: 'inset 0 -2px 0 rgba(0,0,0,0.45)',
               }}
             >
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#ffffff', textShadow: '0 1px 0 #000' }}>
+              <div
+                style={{
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: '#ffffff',
+                  fontFamily: 'var(--font-mono-px)',
+                  letterSpacing: '0.5px',
+                  fontVariantNumeric: 'tabular-nums',
+                  lineHeight: 1.15,
+                }}
+              >
                 {metric ? metric.text : `${fmtNum(s?.totalCombatPower || 0)} LC`}
               </div>
-              <div style={{ fontSize: 9.5, color: pal.txt, marginTop: 1 }}>
-                {p ? `${weap}${p.online ? ' · ● Onl' : ''}` : `Lv TB: ${s?.avgLevel || 1}`}
+              <div style={{ fontSize: 11, color: pal.txt, marginTop: 2 }}>
+                {p ? `${weap}${p.online ? ' · ● Online' : ''}` : `Lv TB: ${s?.avgLevel || 1}`}
               </div>
             </div>
           );

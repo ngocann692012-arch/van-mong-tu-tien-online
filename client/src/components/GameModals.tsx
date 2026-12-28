@@ -2103,11 +2103,11 @@ export const GameModals: React.FC<Props> = ({
               n >= 1_000_000_000 ? `${(n / 1_000_000_000).toFixed(2)}B` : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1_000 ? `${(n / 1000).toFixed(1)}K` : String(n);
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#9aa8c7', flexWrap: 'wrap', gap: 6 }}>
-                  <span>Bảng Phong Thần 7 Mục (Admin ẩn danh không lên BXH).</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, color: '#b8c7e8', flexWrap: 'wrap', gap: 6 }}>
+                  <span style={{ fontWeight: 600 }}>Bảng Phong Thần · 7 Hạng Mục</span>
                   <button
                     className="px-btn"
-                    style={{ padding: '3px 8px', fontSize: 11 }}
+                    style={{ padding: '4px 10px', fontSize: 12 }}
                     onClick={() => {
                       sfx.click();
                       onSend({ type: 'get_leaderboard' });
@@ -2118,11 +2118,11 @@ export const GameModals: React.FC<Props> = ({
                 </div>
 
                 {/* 7 Leaderboard Category Tabs */}
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                   {(
                     [
                       ['power', 'Lực Chiến'],
-                      ['level', '* Cấp Độ'],
+                      ['level', 'Cấp Độ'],
                       ['pvp', 'PvP'],
                       ['beasts', 'Yêu Thú'],
                       ['tower', 'Trấn Ma Tháp'],
@@ -2133,7 +2133,7 @@ export const GameModals: React.FC<Props> = ({
                     <button
                       key={tabId}
                       className={`px-btn ${lbTab === tabId ? 'px-btn-gold' : ''}`}
-                      style={{ fontSize: 11, padding: '4px 8px' }}
+                      style={{ fontSize: 12, padding: '5px 10px' }}
                       onClick={() => {
                         sfx.click();
                         setLbTab(tabId);
@@ -2153,20 +2153,20 @@ export const GameModals: React.FC<Props> = ({
                     <div
                       className="px-box px-box-jade"
                       style={{
-                        padding: '6px 10px',
+                        padding: '7px 12px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 8,
                         flexWrap: 'wrap',
-                        fontSize: 11.5,
+                        fontSize: 12.5,
                       }}
                     >
                       <span>
                         Vị trí của bạn: <strong style={{ color: '#ffe27a' }}>Hạng #{myIdx + 1}</strong> · {myRow.name}
                       </span>
-                      <span style={{ color: '#72ffe0', fontWeight: 700 }}>
-                        Lv.{myRow.level || 1} · {fmtNum(myRow.combatPower)} Lực Chiến
+                      <span style={{ color: '#72ffe0', fontWeight: 700, fontFamily: 'var(--font-mono-px)', fontSize: 15 }}>
+                        Lv.{myRow.level || 1} · {fmtNum(myRow.combatPower)} LC
                       </span>
                     </div>
                   );
@@ -2187,15 +2187,15 @@ export const GameModals: React.FC<Props> = ({
                       {sectLeaderboard.slice(3).map((sr, relIdx) => {
                         const idx = relIdx + 3;
                         return (
-                          <div key={sr.id} className="px-box px-box-indigo vmt-lb-row" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <span style={{ fontSize: 15, fontWeight: 700, color: '#8da2cc', width: 32 }}>#{idx + 1}</span>
+                          <div key={sr.id} className="px-box px-box-indigo vmt-lb-row" style={{ padding: '9px 12px', display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <span style={{ fontSize: 17, fontWeight: 700, fontFamily: 'var(--font-mono-px)', color: '#9cb2de', width: 34 }}>#{idx + 1}</span>
                             <div style={{ flex: 1 }}>
-                              <div style={{ fontWeight: 700, fontSize: 14, color: '#fff' }}><PixelIcon name="tongmon" size={13} /> {sr.name}</div>
-                              <div style={{ fontSize: 11, color: '#9aa8c7' }}>
+                              <div style={{ fontWeight: 700, fontSize: 14.5, color: '#fff' }}><PixelIcon name="tongmon" size={14} /> {sr.name}</div>
+                              <div style={{ fontSize: 12, color: '#a8b7d9', marginTop: 2 }}>
                                 Chưởng Môn: {sr.leaderName} · {sr.memberCount} đệ tử · Lv TB: {sr.avgLevel}
                               </div>
                             </div>
-                            <div style={{ textAlign: 'right', fontSize: 13, fontWeight: 700, color: '#f5c451' }}>
+                            <div style={{ textAlign: 'right', fontSize: 15.5, fontWeight: 700, fontFamily: 'var(--font-mono-px)', color: '#f5c451' }}>
                               {fmtNum(sr.totalCombatPower)} LC
                             </div>
                           </div>
@@ -2241,33 +2241,103 @@ export const GameModals: React.FC<Props> = ({
                           }}
                           title={row.online && row.id !== self.id ? 'Bấm để xem Hồ Sơ Đạo Hữu' : undefined}
                           className="px-box px-box-indigo vmt-lb-row"
-                          style={{ padding: '7px 10px', display: 'flex', alignItems: 'center', gap: 9, cursor: row.online && row.id !== self.id ? 'pointer' : 'default' }}
+                          style={{
+                            padding: '8px 12px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 11,
+                            cursor: row.online && row.id !== self.id ? 'pointer' : 'default',
+                          }}
                         >
-                          <span style={{ fontSize: 15, fontWeight: 700, color: '#7a8ab0', width: 32 }}>#{idx + 1}</span>
-                          <img
-                            src={skDef.portraitUrl}
-                            alt={row.name}
-                            style={{ width: 28, height: 28, border: `1.5px solid ${skDef.accent}`, background: '#090d18', objectFit: 'cover', imageRendering: 'pixelated', flexShrink: 0 }}
-                          />
-                          <div style={{ flex: 1 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <span style={{ fontWeight: 700, fontSize: 13.5, color: '#fff' }}>{row.name}</span>
-                              {row.username && <span style={{ fontSize: 10, color: '#72ffe0' }}>@{row.username}</span>}
+                          <span
+                            style={{
+                              fontSize: 17,
+                              fontWeight: 700,
+                              fontFamily: 'var(--font-mono-px)',
+                              color: '#9cb2de',
+                              width: 34,
+                              flexShrink: 0,
+                            }}
+                          >
+                            #{idx + 1}
+                          </span>
+
+                          <div style={{ position: 'relative', flexShrink: 0 }}>
+                            <img
+                              src={skDef.portraitUrl}
+                              alt={row.name}
+                              style={{
+                                width: 38,
+                                height: 38,
+                                border: `2px solid ${skDef.accent}`,
+                                background: '#090d18',
+                                objectFit: 'cover',
+                                imageRendering: 'pixelated',
+                                display: 'block',
+                              }}
+                            />
+                            {row.online && (
+                              <span
+                                style={{
+                                  position: 'absolute',
+                                  right: -2,
+                                  bottom: -2,
+                                  width: 8,
+                                  height: 8,
+                                  background: '#58e396',
+                                  border: '1.5px solid #090d18',
+                                }}
+                              />
+                            )}
+                          </div>
+
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 700, fontSize: 14.5, color: '#ffffff' }}>{row.name}</span>
+                              {row.username && <span style={{ fontSize: 11.5, color: '#72ffe0' }}>@{row.username}</span>}
                               {TITLE_MAP[row.titleId]?.glitch && (
                                 <GlitchTitleBadge text={TITLE_MAP[row.titleId].name} compact seedKey={row.id} variant={TITLE_MAP[row.titleId].glitchStyle} />
                               )}
-                              <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451', fontSize: 10 }}>Lv.{row.level || 1}</span>
-                              <span className="px-tag" style={{ color: rDef.badgeColor, borderColor: rDef.badgeColor }}>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                              <span className="px-tag" style={{ color: '#ffe27a', borderColor: '#f5c451', fontSize: 11, fontWeight: 600 }}>
+                                Lv.{row.level || 1}
+                              </span>
+                              <span className="px-tag" style={{ color: rDef.badgeColor, borderColor: rDef.badgeColor, fontSize: 11, fontWeight: 600 }}>
                                 {rDef.name}
                               </span>
-                              {row.online && <span style={{ fontSize: 10, color: '#58e396' }}>● Online</span>}
-                            </div>
-                            <div style={{ fontSize: 11, color: '#9aa8c7', marginTop: 2 }}>
-                              {row.sectName || 'Tán Tu'} · {(WEAPON_MAP[row.weaponId || 'kiem'] || WEAPONS[0]).name} · Lực chiến: {fmtNum(row.combatPower)}
+                              <span style={{ fontSize: 12, color: '#a8b7d9' }}>
+                                {row.sectName || 'Tán Tu'} · {(WEAPON_MAP[row.weaponId || 'kiem'] || WEAPONS[0]).name}
+                              </span>
                             </div>
                           </div>
-                          <div style={{ textAlign: 'right' }}>
-                            <div style={{ fontSize: 13, fontWeight: 700, color: rightMetric.color }}>{rightMetric.text}</div>
+
+                          <div
+                            style={{
+                              textAlign: 'right',
+                              flexShrink: 0,
+                              background: '#0a0f1d',
+                              border: `1.5px solid ${rightMetric.color}`,
+                              padding: '4px 8px',
+                            }}
+                          >
+                            <div
+                              style={{
+                                fontSize: 15.5,
+                                fontWeight: 700,
+                                fontFamily: 'var(--font-mono-px)',
+                                color: rightMetric.color,
+                                letterSpacing: '0.4px',
+                                lineHeight: 1.1,
+                              }}
+                            >
+                              {rightMetric.text}
+                            </div>
+                            {lbTab !== 'power' && (
+                              <div style={{ fontSize: 10.5, color: '#9aa8c7', marginTop: 2 }}>
+                                {fmtNum(row.combatPower)} LC
+                              </div>
+                            )}
                           </div>
                         </div>
                       );
